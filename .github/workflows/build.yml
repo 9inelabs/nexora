@@ -18,6 +18,9 @@ jobs:
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
+      # The Whisper model that comes inside the installer (see src/Nexora.App/Speech/SpeechModels.cs for the others).
+      SPEECH_MODEL: ggml-small.en.bin
+      SPEECH_MODEL_MIN_BYTES: "400000000"
     steps:
       - uses: actions/checkout@v4
 
@@ -42,6 +45,45 @@ jobs:
         run: >
           dotnet publish src/Nexora.App/Nexora.App.csproj -c Release -r win-x64 --self-contained true
           -p:Version=${{ steps.version.outputs.value }} -p:DebugType=none -o publish
+
+      - name: Keep the speech model between builds
+        uses: actions/cache@v4
+        with:
+          path: .speechcache
+          key: speech-${{ env.SPEECH_MODEL }}
+
+      - name: Add the speech model (Whisper) so Scripture listening works with no download
+        shell: pwsh
+        run: |
+          # The model the installer carries. Others can still be downloaded in NEXORA (Scripture > Listening > Set up).
+          $file = "${{ env.SPEECH_MODEL }}"
+          $min = [long]"${{ env.SPEECH_MODEL_MIN_BYTES }}"
+          New-Item -ItemType Directory -Force .speechcache | Out-Null
+          $cached = ".speechcache/$file"
+          if (-not (Test-Path $cached) -or (Get-Item $cached).Length -lt $min) {
+            Write-Host "Downloading $file (once; later builds use the cache)"
+            for ($i = 1; $i -le 4; $i++) {
+              try {
+                Invoke-WebRequest -Uri "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$file" -OutFile "$cached.part"
+                Move-Item "$cached.part" $cached -Force
+                break
+              } catch {
+                Write-Warning "Download try $i failed: $_"
+                if ($i -eq 4) { throw "Could not download the speech model" }
+                Start-Sleep -Seconds (10 * $i)
+              }
+            }
+          }
+          # A Whisper model starts with "lmgg"; anything else (an error page, a cut-off file) stops the build.
+          $fs = [System.IO.File]::OpenRead((Resolve-Path $cached)); $head = New-Object byte[] 4; [void]$fs.Read($head, 0, 4); $fs.Dispose()
+          if ([System.Text.Encoding]::ASCII.GetString($head) -ne "lmgg" -or (Get-Item $cached).Length -lt $min) {
+            Remove-Item $cached
+            throw "The speech model download is damaged"
+          }
+          New-Item -ItemType Directory -Force publish/Speech/Models | Out-Null
+          Copy-Item $cached "publish/Speech/Models/$file"
+          Get-FileHash "publish/Speech/Models/$file" -Algorithm SHA256 | Format-List
+          Get-ChildItem publish/Speech/Models
 
       - name: Publish NEX-Audio for Windows (its own app)
         run: >
