@@ -31,9 +31,8 @@ A one-page guide for Sunday. Keep a printed copy at the media desk.
 
 ## Scripture listening (the pastor's voice to cards)
 
-1. Once per PC: Scripture > **Listening** > **Set up**, get a speech model (download it once on the
-   Live Output PC, then **Copy from Live Output** on the Scripture PC) and press
-   **Test this PC's speed**. On the sound PC choose the pastor's channel in
+1. Once per PC: Scripture > **Listening** > **Set up** and press **Test this PC's speed** (the
+   speech model comes with NEXORA; nothing to download). On the sound PC choose the pastor's channel in
    **NEX-Audio > Stream > Speech feed for Scripture**.
 2. When the sermon starts press **Start listening**. The pastor's words appear in the grey box and
    every Bible reference heard becomes a card: **tap** it to preview, **Enter** to send, or the

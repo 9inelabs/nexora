@@ -9,8 +9,17 @@ namespace Nexora.App.Speech;
 /// <param name="MinBytes">A smaller file is a broken download.</param>
 public sealed record SpeechModel(string Id, string File, string Name, string Size, string Best, long MinBytes)
 {
-    public string Path => System.IO.Path.Combine(AppPaths.SpeechDir, File);
-    public bool OnThisPc => System.IO.File.Exists(Path) && new FileInfo(Path).Length >= MinBytes;
+    /// <summary>Where a downloaded, copied or imported model is kept on this PC.</summary>
+    public string SavedPath => System.IO.Path.Combine(AppPaths.SpeechDir, File);
+    /// <summary>Where a model that comes inside the NEXORA installer sits (next to Nexora.exe).</summary>
+    public string BundledPath => System.IO.Path.Combine(AppContext.BaseDirectory, "Speech", "Models", File);
+    public bool Saved => Fits(SavedPath);
+    /// <summary>This model came with NEXORA: nothing to download, and it cannot be removed.</summary>
+    public bool Bundled => Fits(BundledPath);
+    /// <summary>The file Whisper loads: a saved copy first, else the one that came with NEXORA.</summary>
+    public string Path => Saved ? SavedPath : Bundled ? BundledPath : SavedPath;
+    public bool OnThisPc => Saved || Bundled;
+    private bool Fits(string p) => System.IO.File.Exists(p) && new FileInfo(p).Length >= MinBytes;
     public string Url => "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + File;
 }
 
@@ -58,7 +67,7 @@ public static class SpeechModels
     /// <summary>Downloads a model from the internet (once). Reports progress 0 to 1.</summary>
     public static async Task DownloadAsync(SpeechModel m, IProgress<double> progress, CancellationToken ct)
     {
-        var tmp = m.Path + ".part";
+        var tmp = m.SavedPath + ".part";
         using var res = await Http.GetAsync(m.Url, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"The download did not start ({(int)res.StatusCode}). Check the internet on this PC, or import the file instead.");
         var total = res.Content.Headers.ContentLength ?? 0;
@@ -82,7 +91,7 @@ public static class SpeechModels
     public static async Task<bool> FromLiveOutputAsync(SpeechModel m, CancellationToken ct)
     {
         if (AppServices.Instance.Client is not { } c) return false;
-        var tmp = m.Path + ".lan";
+        var tmp = m.SavedPath + ".lan";
         if (!await c.DownloadPathAsync("speech/" + m.File, tmp, ct)) return false;
         Finish(m, tmp);
         return true;
@@ -110,7 +119,7 @@ public static class SpeechModels
                 ?? throw new InvalidOperationException("That is not one of the speech models NEXORA knows. The file name must stay as downloaded, for example ggml-small.en.bin.");
         if (!LooksLikeModel(path)) throw new InvalidOperationException("That file is not a Whisper model, or it is damaged.");
         if (new FileInfo(path).Length < m.MinBytes) throw new InvalidOperationException("That file is too small: the download did not finish. Download it again.");
-        var tmp = m.Path + ".import";
+        var tmp = m.SavedPath + ".import";
         System.IO.File.Copy(path, tmp, overwrite: true);
         Finish(m, tmp);
         return m;
@@ -123,11 +132,12 @@ public static class SpeechModels
             TryDelete(tmp);
             throw new InvalidOperationException("The model file arrived damaged. Try again.");
         }
-        System.IO.File.Move(tmp, m.Path, overwrite: true);
+        System.IO.File.Move(tmp, m.SavedPath, overwrite: true);
         AppLog.Write($"Speech model ready: {m.File}");
     }
 
-    public static void Remove(SpeechModel m) => TryDelete(m.Path);
+    /// <summary>Removes a saved copy (a model that came with NEXORA stays).</summary>
+    public static void Remove(SpeechModel m) => TryDelete(m.SavedPath);
 
     private static void TryDelete(string p)
     {

@@ -656,7 +656,7 @@
                           </Button>
                           <Button Classes="ghost small" Content="Stop" IsVisible="{Binding Busy}"
                                   Command="{Binding $parent[UserControl].((vm:ScriptureSectionViewModel)DataContext).CancelDownloadCommand}" />
-                          <Button Classes="ghost small" ToolTip.Tip="Remove from this PC" IsVisible="{Binding Here}"
+                          <Button Classes="ghost small" ToolTip.Tip="Remove from this PC" IsVisible="{Binding CanRemove}"
                                   Command="{Binding $parent[UserControl].((vm:ScriptureSectionViewModel)DataContext).RemoveModelCommand}" CommandParameter="{Binding}">
                             <c:Icon Kind="trash" Width="12" Height="12" />
                           </Button>

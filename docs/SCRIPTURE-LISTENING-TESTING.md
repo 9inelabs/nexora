@@ -11,22 +11,22 @@ Write down anything that looks wrong, with the time. Each PC keeps a log in
 
 1. **Update NEX-Audio on the sound PC first** (its **Check for updates** and **Update** buttons),
    then NEXORA on the Live Output PC, then the terminals, as usual.
-2. **Get a speech model on the Live Output PC.** Open Scripture there, press **Set up** on the
-   *Listening* card and press **Download** on one model. This is the only step that needs the
-   internet (148 to 574 MB, once). Which one:
+2. **The speech model comes with NEXORA.** The installer carries the *Recommended* model
+   (small.en), so Scripture listening works straight away with no download. In **Set up** it shows
+   *In use · came with NEXORA*. The other models can still be downloaded there if a PC needs a
+   faster or more accurate one:
 
    | Model | Size | For |
    |---|---|---|
    | Fast (base.en) | 148 MB | Older PCs with 4 cores |
-   | Recommended (small.en) | 488 MB | PCs without a graphics card, 6 cores or more |
+   | Recommended (small.en) | comes with NEXORA | PCs without a graphics card, 6 cores or more |
    | More accurate (medium.en) | 539 MB | 8 cores or more, or a modest graphics card |
    | Best (large-v3-turbo) | 574 MB | PCs with a graphics card (NVIDIA, AMD or Intel) |
 
-   The card marked **Suits this PC** is a good first choice. No internet on that PC? Download the
-   file on any computer from `huggingface.co/ggerganov/whisper.cpp` (keep the name, for example
-   `ggml-small.en.bin`) and use **Import a model file…**.
-3. **On the Scripture PC**, open **Set up**: the model now says *On the Live Output PC*. Press
-   **Copy from Live Output** (a minute or so over the church network, no internet).
+   An extra model downloaded once on the Live Output PC can be copied to the others with
+   **Copy from Live Output** (no internet), or imported from a USB stick with **Import a model file…**.
+3. Check the installer: it is about 490 MB bigger than before. Later updates stay small, because
+   the model does not change between versions.
 4. Press **Test this PC's speed**. *Comfortable* or *Fine* is good. *Slow* or *Too slow*: pick
    a smaller model, or keep **Use the graphics card** ticked if the PC has one (restart NEXORA
    after changing that box).

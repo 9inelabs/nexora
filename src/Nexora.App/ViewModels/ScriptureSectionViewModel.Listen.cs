@@ -502,6 +502,7 @@ public sealed partial class ScriptureSectionViewModel
         foreach (var r in ModelRows)
         {
             r.Here = r.Model.OnThisPc;
+            r.Bundled = r.Model.Bundled;
             r.Chosen = chosen == r.Model;
             r.Suggested = r.Model == suggest;
         }
@@ -749,6 +750,7 @@ public sealed partial class SpeechModelRow(SpeechModel model) : ObservableObject
     public string Best => model.Best;
 
     [ObservableProperty] private bool _here;
+    [ObservableProperty] private bool _bundled;
     [ObservableProperty] private bool _chosen;
     [ObservableProperty] private bool _suggested;
     [ObservableProperty] private bool _onLiveOutput;
@@ -758,10 +760,14 @@ public sealed partial class SpeechModelRow(SpeechModel model) : ObservableObject
     public bool CanGet => !Here && !Busy;
     public bool CanChoose => Here && !Chosen;
     public string GetText => OnLiveOutput ? "Copy from Live Output" : "Download";
-    public string State => Chosen ? "In use" : Here ? "On this PC" : OnLiveOutput ? "On the Live Output PC" : "Not on this PC";
+    public string State => (Chosen ? "In use" : Here ? "On this PC" : OnLiveOutput ? "On the Live Output PC" : "Not on this PC")
+        + (Bundled ? " · came with NEXORA" : "");
+    /// <summary>Only a downloaded or copied model can be removed; one that came with NEXORA stays.</summary>
+    public bool CanRemove => Here && !Bundled;
     public double ProgressPercent => Progress * 100;
 
     partial void OnHereChanged(bool value) => Notify();
+    partial void OnBundledChanged(bool value) => Notify();
     partial void OnChosenChanged(bool value) => Notify();
     partial void OnOnLiveOutputChanged(bool value) => Notify();
     partial void OnBusyChanged(bool value) => Notify();
@@ -773,5 +779,6 @@ public sealed partial class SpeechModelRow(SpeechModel model) : ObservableObject
         OnPropertyChanged(nameof(CanChoose));
         OnPropertyChanged(nameof(GetText));
         OnPropertyChanged(nameof(State));
+        OnPropertyChanged(nameof(CanRemove));
     }
 }
