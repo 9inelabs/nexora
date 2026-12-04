@@ -303,7 +303,7 @@ public sealed partial class NexAudioViewModel
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BankLow), nameof(BankHigh), nameof(BankBuses), nameof(BankGroups), nameof(ShowStrips))]
+    [NotifyPropertyChangedFor(nameof(BankLow), nameof(BankHigh), nameof(BankBuses), nameof(BankGroups), nameof(ShowStrips), nameof(BankAll), nameof(ShowFullStrips))]
     private int _bank;
 
     public bool BankLow => Bank == 0;
@@ -311,6 +311,10 @@ public sealed partial class NexAudioViewModel
     public bool BankBuses => Bank == 2;
     /// <summary>The ordinary faders are showing (not the control group masters).</summary>
     public bool ShowStrips => Bank != 3;
+    /// <summary>All 32 channels at once, as slim strips (fader, meter, mute and solo), also with the sends on the faders.</summary>
+    public bool BankAll => Bank == 4;
+    /// <summary>The usual full strips are showing.</summary>
+    public bool ShowFullStrips => Bank is not (3 or 4);
 
     /// <summary>The mix as this screen has it.</summary>
     internal MixState Mix => _mix;
@@ -370,6 +374,7 @@ public sealed partial class NexAudioViewModel
                 0 => ChannelStrips.Take(16),
                 1 => ChannelStrips.Skip(16),
                 3 => [],
+                4 => ChannelStrips,
                 >= 10 => UserBankStrips(Bank - 10),
                 _ => BusStrips,
             };

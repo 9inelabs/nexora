@@ -122,7 +122,7 @@ public sealed partial class NexAudioViewModel
     {
         SpillId = SpillId == id ? null : id;
         foreach (var v in ControlGroups) v.IsSpilled = v.Id == SpillId;
-        if (SpillId is not null && Bank == 3) Bank = 0;
+        if (SpillId is not null && Bank is 3 or 4) Bank = 0;
         FillVisible();
     }
 

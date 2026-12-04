@@ -120,6 +120,26 @@
       <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
       <Setter Property="Foreground" Value="{StaticResource Text1}" />
     </Style>
+    <!-- Mixer density (your menu, top right): strip widths -->
+    <Style Selector="ItemsControl.compact Border.stripcard">
+      <Setter Property="Width" Value="66" />
+      <Setter Property="Padding" Value="4,5" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+    </Style>
+    <Style Selector="ItemsControl.compact a|EqCurve.stripeq"><Setter Property="Height" Value="20" /></Style>
+    <Style Selector="ItemsControl.wide Border.stripcard">
+      <Setter Property="Width" Value="100" />
+    </Style>
+    <Style Selector="ItemsControl.wide a|EqCurve.stripeq"><Setter Property="Height" Value="38" /></Style>
+    <Style Selector="Border.slimstrip">
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="2,3" />
+      <Setter Property="Margin" Value="0,0,2,0" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="MinWidth" Value="30" />
+    </Style>
+    <Style Selector="Border.slimstrip.selected"><Setter Property="BorderBrush" Value="{StaticResource Accent}" /></Style>
   </UserControl.Styles>
 
   <Grid RowDefinitions="Auto,8,Auto,8,*">
@@ -130,6 +150,8 @@
         <StackPanel Spacing="3" VerticalAlignment="Center">
           <Button Classes="tab small" Classes.selected="{Binding BankLow}" Command="{Binding ShowBankCommand}" CommandParameter="0" Content="Ch 1–16" Padding="10,3" />
           <Button Classes="tab small" Classes.selected="{Binding BankHigh}" Command="{Binding ShowBankCommand}" CommandParameter="1" Content="Ch 17–32" Padding="10,3" />
+          <Button Classes="tab small" Classes.selected="{Binding BankAll}" Command="{Binding ShowBankCommand}" CommandParameter="4" Content="All 32" Padding="10,3"
+                  ToolTip.Tip="Every channel fader at once, also with a bus's sends on the faders (Ctrl+Shift+A)" />
           <Button Classes="tab small" Classes.selected="{Binding BankBuses}" Command="{Binding ShowBankCommand}" CommandParameter="2" Content="Buses" Padding="10,3" />
           <Button Classes="tab small" Classes.selected="{Binding BankGroups}" Command="{Binding ShowBankCommand}" CommandParameter="3" Content="Groups" Padding="10,3"
                   ToolTip.Tip="The control group masters and mute groups" />
@@ -352,13 +374,43 @@
               <Button Classes="warn small" Command="{Binding ClearSoloCommand}" IsVisible="{Binding AnySolo}" Content="Clear solo" />
             </StackPanel>
           </Grid>
-          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding ShowStrips}">
-            <ItemsControl ItemsSource="{Binding VisibleStrips}">
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding ShowFullStrips}">
+            <ItemsControl ItemsSource="{Binding VisibleStrips}" Classes.compact="{Binding DensityCompact}" Classes.wide="{Binding DensityWide}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
             </ItemsControl>
           </ScrollViewer>
+          <!-- All 32 channels at once: slim strips that share the width, so nothing scrolls -->
+          <ItemsControl Grid.Row="2" ItemsSource="{Binding VisibleStrips}" IsVisible="{Binding BankAll}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:StripView">
+                <Border Classes="slimstrip" Classes.selected="{Binding IsSelected}" Background="{Binding Card}">
+                  <Grid RowDefinitions="Auto,*,Auto,3,Auto,3,Auto">
+                    <Button Classes="ghost" Command="{Binding SelectCommand}" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" ToolTip.Tip="{Binding Name}">
+                      <Border CornerRadius="4" Background="{Binding Scribble}" Padding="2,2">
+                        <StackPanel Spacing="0">
+                          <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
+                            <Path Data="{Binding Icon}" IsVisible="{Binding HasIcon}" Stroke="{Binding ScribbleText}" StrokeThickness="1.5" Width="9" Height="9" Stretch="Uniform" VerticalAlignment="Center" Opacity="0.85" />
+                            <TextBlock Text="{Binding Number}" FontSize="9" FontWeight="Bold" Foreground="{Binding ScribbleText}" Opacity="0.8" />
+                          </StackPanel>
+                          <TextBlock Text="{Binding Name}" FontSize="9.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" Foreground="{Binding ScribbleText}" />
+                        </StackPanel>
+                      </Border>
+                    </Button>
+                    <a:Fader Grid.Row="1" Slim="True" Value="{Binding Fader}" MinHeight="140" IsEnabled="{Binding FaderEnabled}" Margin="0,4,0,0"
+                             Meters="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).StripMeters}"
+                             MeterIndex="{Binding MeterIndex}" MeterIndexR="{Binding MeterIndexR}" />
+                    <TextBlock Grid.Row="2" Classes="mono" FontSize="9.5" Text="{Binding FaderText}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Button Grid.Row="4" Classes="strip mute" Classes.active="{Binding Mute}" Classes.group="{Binding GroupMuted}" Classes.hard="{Binding HardMute}"
+                            Command="{Binding ToggleMuteCommand}" Content="M" Padding="0,4" FontSize="10" ToolTip.Tip="{Binding MuteLabel}" />
+                    <Button Grid.Row="6" Classes="strip solo" Classes.active="{Binding Solo}" Command="{Binding ToggleSoloCommand}" Content="S" Padding="0,4" FontSize="10" IsVisible="{Binding CanSolo}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
           <!-- The control group masters -->
           <Panel Grid.Row="2" IsVisible="{Binding BankGroups}">
             <Border Classes="well" Padding="16" IsVisible="{Binding !HasControlGroups}" VerticalAlignment="Top">
@@ -627,7 +679,7 @@
           <!-- EQ curve -->
           <Button Grid.Row="4" Classes="ghost" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                   Command="{Binding OpenSectionCommand}" CommandParameter="Eq" ToolTip.Tip="Open the EQ" a:Paint.Tint="{StaticResource EqTone}">
-            <a:EqCurve Height="30" Compact="True" Settings="{Binding Filters}" IsHitTestVisible="False" />
+            <a:EqCurve Height="30" Compact="True" Settings="{Binding Filters}" IsHitTestVisible="False" Classes="stripeq" />
           </Button>
           <!-- Section lights -->
           <Grid Grid.Row="6" ColumnDefinitions="*,2,*,2,*,2,*,2,Auto">

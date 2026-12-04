@@ -20,13 +20,22 @@ public sealed record UserPrefs
 
     public List<UserBank> Banks { get; init; } = [];
     public UtilityTarget?[] Utility { get; init; } = [null, null];
-    /// <summary>1, 1.15 or 1.3.</summary>
-    public double TextScale { get; init; } = 1;
+    /// <summary>How big the whole desk is drawn: 0.7, 0.8, 0.9 (usual), 1, 1.15 or 1.3.</summary>
+    public double TextScale { get; init; } = 0.9;
+    /// <summary>Mixer strip width: "compact", "normal" or "wide".</summary>
+    public string Density { get; init; } = "normal";
+    /// <summary>
+    /// 2 from the sizes above. Older files (with none) had 1 as their smallest size; those move to 0.9 once, so the
+    /// desk is drawn a little smaller and everything fits.
+    /// </summary>
+    public int? SizeVersion { get; init; }
     public bool HighContrast { get; init; }
     /// <summary>How long a peak line stays: "off", "1", "3" (seconds) or "hold" (until cleared).</summary>
     public string PeakHold { get; init; } = "1";
     /// <summary>"fast", "medium" or "slow".</summary>
     public string Fall { get; init; } = "medium";
+
+    public static readonly double[] Sizes = [0.7, 0.8, 0.9, 1, 1.15, 1.3];
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -70,7 +79,9 @@ public sealed record UserPrefs
                 .Select(b => new UserBank(string.IsNullOrWhiteSpace(b.Name) ? "My bank" : b.Name.Trim()[..Math.Min(b.Name.Trim().Length, 20)],
                     (b.Strips ?? []).Distinct().Take(MaxBankStrips).ToList())).ToList(),
             Utility = u,
-            TextScale = TextScale >= 1.25 ? 1.3 : TextScale >= 1.1 ? 1.15 : 1,
+            TextScale = Sizes.MinBy(x => Math.Abs(x - (SizeVersion is null or < 2 && TextScale <= 1.05 ? 0.9 : TextScale))),
+            SizeVersion = 2,
+            Density = Density is "compact" or "normal" or "wide" ? Density : "normal",
             PeakHold = PeakHold is "off" or "1" or "3" or "hold" ? PeakHold : "1",
             Fall = Fall is "fast" or "medium" or "slow" ? Fall : "medium",
         };

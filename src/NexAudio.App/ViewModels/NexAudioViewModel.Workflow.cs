@@ -72,7 +72,8 @@ public sealed partial class NexAudioViewModel
     private void LoadPrefs()
     {
         _prefs = UserPrefs.Load(UserKey);
-        _textScale = TextScales.FirstOrDefault(c => c.Value == _prefs.TextScale.ToString("0.##", CultureInfo.InvariantCulture)) ?? TextScales[0];
+        _textScale = TextScales.FirstOrDefault(c => c.Value == _prefs.TextScale.ToString("0.##", CultureInfo.InvariantCulture)) ?? TextScales[DefaultScale];
+        _density = Densities.FirstOrDefault(c => c.Value == _prefs.Density) ?? Densities[1];
         _highContrast = _prefs.HighContrast;
         _peakHold = PeakHolds.FirstOrDefault(c => c.Value == _prefs.PeakHold) ?? PeakHolds[1];
         _meterFall = MeterFalls.FirstOrDefault(c => c.Value == _prefs.Fall) ?? MeterFalls[1];
@@ -333,6 +334,8 @@ public sealed partial class NexAudioViewModel
         ("Ctrl+1 to Ctrl+8", "Your own fader banks"),
         ("Ctrl+Z  ·  Ctrl+Y", "Undo  ·  redo"),
         ("Ctrl+S", "Save the project (asks for a name the first time)"),
+        ("Ctrl +  ·  Ctrl −  ·  Ctrl 0", "Make everything bigger  ·  smaller  ·  the usual size"),
+        ("Ctrl+Shift+A", "All 32 channel faders at once"),
         ("Ctrl+M", "The Mixer"),
         ("Ctrl+B", "The meter bridge"),
         ("Ctrl+E", "The selected strip's Channel page"),
@@ -368,6 +371,10 @@ public sealed partial class NexAudioViewModel
                 case Key.Y:
                 case Key.Z when shift: _ = Redo(); return true;
                 case Key.S when !shift: SaveProject(); return true;
+                case Key.OemPlus or Key.Add: StepScale(1); return true;
+                case Key.OemMinus or Key.Subtract: StepScale(-1); return true;
+                case Key.D0 or Key.NumPad0: StepScale(0); return true;
+                case Key.A when shift: Tab = NexAudioTab.Mixer; ShowBank("4"); return true;
                 case Key.M: Tab = NexAudioTab.Mixer; return true;
                 case Key.B: Tab = NexAudioTab.Bridge; return true;
                 case Key.E when SelectedId is not null: Tab = NexAudioTab.Channel; return true;
@@ -393,7 +400,7 @@ public sealed partial class NexAudioViewModel
 
     private void StepBank(int dir)
     {
-        var order = new List<int> { 0, 1, 2, 3 };
+        var order = new List<int> { 0, 1, 4, 2, 3 };
         order.AddRange(Enumerable.Range(0, _prefs.Banks.Count).Select(i => 10 + i));
         var i = order.IndexOf(Bank);
         var next = order[((i < 0 ? 0 : i) + dir + order.Count) % order.Count];
@@ -545,11 +552,31 @@ public sealed partial class NexAudioViewModel
 
     // ---- Text size, contrast and meters ---------------------------------------------------------------
 
-    public static IReadOnlyList<Choice> TextScales { get; } = [new("1", "Normal"), new("1.15", "Large"), new("1.3", "Extra large")];
+    /// <summary>How big the whole desk is drawn. 90 % is the usual size, so everything fits on a 1080p screen.</summary>
+    public static IReadOnlyList<Choice> TextScales { get; } =
+        [new("0.7", "70 %"), new("0.8", "80 %"), new("0.9", "90 % (usual)"), new("1", "100 %"), new("1.15", "115 %"), new("1.3", "130 %")];
+    private const int DefaultScale = 2;
+    /// <summary>How wide the mixer strips are.</summary>
+    public static IReadOnlyList<Choice> Densities { get; } = [new("compact", "Compact"), new("normal", "Normal"), new("wide", "Wide")];
     public static IReadOnlyList<Choice> PeakHolds { get; } = [new("off", "Off"), new("1", "1 second"), new("3", "3 seconds"), new("hold", "Until cleared")];
     public static IReadOnlyList<Choice> MeterFalls { get; } = [new("fast", "Fast"), new("medium", "Medium"), new("slow", "Slow")];
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(UiScale))] private Choice _textScale = TextScales[0];
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(UiScale), nameof(ScaleText))] private Choice _textScale = TextScales[DefaultScale];
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(DensityCompact), nameof(DensityWide))] private Choice _density = Densities[1];
+    public bool DensityCompact => Density.Value == "compact";
+    public bool DensityWide => Density.Value == "wide";
+    public string ScaleText => $"{UiScale * 100:0} %";
+
+    /// <summary>Ctrl + and Ctrl −: one size step bigger or smaller. Ctrl 0: back to the usual size.</summary>
+    internal void StepScale(int dir)
+    {
+        var i = dir == 0 ? DefaultScale : Math.Clamp(TextScales.ToList().IndexOf(TextScale) + dir, 0, TextScales.Count - 1);
+        TextScale = TextScales[i];
+        Notice = $"Size {ScaleText}. Ctrl + and Ctrl − change it, Ctrl 0 goes back to {TextScales[DefaultScale].Label}.";
+    }
+
+    [RelayCommand] private void ScaleUp() => StepScale(1);
+    [RelayCommand] private void ScaleDown() => StepScale(-1);
     [ObservableProperty] private bool _highContrast;
     [ObservableProperty] private Choice _peakHold = PeakHolds[1];
     [ObservableProperty] private Choice _meterFall = MeterFalls[1];
@@ -557,13 +584,14 @@ public sealed partial class NexAudioViewModel
     public double UiScale => double.Parse(TextScale.Value, CultureInfo.InvariantCulture);
 
     partial void OnTextScaleChanged(Choice value) => SaveDisplay();
+    partial void OnDensityChanged(Choice value) => SaveDisplay();
     partial void OnHighContrastChanged(bool value) => SaveDisplay();
     partial void OnPeakHoldChanged(Choice value) => SaveDisplay();
     partial void OnMeterFallChanged(Choice value) => SaveDisplay();
 
     private void SaveDisplay()
     {
-        SavePrefs(_prefs with { TextScale = UiScale, HighContrast = HighContrast, PeakHold = PeakHold.Value, Fall = MeterFall.Value });
+        SavePrefs(_prefs with { TextScale = UiScale, Density = Density.Value, HighContrast = HighContrast, PeakHold = PeakHold.Value, Fall = MeterFall.Value });
         ApplyDisplay();
     }
 
