@@ -45,6 +45,8 @@ public sealed class OutputEngine
     private IReadOnlyList<string> _devices = [];
     private IReadOnlyList<string> _audio = [];
     private IReadOnlyList<string> _ndi = [];
+    private IReadOnlyList<string> _mediaOutputs = [];
+    private DateTime _mediaOutputsAt = DateTime.MinValue;
     private DateTime _devicesAt = DateTime.MinValue;
 
     public OutputEngine(IClassicDesktopStyleApplicationLifetime desktop) => _desktop = desktop;
@@ -169,6 +171,9 @@ public sealed class OutputEngine
                 _stage = es.Stage;
                 foreach (var w in _windows.Values) w.View.StageLayout = _stage;
                 break;
+            case MediaPreload mp:
+                MediaSync.Preload(mp.File);
+                break;
             case EngineCommand ec:
                 string? problem = null;
                 switch (ec.Action)
@@ -292,6 +297,11 @@ public sealed class OutputEngine
                     _devices = CameraFeeds.Devices();
                     _audio = OperatingSystem.IsWindows() ? DirectShow.AudioDevices() : [];
                     _ndi = Ndi.Sources();
+                    if (now - _mediaOutputsAt > TimeSpan.FromSeconds(60))
+                    {
+                        _mediaOutputsAt = now;
+                        _mediaOutputs = VlcFeed.AudioOutputs();
+                    }
                 });
             }
             var problem = _recorder.RecordProblem;
@@ -321,7 +331,9 @@ public sealed class OutputEngine
                 NexAudioSound: nex.Sound,
                 NexAudioFailsafe: nex.Failsafe,
                 NexAudioArmed: nex.Armed,
-                NexAudioHandedOver: nex.HandedOver);
+                NexAudioHandedOver: nex.HandedOver,
+                MediaOutputs: _mediaOutputs,
+                MediaReady: MediaSync.Ready);
             _ = _client?.SendAsync(new EngineStatusMessage(status));
         }
         catch (Exception ex)

@@ -350,7 +350,7 @@ public sealed class ScreenView : UserControl
         if (media is not null) root.Children.Add(MediaLayer(media, now));
         if (Clean) return;
 
-        var hasPicture = cam is not null || media is not null;
+        var hasPicture = cam is not null || media is { Media.Kind: not MediaKind.Audio };
         var holdText = media is { Media.Kind: MediaKind.Video, ShowText: false };
 
         foreach (var i in items.Where(i => i.Layer is Layer.Scripture or Layer.Lyrics))
@@ -500,6 +500,7 @@ public sealed class ScreenView : UserControl
 
     private Control MediaLayer(MediaPlay p, DateTime now)
     {
+        if (p.Media.Kind == MediaKind.Audio) return SoundLayer(p, now);
         var root = new Panel { Width = W, Height = H, Background = Brushes.Black };
         if (p.Media.Kind == MediaKind.Image)
         {
@@ -534,6 +535,40 @@ public sealed class ScreenView : UserControl
                 {
                     new TextBlock { Text = "▶  " + p.Media.Title, FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = 40, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center },
                     new Border { HorizontalAlignment = HorizontalAlignment.Center, Child = left },
+                },
+            },
+        });
+        return root;
+    }
+
+    /// <summary>Sound only: nothing on the output (the layers below stay), a small note on the previews.</summary>
+    private Control SoundLayer(MediaPlay p, DateTime now)
+    {
+        var root = new Panel { Width = W, Height = H, IsHitTestVisible = false };
+        if (LiveVideo)
+        {
+            MediaSync.Acquire(p);
+            _releases.Add(() => MediaSync.Release(p));
+            return root;
+        }
+        var left = new TextBlock { Text = MediaTimeText(p, now), FontFamily = Mono, FontSize = 40, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+        _mediaLeft.Add((left, p));
+        root.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#D90C0C0E")),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(28, 16),
+            Margin = new Thickness(0, 0, 0, 60),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Child = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 24,
+                Children =
+                {
+                    new TextBlock { Text = "♪  " + p.Media.Title, FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = 34, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center },
+                    left,
                 },
             },
         });
@@ -693,6 +728,14 @@ public sealed class ScreenView : UserControl
         var k = Math.Clamp(layout.TextScale, 0.6, 1.8);
         var now = DateTime.UtcNow;
         var items = frame?.Items ?? [];
+
+        // Media sent to the stage: a video or picture takes the whole screen; sound only plays.
+        var media = items.LastOrDefault(i => i.Content.Media is not null)?.Content.Media;
+        if (media is not null)
+        {
+            root.Children.Add(MediaLayer(media, now));
+            if (media.Media.Kind != MediaKind.Audio) return;
+        }
 
         // The Minister Timer: the whole screen, or a band across the top with the words underneath.
         var minister = items.LastOrDefault(i => i.Content.Minister is not null)?.Content.Minister;

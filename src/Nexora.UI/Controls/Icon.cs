@@ -104,6 +104,8 @@ public static class Icons
         ["restart"] = "M3 12 A9 9 0 1 0 5.6 5.6 M3 3 V9 H9",
         ["record"] = "M12 6 A6 6 0 1 0 12 18 A6 6 0 1 0 12 6 Z",
         ["film"] = "M3 4 H21 V20 H3 Z M7 4 V20 M17 4 V20 M3 8 H7 M3 12 H7 M3 16 H7 M17 8 H21 M17 12 H21 M17 16 H21",
+        ["music"] = "M9 18 V5 L21 3 V16 M9 18 A3 3 0 1 1 6 15 A3 3 0 0 1 9 18 Z M21 16 A3 3 0 1 1 18 13 A3 3 0 0 1 21 16 Z",
+        ["skip"] = "M5 4 L15 12 L5 20 Z M19 5 V19",
         ["image"] = "M3 4 H21 V20 H3 Z M8 9 A1.5 1.5 0 1 0 8 12 A1.5 1.5 0 1 0 8 9 Z M21 15 L16 10 L5 20",
         ["edit"] = "M4 20 H8 L19 9 L15 5 L4 16 Z M13 7 L17 11",
         ["download"] = "M12 3 V15 M7 10 L12 15 L17 10 M21 15 V19 A2 2 0 0 1 19 21 H5 A2 2 0 0 1 3 19 V15",
@@ -136,6 +138,7 @@ public static class Icons
         Nexora.Core.Model.SectionKind.Countdown => "countdown",
         Nexora.Core.Model.SectionKind.MinisterTimer => "minister",
         Nexora.Core.Model.SectionKind.Audio => "faders",
+        Nexora.Core.Model.SectionKind.Media => "film",
         _ => "square",
     };
 }

@@ -156,7 +156,11 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
     private void OnLive(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(Live.Snapshot)) Sync();
-        if (e.PropertyName is nameof(Live.Library)) OnPropertyChanged(nameof(StreamText));
+        if (e.PropertyName is nameof(Live.Library))
+        {
+            OnPropertyChanged(nameof(StreamText));
+            if (_extrasReady) LoadMediaBin();
+        }
         if (e.PropertyName is nameof(Live.Engine)) SyncExtras(fromSnapshot: false);
         if (e.PropertyName is nameof(Live.Info))
         {

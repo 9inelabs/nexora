@@ -248,7 +248,7 @@
                 <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                   <TextBlock Classes="faint small" VerticalAlignment="Center" TextWrapping="Wrap"
                              Text="{Binding AddStatus}" />
-                  <Button Grid.Column="1" x:Name="AddMediaButton" Classes="small" IsEnabled="{Binding !Adding}" IsVisible="{Binding IsLocal}">
+                  <Button Grid.Column="1" x:Name="AddMediaButton" Classes="small" IsEnabled="{Binding !Adding}">
                     <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="plus" Width="12" Height="12" /><TextBlock Text="Add videos or pictures" /></StackPanel>
                   </Button>
                 </Grid>

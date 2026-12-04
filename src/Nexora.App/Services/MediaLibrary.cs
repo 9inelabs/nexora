@@ -85,6 +85,7 @@ public static class MediaLibrary
     {
         var path = Path.Combine(AppPaths.VideosDir, file);
         var title = Path.GetFileNameWithoutExtension(file);
+        if (kind == MediaKind.Audio) return CheckSound(file, path, title);
         if (kind == MediaKind.Image)
         {
             try
@@ -135,6 +136,35 @@ public static class MediaLibrary
         }
         else problem = "This file was not checked (the checker is missing). Try it in rehearsal first.";
         return new MediaInfo(file, title, MediaKind.Video, duration, w, h, codec, problem, thumb);
+    }
+
+    /// <summary>A sound file: only its length matters.</summary>
+    private static MediaInfo CheckSound(string file, string path, string title)
+    {
+        var ffmpeg = Recorder.FfmpegPath;
+        var probe = ffmpeg is null ? null : Path.Combine(Path.GetDirectoryName(ffmpeg)!, OperatingSystem.IsWindows() ? "ffprobe.exe" : "ffprobe");
+        if (probe is null || !File.Exists(probe))
+            return new MediaInfo(file, title, MediaKind.Audio, 0, 0, 0, null, "This file was not checked (the checker is missing). Try it in rehearsal first.", null);
+        var json = Run(probe, ["-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name", "-of", "json", path], 20000);
+        double duration = 0;
+        string? codec = null, problem = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json ?? "{}");
+            if (doc.RootElement.TryGetProperty("format", out var fmt) && fmt.TryGetProperty("duration", out var d))
+                double.TryParse(d.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out duration);
+            var sound = false;
+            if (doc.RootElement.TryGetProperty("streams", out var streams))
+                foreach (var s in streams.EnumerateArray())
+                    if (s.TryGetProperty("codec_type", out var t) && t.GetString() == "audio" && !sound)
+                    {
+                        sound = true;
+                        codec = s.TryGetProperty("codec_name", out var c) ? c.GetString() : null;
+                    }
+            if (!sound) problem = "No sound found in this file. It may be damaged.";
+        }
+        catch (Exception) { problem = "This file could not be checked. Try it in rehearsal first."; }
+        return new MediaInfo(file, title, MediaKind.Audio, duration, 0, 0, codec, problem, null);
     }
 
     private static string? Run(string exe, IEnumerable<string> args, int timeoutMs)

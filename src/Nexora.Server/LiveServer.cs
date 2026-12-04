@@ -37,6 +37,12 @@ public sealed class LiveServerOptions
     public string? SpeechDir { get; init; }
     /// <summary>The Live Output PC's own settings file, included in backups so a terminal can take over.</summary>
     public string? ConfigFile { get; init; }
+    /// <summary>Media &amp; Playback files (videos, pictures, sound) and their thumbnails, on this PC only.</summary>
+    public string? VideosDir { get; init; }
+    /// <summary>Checks a file just added to <see cref="VideosDir"/> (length, size, thumbnail). Slow: called off the request thread.</summary>
+    public Func<string, MediaInfo>? CheckMedia { get; init; }
+    /// <summary>Removes a media file and its thumbnail from <see cref="VideosDir"/>.</summary>
+    public Action<MediaInfo>? RemoveMedia { get; init; }
 }
 
 /// <summary>
@@ -153,6 +159,7 @@ public sealed partial class LiveServer : IAsyncDisposable
         }
 
         if (await HandleMoreHttpAsync(ctx)) return;
+        if (await HandleVideosAsync(ctx)) return;
 
         if (ctx.Request.Path.StartsWithSegments(Wire.LibraryPath, out var rest))
         {
@@ -294,7 +301,8 @@ public sealed partial class LiveServer : IAsyncDisposable
             _store.Themes(ThemeKind.Lyrics), _store.LyricsSettings, _store.SongsVersion, _store.SongList,
             _store.Themes(ThemeKind.Announcements), _store.Announcements, _store.People, _store.TodayPeople,
             _store.LowerThirdDefaults, _store.CountdownPresets, _store.StageLayout, _store.SermonPoints,
-            OfferedVersion(), !string.IsNullOrWhiteSpace(_store.Broadcast.StreamUrl), _store.Ministers);
+            OfferedVersion(), !string.IsNullOrWhiteSpace(_store.Broadcast.StreamUrl), _store.Ministers,
+            _store.MediaBin, _store.MediaPlaylist);
         _libraryCache = lib;
         return lib;
     }

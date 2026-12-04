@@ -115,6 +115,11 @@ public sealed partial class LiveServer
                 break;
             case SetModes m: OnSetModes(s, m); break;
             case MediaCommand m: OnMedia(s, m); break;
+            case MediaPreload m:
+                if (!MayPlayMedia(s.User!)) { Deny(s); return; }
+                SendToEngines(m);
+                break;
+            case SaveMediaBin m: OnSaveMediaBin(s, m); break;
             case CameraCommand m: OnCamera(s, m); break;
             case EngineCommand m: OnEngineCommand(s, m); break;
             case SaveBroadcastSettings m:
@@ -238,20 +243,77 @@ public sealed partial class LiveServer
         BroadcastSnapshot();
     }
 
-    /// <summary>The media layer: one source owned by the Live Output PC, shown on every audience screen and Broadcast.</summary>
+    private static bool MayPlayMedia(UserInfo u) => u.MayRunLiveOutput || MayOperate(u, Role.Media);
+
+    /// <summary>
+    /// The media layer: one source owned by the Live Output PC (any PC with the Media role drives it).
+    /// It goes to the audience screens (with the recording and stream) and/or the Stage Monitor, as the play says.
+    /// </summary>
     private void OnMedia(Session s, MediaCommand m)
     {
-        if (!s.User!.MayRunLiveOutput) { Deny(s); return; }
+        if (!MayPlayMedia(s.User!)) { Deny(s); return; }
         lock (_gate)
         {
-            var src = EnsureLiveSource(SectionKind.Media, s.User.Name);
+            var src = EnsureLiveSource(SectionKind.Media, s.User!.Name);
             MediaPlay? play = m.Play;
             if (play is { Playing: true }) play = play with { StartUtc = DateTime.UtcNow.AddSeconds(-Math.Max(0, play.PausedAt)) };
+            if (play is not null)
+                foreach (var sc in _live.Screens)
+                {
+                    var want = sc.Kind == ScreenKind.Stage ? play.Stage : play.Audience;
+                    var now = _live.Source(src.Key)?.Routes.GetValueOrDefault(sc.Id) == RouteState.Live;
+                    if (want && !now) _live.Pin(src.Key, sc.Id);
+                    else if (!want && now) _live.Unroute(src.Key, sc.Id);
+                }
             _live.SetContent(src.Key, play is null ? null : new SlideContent(play.Media.Title, Media: play));
             Persist();
             if (play is not null) _log.Write($"{s.User.Name}: {(play.Playing ? "play" : "cue")} {play.Media.Title}");
         }
         BroadcastSnapshot();
+    }
+
+    /// <summary>Folders, titles, order and the playlist. Files dropped from the bin are deleted unless something is playing them.</summary>
+    private void OnSaveMediaBin(Session s, SaveMediaBin m)
+    {
+        if (!MayPlayMedia(s.User!)) { Deny(s); return; }
+        lock (_gate)
+        {
+            var known = _store.MediaBin.ToDictionary(x => x.File);
+            // Only files the server knows about: titles and folders can change, the checked details cannot.
+            var items = m.Items.Where(x => known.ContainsKey(x.File)).DistinctBy(x => x.File)
+                .Select(x => known[x.File] with { Title = Clip(x.Title, 120), Folder = string.IsNullOrWhiteSpace(x.Folder) ? null : Clip(x.Folder.Trim(), 60) })
+                .ToList();
+            var playing = _live.Source(Sections.SourceKey(LiveState.LiveOutputPc, SectionKind.Media))?.Current?.Media?.Media.File;
+            var removed = new HashSet<string>();
+            foreach (var file in m.RemovedFiles ?? [])
+            {
+                if (file == playing || !known.TryGetValue(file, out var gone)) continue;
+                removed.Add(file);
+                items.RemoveAll(x => x.File == file);
+                try { _options.RemoveMedia?.Invoke(gone); } catch (Exception ex) { _log.Write("Media remove: " + ex.Message); }
+                _log.Write($"{s.User!.Name} removed {gone.Title} from the media bin");
+            }
+            // Anything not mentioned stays (another PC may have just added it).
+            foreach (var x in known.Values) if (items.All(i => i.File != x.File) && !removed.Contains(x.File)) items.Add(x);
+            _store.MediaBin = items;
+            _store.MediaPlaylist = m.Playlist.Where(f => items.Any(i => i.File == f)).Take(200).ToList();
+        }
+        LibraryChanged();
+    }
+
+    private static string Clip(string s, int max) => s.Length > max ? s[..max] : s;
+
+    /// <summary>A file added to the media bin (by this PC or over the network), after its check.</summary>
+    public void AddMedia(MediaInfo info)
+    {
+        lock (_gate)
+        {
+            var bin = _store.MediaBin.Where(x => x.File != info.File).ToList();
+            var old = _store.MediaBin.FirstOrDefault(x => x.File == info.File);
+            bin.Add(info with { Folder = info.Folder ?? old?.Folder, Title = old?.Title ?? info.Title });
+            _store.MediaBin = bin;
+        }
+        LibraryChanged();
     }
 
     private void OnCamera(Session s, CameraCommand m)

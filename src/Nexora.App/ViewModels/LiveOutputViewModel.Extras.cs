@@ -88,9 +88,9 @@ public sealed partial class LiveOutputViewModel
     {
         if (_extrasReady) return;
         _extrasReady = true;
+        LoadMediaBin();
         if (IsLocal)
         {
-            foreach (var m in MediaLibrary.Load()) Media.Add(new MediaItem(m));
             _ = Task.Run(() =>
             {
                 var outs = VlcFeed.AudioOutputs();
@@ -114,10 +114,26 @@ public sealed partial class LiveOutputViewModel
         OnPropertyChanged(nameof(MediaProgress));
     }
 
-    /// <summary>The view hands over the files the operator picked. Copying and checking runs off the UI thread.</summary>
+    /// <summary>The shared media bin (Media &amp; Playback), as the Live Output PC holds it.</summary>
+    private void LoadMediaBin()
+    {
+        var bin = Live.Library?.MediaBin ?? [];
+        if (Media.Select(m => m.Info).SequenceEqual(bin)) return;
+        var picked = SelectedMedia?.Info.File;
+        var old = Media.ToDictionary(m => m.Info.File);
+        Media.Clear();
+        foreach (var m in bin) Media.Add(old.TryGetValue(m.File, out var o) && o.Info == m ? o : new MediaItem(m));
+        SelectedMedia = Media.FirstOrDefault(m => m.Info.File == picked) ?? Media.FirstOrDefault();
+        var problems = Media.Count(m => m.HasProblem);
+        if (!Adding) AddStatus = problems > 0 ? $"{problems} file(s) need a look before the service." : "";
+        OnPropertyChanged(nameof(HasMedia));
+        OnPropertyChanged(nameof(NoMedia));
+    }
+
+    /// <summary>The view hands over the files the operator picked. They go to the shared media bin.</summary>
     public async Task AddMediaAsync(IReadOnlyList<string> paths)
     {
-        if (!IsLocal || paths.Count == 0) return;
+        if (paths.Count == 0 || Live.Client is not { } c) return;
         Adding = true;
         try
         {
@@ -126,54 +142,47 @@ public sealed partial class LiveOutputViewModel
             {
                 n++;
                 AddStatus = paths.Count == 1 ? $"Copying and checking {Path.GetFileName(p)}…" : $"Copying and checking {n} of {paths.Count}…";
-                try
-                {
-                    var info = await Task.Run(() => MediaLibrary.Add(p));
-                    var existing = Media.FirstOrDefault(m => m.Info.File == info.File);
-                    if (existing is not null) Media.Remove(existing);
-                    var item = new MediaItem(info);
-                    Media.Add(item);
-                    SelectedMedia = item;
-                }
-                catch (Exception ex)
-                {
-                    Live.RaiseToast($"Could not add {Path.GetFileName(p)}: {ex.Message}", true);
-                }
+                try { await c.AddMediaAsync(p, null); }
+                catch (Exception ex) { Live.RaiseToast($"Could not add {Path.GetFileName(p)}: {ex.Message}", true); }
             }
-            MediaLibrary.Save(Media.Select(m => m.Info));
-            var problems = Media.Count(m => m.HasProblem);
-            AddStatus = problems > 0 ? $"{problems} file(s) need a look before the service." : "";
+            AddStatus = "";
         }
         finally
         {
             Adding = false;
-            OnPropertyChanged(nameof(HasMedia));
-            OnPropertyChanged(nameof(NoMedia));
         }
+    }
+
+    private void SaveBin(IEnumerable<MediaInfo> items, IReadOnlyList<string>? removed = null)
+    {
+        if (Live.Client is not { } c) return;
+        _ = c.SendAsync(new SaveMediaBin(items.ToList(), Live.Library?.MediaPlaylist ?? [], removed));
     }
 
     [RelayCommand]
     private void RemoveMedia(MediaItem item)
     {
         if (NowPlaying?.Media.File == item.Info.File) { Live.RaiseToast("Stop this video before removing it.", true); return; }
-        Media.Remove(item);
-        MediaLibrary.Remove(item.Info);
-        MediaLibrary.Save(Media.Select(m => m.Info));
-        if (SelectedMedia == item) SelectedMedia = Media.FirstOrDefault();
-        OnPropertyChanged(nameof(HasMedia));
-        OnPropertyChanged(nameof(NoMedia));
+        SaveBin(Media.Where(m => m != item).Select(m => m.Info), [item.Info.File]);
     }
 
     [RelayCommand]
     private void MoveMediaUp(MediaItem item)
     {
-        var i = Media.IndexOf(item);
+        var list = Media.Select(m => m.Info).ToList();
+        var i = list.IndexOf(item.Info);
         if (i <= 0) return;
-        Media.Move(i, i - 1);
-        MediaLibrary.Save(Media.Select(m => m.Info));
+        (list[i - 1], list[i]) = (list[i], list[i - 1]);
+        SaveBin(list);
     }
 
     [RelayCommand] private void PickMedia(MediaItem item) => SelectedMedia = item;
+
+    /// <summary>A picked file opens on the output engine at once, so Play does not wait for it.</summary>
+    partial void OnSelectedMediaChanged(MediaItem? value)
+    {
+        if (_extrasReady && Live.Client is { } c) _ = c.SendAsync(new MediaPreload(value?.Info.File));
+    }
 
     private MediaPlay Build(MediaInfo m, bool playing, double at, long? id = null) => new(
         m, playing, DateTime.UtcNow, at, MediaLoop, FadeInMs, FadeOutMs, Volume,
@@ -317,6 +326,7 @@ public sealed partial class LiveOutputViewModel
     private void SyncExtras(bool fromSnapshot = true)
     {
         if (!_extrasReady) return;
+        LoadMediaBin();
         var p = NowPlaying;
         if (p is not null && fromSnapshot)
         {

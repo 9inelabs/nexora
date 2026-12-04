@@ -19,6 +19,8 @@ public enum Role
     Audio = 512,
     /// <summary>NEX-Audio, but only the stream and recording mix (for a volunteer on the stream desk).</summary>
     AudioStream = 1024,
+    /// <summary>Media &amp; Playback: videos, pictures and sound sent to the screens from any PC.</summary>
+    Media = 2048,
 }
 
 /// <summary>An operator section that a terminal can open.</summary>
@@ -30,7 +32,7 @@ public enum SectionKind
     Announcements,
     LowerThirds,
     Countdown,
-    /// <summary>Video and pictures played by the Live Output operator (not a terminal section).</summary>
+    /// <summary>Media &amp; Playback: videos, pictures and sound, played by the Live Output PC from any PC with the Media role.</summary>
     Media,
     /// <summary>A big green, yellow and red timer on the Stage Monitor for a guest minister.</summary>
     MinisterTimer,
@@ -104,7 +106,8 @@ public static class Sections
         new(SectionKind.MinisterTimer, "Minister Timer", "A big timer on the Stage Monitor so ministers keep to time.", Role.Countdown, Layer.Overlays, false),
         // NEX-Audio is its own app (NexAudio.exe); kept here for its role check, but not offered in NEXORA's section picker.
         new(SectionKind.Audio, "NEX-Audio", "Mix the live sound and the stream from the X32.", Role.Audio, Layer.Overlays, false, ToScreens: false, Pickable: false),
-        new(SectionKind.Media, "Media", "Videos and pictures played on Live Output.", Role.LiveOutput, Layer.Media, false, Pickable: false),
+        // Media plays through the Live Output PC's own media layer, so a terminal opening it adds no source of its own.
+        new(SectionKind.Media, "Media & Playback", "Videos, pictures and sound to the audience and stage screens.", Role.Media, Layer.Media, false, ToScreens: false),
     ];
 
     public static IEnumerable<SectionDefinition> Pickable => All.Where(s => s.Pickable);
@@ -112,7 +115,8 @@ public static class Sections
     public static SectionDefinition Get(SectionKind kind) => All.First(s => s.Kind == kind);
 
     public static bool UserMayOpen(Role roles, SectionKind kind) =>
-        roles.HasFlag(Role.Admin) || roles.HasFlag(Get(kind).Role) || kind == SectionKind.Audio && roles.HasFlag(Role.AudioStream);
+        roles.HasFlag(Role.Admin) || roles.HasFlag(Get(kind).Role) || kind == SectionKind.Audio && roles.HasFlag(Role.AudioStream)
+        || kind == SectionKind.Media && roles.HasFlag(Role.LiveOutput);
 
     public static string SourceKey(string pcId, SectionKind kind) => $"{pcId}:{kind}";
 }
@@ -259,7 +263,11 @@ public sealed record EngineStatus(
     string? NexAudioSound = null,
     string? NexAudioFailsafe = null,
     bool NexAudioArmed = false,
-    bool NexAudioHandedOver = false);
+    bool NexAudioHandedOver = false,
+    /// <summary>Where media sound can play on the Live Output PC (its sound outputs).</summary>
+    IReadOnlyList<string>? MediaOutputs = null,
+    /// <summary>The file the media player has open and ready (preloaded), so Play starts at once.</summary>
+    string? MediaReady = null);
 
 public sealed record SourceInfo(
     string Key,

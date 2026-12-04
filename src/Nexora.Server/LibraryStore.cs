@@ -363,6 +363,20 @@ public sealed class LibraryStore : IDisposable
         new("worship", "Worship", CountdownMode.Duration, 25 * 60, null, 120, true, CountdownLook.StageOnly, ZeroAction.None),
     ];
 
+    /// <summary>Media &amp; Playback: every file in the media bin, with its folder, in the operator's order.</summary>
+    public IReadOnlyList<MediaInfo> MediaBin
+    {
+        get => Get<List<MediaInfo>>("mediaBin") ?? [];
+        set => Set("mediaBin", value);
+    }
+
+    /// <summary>Today's playlist: media files in the order they will be played.</summary>
+    public IReadOnlyList<string> MediaPlaylist
+    {
+        get => Get<List<string>>("mediaPlaylist") ?? [];
+        set => Set("mediaPlaylist", value);
+    }
+
     public IReadOnlyList<MinisterEntry> Ministers
     {
         get => Get<List<MinisterEntry>>("ministers") ?? [];

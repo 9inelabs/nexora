@@ -286,9 +286,9 @@ public sealed record MinisterEntry(string Id, string Name, string Purpose, int M
 
 // ---------------- Media (video playback in Live Output) ----------------
 
-public enum MediaKind { Video, Image }
+public enum MediaKind { Video, Image, Audio }
 
-/// <summary>A video or picture in the Live Output PC's media list for the day.</summary>
+/// <summary>A video, picture or sound file in the Live Output PC's media bin.</summary>
 public sealed record MediaInfo(
     string File,
     string Title,
@@ -299,7 +299,13 @@ public sealed record MediaInfo(
     string? Codec,
     /// <summary>Empty when the pre-check found no problem.</summary>
     string? Problem,
-    string? Thumbnail);
+    string? Thumbnail,
+    /// <summary>The folder in the media bin ("" or null: no folder).</summary>
+    string? Folder = null)
+{
+    public bool IsVideo => Kind == MediaKind.Video;
+    public bool HasSound => Kind is MediaKind.Video or MediaKind.Audio;
+}
 
 /// <summary>What the media layer is doing. Times are on the Live Output PC's clock.</summary>
 public sealed record MediaPlay(
@@ -316,7 +322,12 @@ public sealed record MediaPlay(
     string? AudioDevice,
     /// <summary>Show Scripture and Lyrics over the video anyway.</summary>
     bool ShowText,
-    long Id)
+    long Id,
+    /// <summary>On the audience screens (and the recording and stream).</summary>
+    bool Audience = true,
+    /// <summary>On the Stage Monitor too (always silent there: the sound plays once).</summary>
+    bool Stage = false,
+    bool Muted = false)
 {
     public double Position(DateTime utcNow)
     {
@@ -329,7 +340,7 @@ public sealed record MediaPlay(
     public double Left(DateTime utcNow) => Media.Kind == MediaKind.Image || Loop ? 0 : Math.Max(0, Media.DurationSeconds - Position(utcNow));
 
     public bool Finished(DateTime utcNow) =>
-        Playing && !Loop && Media.Kind == MediaKind.Video && Media.DurationSeconds > 0 && Position(utcNow) >= Media.DurationSeconds;
+        Playing && !Loop && Media.Kind != MediaKind.Image && Media.DurationSeconds > 0 && Position(utcNow) >= Media.DurationSeconds;
 }
 
 // ---------------- Cameras ----------------
