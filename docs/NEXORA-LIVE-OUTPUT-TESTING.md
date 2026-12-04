@@ -35,7 +35,7 @@ What changed on the Live Output page:
 
   Click a pill to put that terminal on, or take it off, that one screen. **Pin live / Take down** and F1–F8 still work as before.
 - **The tools moved to the right column**: Media, Cameras, Record and Service, stacked to fit.
-- **Screen setup lives in Settings › Screens.** Restarting the output windows is now in the output status chip at the top right (click it).
+- **Screen setup lives in Settings › Screens & outputs.** Restarting the output windows is now in the output status chip at the top right (click it).
 - Props and audience messages join the clear bar in the next update (6a).
 
 ## Checks

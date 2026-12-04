@@ -206,7 +206,7 @@
               <StackPanel Spacing="10" Width="280">
                 <TextBlock Classes="h3" Text="Output windows" />
                 <TextBlock Classes="faint small" TextWrapping="Wrap"
-                           Text="The screens run as their own program, so they keep their picture even if this control screen closes or freezes. Which display each screen uses is in Settings › Screens." />
+                           Text="The screens run as their own program, so they keep their picture even if this control screen closes or freezes. Which display each screen uses is in Settings › Screens &amp; outputs." />
                 <Button Classes="small" HorizontalAlignment="Left" Command="{Binding RestartOutputCommand}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <c:Icon Kind="refresh" Width="13" Height="13" />
