@@ -623,6 +623,12 @@ public sealed class EngineServer : IDisposable
                 });
                 break;
             }
+            case "remote.signout":
+                await desk.SignOutRemoteAsync(m.Arg("device") ?? "", m.Arg("block") == "true");
+                break;
+            case "remote.unblock":
+                desk.UnblockRemote(m.Arg("device") ?? "");
+                break;
             case "surface.set":
             {
                 var n = m.Data is { } d ? d.Deserialize<DeskSettings>(MixState.Json) : null;

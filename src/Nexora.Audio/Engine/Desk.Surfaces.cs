@@ -302,6 +302,50 @@ public sealed partial class Desk
         get { lock (_showGate) return _show.Next?.Name; }
     }
 
+    IReadOnlyList<RemoteCue> IRemoteDesk.Cues
+    {
+        get
+        {
+            lock (_showGate) return _show.Cues.Select(c => new RemoteCue(c.Id, c.Name, c.Notes, c.Id == _show.CurrentCueId)).ToList();
+        }
+    }
+
+    IReadOnlyList<SavedMixInfo> IRemoteDesk.SceneList => _store.Scenes;
+    IReadOnlyList<SavedMixInfo> IRemoteDesk.SnapshotList => _store.Snapshots;
+    bool IRemoteDesk.RecallFromRemote(string id, bool snapshot) => Recall(id, snapshot);
+    Record.TapeStatus IRemoteDesk.TapeNow => _tape.Status;
+
+    bool IRemoteDesk.Record(bool on, string by)
+    {
+        if (on == _tape.Recording) return false;
+        if (on) StartRecording(null, by);
+        else _tape.StopRecording();
+        return true;
+    }
+
+    void IRemoteDesk.Block(string device)
+    {
+        var r = Settings.Remote;
+        if (r.Blocked.Contains(device)) return;
+        SaveSettings(Settings with { Remote = (r with { Blocked = [.. r.Blocked, device] }).Clean() });
+        Changed?.Invoke();
+    }
+
+    void IRemoteDesk.RemoteNote(string text) => Note(text, EventLevel.Info);
+
+    /// <summary>The PC signs a tablet out of the remote, or blocks it.</summary>
+    public Task<bool> SignOutRemoteAsync(string device, bool block) =>
+        _remote is { } r ? r.SignOutAsync(device, block) : Task.FromResult(false);
+
+    /// <summary>Lets a blocked tablet back on.</summary>
+    public void UnblockRemote(string device)
+    {
+        var r = Settings.Remote;
+        if (!r.Blocked.Contains(device)) return;
+        SaveSettings(Settings with { Remote = r with { Blocked = r.Blocked.Where(b => b != device).ToList() } });
+        Changed?.Invoke();
+    }
+
     public static IReadOnlyList<string> LanAddresses()
     {
         var list = new List<string>();
