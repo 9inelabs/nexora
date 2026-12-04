@@ -46,7 +46,7 @@ built yet; the phase that adds it is named where there is one.
 | X32 | NEX-Audio | Status |
 | --- | --- | --- |
 | Scenes with recall safe and scope | Scenes with scope (patch, sends, EQ and more) and a recall preview | Supported |
-| .scn scene files | Import and export of X32 .scn files | Deferred to phase 5 (needs real .scn files from the church) |
+| .scn scene files | Scenes > X32 scene files: bring in a .scn with a report and preview, or save the desk as one (phase 5) | Supported; still to be checked against the church's own files |
 | Show files | .nexa project files (phase 2) | Supported |
 | X-Live / USB multitrack | Multitrack of 32 channels plus Main L/R | Deferred to phase 6 |
 | X32-Mix / M32-Mix tablet app | Tablet remote served by NEX-Audio, with roles | Deferred to phase 7 |

@@ -387,13 +387,7 @@ public sealed partial class Desk
         if (takeMix && contents.HasMix && MixState.FromJson(File.ReadAllText(_mixFile)) is { } mix)
         {
             // The whole mix: channels, buses, routing, control and mute groups, the main's layout, solo and headphones.
-            Change(s =>
-            {
-                s.Channels = mix.Channels; s.Buses = mix.Buses; s.Main = mix.Main; s.Mono = mix.Mono; s.Stream = mix.Stream; s.Centre = mix.Centre;
-                s.MainSettings = mix.MainSettings; s.StreamSettings = mix.StreamSettings; s.Solo = mix.Solo; s.Cue = mix.Cue; s.Outputs = mix.Outputs;
-                s.Controls = mix.Controls; s.Speech = mix.Speech;
-                return true;
-            }, $"open the project \"{contents.Manifest.Name}\"");
+            TakeWholeMix(mix, $"open the project \"{contents.Manifest.Name}\"");
         }
         // The failsafe and X32 link settings go with the mix: opening without it keeps this desk's.
         if (takeMix && contents.Console is { } c)
@@ -414,6 +408,43 @@ public sealed partial class Desk
         if (_missing.Count > 0) Notice?.Invoke($"{_missing.Count} thing{(_missing.Count == 1 ? " the project uses is" : "s the project uses are")} not on this PC. See Show > Project.", true);
         Changed?.Invoke();
         return contents;
+    }
+
+    /// <summary>The whole mix: channels, buses, routing, control and mute groups, the main's layout, solo and headphones.</summary>
+    private void TakeWholeMix(MixState mix, string what) => Change(s =>
+    {
+        s.Channels = mix.Channels; s.Buses = mix.Buses; s.Main = mix.Main; s.Mono = mix.Mono; s.Stream = mix.Stream; s.Centre = mix.Centre;
+        s.MainSettings = mix.MainSettings; s.StreamSettings = mix.StreamSettings; s.Solo = mix.Solo; s.Cue = mix.Cue; s.Outputs = mix.Outputs;
+        s.Controls = mix.Controls; s.Speech = mix.Speech;
+        return true;
+    }, what);
+
+    /// <summary>Where the X32 scene files brought in are kept, exactly as the X32 wrote them.</summary>
+    public string X32ScenesDir => Path.Combine(_dir, "x32-scenes");
+
+    /// <summary>
+    /// Takes the mix made from an X32 scene (see <see cref="X32.X32SceneFile"/>). The desk as it was is backed up first,
+    /// and a copy of the scene file is kept unchanged in <see cref="X32ScenesDir"/>. Returns the backup's file name.
+    /// </summary>
+    public string? ApplyX32Scene(MixState mix, string? sceneFile, string sceneName, string by)
+    {
+        if (_tape.Recording) throw new InvalidOperationException("Stop recording before bringing in an X32 scene.");
+        if (MixState.FromJson(mix.ToJson()) is not { } clean) throw new InvalidOperationException("The scene could not be read.");
+        var backup = BackupNow("before X32 scene", by) ?? throw new InvalidOperationException("The backup before the X32 scene could not be saved, so nothing was changed.");
+        if (sceneFile is { Length: > 0 } && File.Exists(sceneFile))
+        {
+            try
+            {
+                Directory.CreateDirectory(X32ScenesDir);
+                var keep = Path.Combine(X32ScenesDir, $"{DateTime.Now:yyyyMMdd-HHmmss} {Path.GetFileName(sceneFile)}");
+                File.Copy(sceneFile, keep, overwrite: false);
+            }
+            catch (Exception ex) { _log("Could not keep a copy of the X32 scene: " + ex.Message); }
+        }
+        TakeWholeMix(clean, $"bring in the X32 scene \"{sceneName}\"");
+        _log($"Brought in the X32 scene \"{sceneName}\"{(by.Length > 0 ? " (" + by + ")" : "")}. Backup: {Path.GetFileName(backup)}.");
+        Changed?.Invoke();
+        return backup;
     }
 
     /// <summary>Copies the project's recordings next to the project file, so the two can be carried to another PC together.</summary>
