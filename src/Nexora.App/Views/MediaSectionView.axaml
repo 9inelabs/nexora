@@ -1,0 +1,384 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Nexora.App.ViewModels"
+             xmlns:c="using:Nexora.App.Controls"
+             xmlns:sys="using:System"
+             x:Class="Nexora.App.Views.MediaSectionView"
+             x:DataType="vm:MediaSectionViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.tile">
+      <Setter Property="Background" Value="{StaticResource Surface2}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,8,8" />
+      <Setter Property="Width" Value="164" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.tile.picked">
+      <Setter Property="BorderBrush" Value="{StaticResource PreviewBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.tile.on">
+      <Setter Property="BorderBrush" Value="{StaticResource Live}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.row">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.row.on">
+      <Setter Property="Background" Value="{StaticResource TintLive}" />
+    </Style>
+    <Style Selector="Button.row.picked">
+      <Setter Property="Background" Value="{StaticResource TintPreview}" />
+    </Style>
+    <Style Selector="Button.transport">
+      <Setter Property="Height" Value="44" />
+      <Setter Property="MinWidth" Value="44" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.target">
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{StaticResource Surface2}" />
+      <Setter Property="Foreground" Value="{StaticResource Text2}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+    </Style>
+    <Style Selector="ToggleButton.target:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource TintAccent}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource Text1}" />
+    </Style>
+    <Style Selector="ListBox.folders">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.folders ListBoxItem">
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+    </Style>
+    <Style Selector="TextBlock.flabel">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource Text2}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*" Margin="{DynamicResource PadPage}">
+    <!-- What is on the screens now -->
+    <Border Classes="card" Padding="14,10" Margin="0,0,0,12" Classes.live="{Binding MediaOn}">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Ellipse Width="10" Height="10" Margin="0,0,12,0" VerticalAlignment="Center" Fill="{StaticResource Live}" IsVisible="{Binding MediaOn}" />
+        <Ellipse Width="10" Height="10" Margin="0,0,12,0" VerticalAlignment="Center" Fill="{StaticResource Text3}" IsVisible="{Binding !MediaOn}" />
+        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+          <TextBlock Text="{Binding NowTitle}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding NowState}" Classes="faint small" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <TextBlock Grid.Column="2" Text="{Binding NowLeft}" Classes="mono" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"
+                   Foreground="{StaticResource Text1}" IsVisible="{Binding !NowLow}" Margin="12,0,0,0" />
+        <TextBlock Grid.Column="2" Text="{Binding NowLeft}" Classes="mono" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"
+                   Foreground="{StaticResource Live}" IsVisible="{Binding NowLow}" Margin="12,0,0,0" />
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" c:Panels.Name="media" c:Panels.MiddleMin="360" ColumnDefinitions="*,10,400,10,290">
+      <GridSplitter Grid.Column="1" />
+      <GridSplitter Grid.Column="3" />
+
+      <!-- ========== Left: the media bin ========== -->
+      <Border Classes="card" Padding="12">
+        <Grid RowDefinitions="Auto,Auto,Auto,*">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <StackPanel Spacing="1" VerticalAlignment="Center">
+              <TextBlock Classes="h3" Text="Media bin" />
+              <TextBlock Classes="faint small" Text="{Binding CountText}" />
+            </StackPanel>
+            <Button Grid.Column="1" x:Name="AddFolderButton" Classes="small" Margin="0,0,6,0" IsEnabled="{Binding MayAdd}" ToolTip.Tip="Add every video, picture and sound file in a folder (it becomes a folder here)">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <c:Icon Kind="list" Width="13" Height="13" />
+                <TextBlock Text="Add folder" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="2" x:Name="AddFilesButton" Classes="primary small" IsEnabled="{Binding MayAdd}" ToolTip.Tip="Videos, pictures and sound. They are copied to the Live Output PC.">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <c:Icon Kind="plus" Width="13" Height="13" />
+                <TextBlock Text="Add files" />
+              </StackPanel>
+            </Button>
+          </Grid>
+
+          <Grid Grid.Row="1" ColumnDefinitions="*,8,Auto" Margin="0,10,0,8">
+            <TextBox Text="{Binding Search}" Watermark="Search the bin" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+              <TextBox Text="{Binding NewFolder}" Watermark="New folder" Width="130" />
+              <Button Classes="small" Command="{Binding MakeFolderCommand}" Content="Make" ToolTip.Tip="Make a folder (the picked file moves into it if it has none)" />
+            </StackPanel>
+          </Grid>
+
+          <StackPanel Grid.Row="2" Spacing="8">
+            <ListBox Classes="folders" ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="sys:String">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <c:Icon Kind="list" Width="12" Height="12" />
+                    <TextBlock Text="{Binding}" FontSize="12.5" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Border Background="{StaticResource Surface2}" CornerRadius="8" Padding="10,8" IsVisible="{Binding Adding}">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="small" Text="{Binding AddStatus}" TextTrimming="CharacterEllipsis" />
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding AddProgress}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
+            <StackPanel>
+              <TextBlock Classes="faint small" TextWrapping="Wrap" Margin="2,6" IsVisible="{Binding NoItems}"
+                         Text="Add the videos, pictures and songs for the service. They are copied to the Live Output PC once, so they play even if the network drops." />
+              <ItemsControl ItemsSource="{Binding Shown}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MediaBinItem">
+                    <Button Classes="tile" Classes.picked="{Binding IsPicked}" Classes.on="{Binding IsOn}" ToolTip.Tip="{Binding Details}"
+                            Command="{Binding $parent[UserControl].((vm:MediaSectionViewModel)DataContext).PickCommand}" CommandParameter="{Binding}">
+                      <Button.ContextFlyout>
+                        <MenuFlyout>
+                          <MenuItem Header="Add to the playlist" Command="{Binding $parent[UserControl].((vm:MediaSectionViewModel)DataContext).AddToPlaylistCommand}" CommandParameter="{Binding}" />
+                          <MenuItem Header="Remove from the bin" Command="{Binding $parent[UserControl].((vm:MediaSectionViewModel)DataContext).RemoveItemCommand}" CommandParameter="{Binding}" />
+                        </MenuFlyout>
+                      </Button.ContextFlyout>
+                      <StackPanel>
+                        <Panel Height="92" Background="#0C0C0E" ClipToBounds="True">
+                          <Image Source="{Binding Thumb}" Stretch="UniformToFill" IsVisible="{Binding !NoThumb}" />
+                          <c:Icon Kind="{Binding Icon}" Width="26" Height="26" Foreground="{StaticResource Text3}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding NoThumb}" />
+                          <Border Background="#C00C0C0E" CornerRadius="5" Padding="5,1" Margin="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsVisible="{Binding Length, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <TextBlock Text="{Binding Length}" Classes="mono" FontSize="11" Foreground="White" />
+                          </Border>
+                          <Border Background="{StaticResource Live}" CornerRadius="5" Padding="5,1" Margin="6" HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="{Binding IsOn}">
+                            <TextBlock Text="ON AIR" FontSize="10" FontWeight="Bold" Foreground="White" />
+                          </Border>
+                          <Border Background="{StaticResource Warn}" CornerRadius="5" Padding="5,1" Margin="6" HorizontalAlignment="Right" VerticalAlignment="Top" IsVisible="{Binding HasProblem}" ToolTip.Tip="{Binding Problem}">
+                            <TextBlock Text="CHECK" FontSize="10" FontWeight="Bold" Foreground="Black" />
+                          </Border>
+                        </Panel>
+                        <StackPanel Margin="8,6,8,7" Spacing="1">
+                          <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <c:Icon Kind="{Binding Icon}" Width="11" Height="11" Foreground="{StaticResource Text3}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding KindText}" Classes="faint" FontSize="11" />
+                            <TextBlock Text="· in playlist" Classes="faint" FontSize="11" IsVisible="{Binding InPlaylist}" />
+                          </StackPanel>
+                        </StackPanel>
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <!-- ========== Middle: the player ========== -->
+      <Border Grid.Column="2" Classes="card" Padding="14">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="12" Margin="0,0,10,0">
+            <!-- The picked file -->
+            <Panel Height="190" Background="#0C0C0E">
+              <Image Source="{Binding Picked.Thumb}" Stretch="Uniform" IsVisible="{Binding HasPicked}" />
+              <TextBlock Classes="faint small" Text="Pick a file in the bin" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasPicked}" />
+              <Border Background="#C00C0C0E" CornerRadius="6" Padding="8,3" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsVisible="{Binding HasPicked}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Ellipse Width="7" Height="7" Fill="{StaticResource PreviewBrush}" VerticalAlignment="Center" IsVisible="{Binding PickedReady}" />
+                  <TextBlock Text="{Binding ReadyText}" FontSize="11.5" Foreground="White" />
+                </StackPanel>
+              </Border>
+            </Panel>
+            <StackPanel Spacing="2" IsVisible="{Binding HasPicked}">
+              <TextBlock Text="{Binding Picked.Title}" FontWeight="Bold" FontSize="15" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding Picked.Details}" Classes="faint small" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding Picked.Problem}" Classes="small" Foreground="{StaticResource Warn}" TextWrapping="Wrap" IsVisible="{Binding Picked.HasProblem}" />
+            </StackPanel>
+
+            <!-- Where it goes -->
+            <Grid ColumnDefinitions="*,8,*">
+              <ToggleButton Classes="target" IsChecked="{Binding ToAudience}" ToolTip.Tip="The audience screens, with the recording and the stream">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <c:Icon Kind="monitor" Width="14" Height="14" />
+                  <TextBlock Text="Audience" FontWeight="SemiBold" />
+                </StackPanel>
+              </ToggleButton>
+              <ToggleButton Grid.Column="2" Classes="target" IsChecked="{Binding ToStage}" ToolTip.Tip="The Stage Monitor (the sound still plays once)">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <c:Icon Kind="stage" Width="14" Height="14" />
+                  <TextBlock Text="Stage" FontWeight="SemiBold" />
+                </StackPanel>
+              </ToggleButton>
+            </Grid>
+
+            <!-- Transport -->
+            <Grid ColumnDefinitions="*,6,Auto,6,Auto,6,Auto">
+              <Button Classes="primary transport" HorizontalAlignment="Stretch" Command="{Binding PlayCommand}" ToolTip.Tip="Play the picked file (Enter)">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <c:Icon Kind="play" Width="15" Height="15" />
+                  <TextBlock Text="Play" FontWeight="Bold" FontSize="15" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="2" Classes="transport" Command="{Binding PauseCommand}" ToolTip.Tip="Pause (Space plays and pauses)" IsEnabled="{Binding MediaPlaying}">
+                <c:Icon Kind="pause" Width="15" Height="15" />
+              </Button>
+              <Button Grid.Column="4" Classes="transport" Command="{Binding RestartCommand}" ToolTip.Tip="From the start" IsEnabled="{Binding MediaOn}">
+                <c:Icon Kind="restart" Width="15" Height="15" />
+              </Button>
+              <Button Grid.Column="6" Classes="transport takedown" Command="{Binding StopMediaCommand}" ToolTip.Tip="Stop and take it off the screens (Esc)" IsEnabled="{Binding MediaOn}">
+                <c:Icon Kind="stop" Width="15" Height="15" />
+              </Button>
+            </Grid>
+            <Grid ColumnDefinitions="*,6,*">
+              <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding CueCommand}" ToolTip.Tip="Put it up paused on its first frame">
+                <TextBlock Text="Cue paused" />
+              </Button>
+              <Button Grid.Column="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding PlayNextCommand}" ToolTip.Tip="The next file in the playlist (N)">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <c:Icon Kind="skip" Width="12" Height="12" />
+                  <TextBlock Text="Play next" />
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <!-- Scrub -->
+            <StackPanel Spacing="2" IsVisible="{Binding CanScrub}">
+              <Slider x:Name="ScrubBar" Minimum="0" Maximum="{Binding NowDuration}" Value="{Binding Scrub}" />
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Text="{Binding ScrubText}" Classes="faint small mono" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
+                  <Button Classes="ghost small" Content="−10 s" Command="{Binding JumpCommand}" CommandParameter="-10" />
+                  <Button Classes="ghost small" Content="+10 s" Command="{Binding JumpCommand}" CommandParameter="10" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding NowLeft}" Classes="faint small mono" />
+              </Grid>
+            </StackPanel>
+
+            <!-- Sound and look -->
+            <Border Background="{StaticResource Surface2}" CornerRadius="10" Padding="12,10">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                  <TextBlock Classes="flabel" Text="Volume" Margin="0,0,10,0" />
+                  <Slider Grid.Column="1" Minimum="0" Maximum="125" Value="{Binding Volume}" Margin="0,-8,0,-6" />
+                  <TextBlock Grid.Column="2" Classes="faint small mono" Text="{Binding Volume, StringFormat='{}{0}%'}" Margin="8,0" VerticalAlignment="Center" />
+                  <ToggleButton Grid.Column="3" IsChecked="{Binding Muted}" Padding="8,5" ToolTip.Tip="Mute (the picture keeps playing)">
+                    <TextBlock Text="Mute" FontSize="12" />
+                  </ToggleButton>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*">
+                  <TextBlock Classes="flabel" Text="Sound to" Margin="0,0,10,0" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding Outputs}" SelectedItem="{Binding Output}" HorizontalAlignment="Stretch"
+                            ToolTip.Tip="A sound output on the Live Output PC" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,10,Auto,*">
+                  <TextBlock Classes="flabel" Text="Fade in" Margin="0,0,8,0" />
+                  <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:MediaSectionViewModel.FadeChoices}" SelectedItem="{Binding FadeInMs}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="sys:Int32"><TextBlock Text="{Binding StringFormat='{}{0} ms'}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Grid.Column="3" Classes="flabel" Text="out" Margin="0,0,8,0" />
+                  <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:MediaSectionViewModel.FadeChoices}" SelectedItem="{Binding FadeOutMs}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="sys:Int32"><TextBlock Text="{Binding StringFormat='{}{0} ms'}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+                <WrapPanel ItemSpacing="14" LineSpacing="4">
+                  <CheckBox IsChecked="{Binding Loop}" Content="Loop" />
+                  <CheckBox IsChecked="{Binding ShowTextOver}" Content="Lyrics and Scripture over it" />
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+
+            <!-- Title and folder of the picked file -->
+            <Grid ColumnDefinitions="*,6,*,6,Auto" IsVisible="{Binding HasPicked}">
+              <TextBox Text="{Binding PickedTitle}" Watermark="Title" />
+              <TextBox Grid.Column="2" Text="{Binding PickedFolder}" Watermark="Folder" />
+              <Button Grid.Column="4" Classes="small" Command="{Binding SavePickedCommand}" Content="Save" IsEnabled="{Binding MayEdit}" />
+            </Grid>
+            <TextBlock Classes="faint small" TextWrapping="Wrap"
+                       Text="Space plays and pauses, Enter plays the picked file, Esc stops, N plays the next one, arrows pick." />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <!-- ========== Right: today's playlist ========== -->
+      <Border Grid.Column="4" Classes="card" Padding="12">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="1">
+              <TextBlock Classes="h3" Text="Playlist" />
+              <TextBlock Classes="faint small" Text="{Binding NextText}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="ghost small" Content="Clear" Command="{Binding ClearPlaylistCommand}" IsVisible="{Binding HasPlaylist}" />
+          </Grid>
+          <StackPanel Grid.Row="1" Spacing="6" Margin="0,8,0,6">
+            <CheckBox IsChecked="{Binding AutoNext}" Content="Play the next one when a file ends" FontSize="12.5" />
+            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding AddToPlaylistCommand}" CommandParameter="{Binding Picked}" IsEnabled="{Binding HasPicked}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <c:Icon Kind="plus" Width="12" Height="12" />
+                <TextBlock Text="Add the picked file" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+              <TextBlock Classes="faint small" TextWrapping="Wrap" Margin="2,4" IsVisible="{Binding !HasPlaylist}"
+                         Text="The order for today's service: walk-in loop, welcome video, offering song…" />
+              <ItemsControl ItemsSource="{Binding Playlist}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MediaBinItem">
+                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,2">
+                      <Button Classes="row" Classes.on="{Binding IsOn}" Classes.picked="{Binding IsPicked}"
+                              Command="{Binding $parent[UserControl].((vm:MediaSectionViewModel)DataContext).PickCommand}" CommandParameter="{Binding}">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                          <c:Icon Kind="{Binding Icon}" Width="13" Height="13" Foreground="{StaticResource Text3}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding Length}" Classes="faint small mono" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                      </Button>
+                      <Button Grid.Column="1" Classes="ghost small" Padding="5" ToolTip.Tip="Move up"
+                              Command="{Binding $parent[UserControl].((vm:MediaSectionViewModel)DataContext).PlaylistUpCommand}" CommandParameter="{Binding}">
+                        <c:Icon Kind="arrowup" Width="11" Height="11" />
+                      </Button>
+                      <Button Grid.Column="2" Classes="ghost small" Padding="5" ToolTip.Tip="Take it out of the playlist"
+                              Command="{Binding $parent[UserControl].((vm:MediaSectionViewModel)DataContext).RemoveFromPlaylistCommand}" CommandParameter="{Binding}">
+                        <c:Icon Kind="x" Width="11" Height="11" />
+                      </Button>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -77,7 +77,12 @@ public sealed class AppServices
                 UpdatesDir = AppPaths.UpdatesDir,
                 SpeechDir = AppPaths.SpeechDir,
                 ConfigFile = AppPaths.ConfigFile,
+                VideosDir = AppPaths.VideosDir,
+                CheckMedia = name => MediaLibrary.Check(name, LiveServer.MediaKindOf(name) ?? MediaKind.Video),
+                RemoveMedia = MediaLibrary.Remove,
             });
+            // Media used to be a list on this PC only: it becomes the shared media bin, once.
+            if (Store.MediaBin.Count == 0 && MediaLibrary.Load() is { Count: > 0 } old) Store.MediaBin = old;
             Server.RestoreRequested += path => Dispatcher.UIThread.Post(() => _ = RestoreAsync(path));
             await Task.Run(Updater.OfferOwnVersionIfNewer);
             await Server.StartAsync();

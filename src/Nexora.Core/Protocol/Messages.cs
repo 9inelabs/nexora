@@ -42,6 +42,8 @@ namespace Nexora.Core.Protocol;
 [JsonDerivedType(typeof(SaveMinisters), "saveMinisters")]
 [JsonDerivedType(typeof(SetModes), "setModes")]
 [JsonDerivedType(typeof(MediaCommand), "media")]
+[JsonDerivedType(typeof(MediaPreload), "mediaPreload")]
+[JsonDerivedType(typeof(SaveMediaBin), "saveMediaBin")]
 [JsonDerivedType(typeof(CameraCommand), "camera")]
 [JsonDerivedType(typeof(EngineCommand), "engineCommand")]
 [JsonDerivedType(typeof(EngineStatusMessage), "engineStatus")]
@@ -145,6 +147,12 @@ public sealed record SetModes(LiveModes Modes) : Message;
 /// <summary>The Live Output operator plays, pauses or stops a video or picture. Null stops it.</summary>
 public sealed record MediaCommand(MediaPlay? Play) : Message;
 
+/// <summary>Open this file in the output engine now, paused at the start, so Play is instant (null: let go).</summary>
+public sealed record MediaPreload(string? File) : Message;
+
+/// <summary>The media bin (folders, titles, order) and today's playlist (files in order).</summary>
+public sealed record SaveMediaBin(IReadOnlyList<MediaInfo> Items, IReadOnlyList<string> Playlist, IReadOnlyList<string>? RemovedFiles = null) : Message;
+
 /// <summary>The Live Output operator puts a camera straight on the camera layer. Null clears it.</summary>
 public sealed record CameraCommand(CameraFeed? Feed) : Message;
 
@@ -205,7 +213,10 @@ public sealed record LibraryInfo(
     /// <summary>The NEXORA version the Live Output PC offers to every PC.</summary>
     string? OfferedVersion = null,
     bool StreamingConfigured = false,
-    IReadOnlyList<MinisterEntry>? Ministers = null) : Message;
+    IReadOnlyList<MinisterEntry>? Ministers = null,
+    /// <summary>Media &amp; Playback: every file on the Live Output PC, and today's playlist.</summary>
+    IReadOnlyList<MediaInfo>? MediaBin = null,
+    IReadOnlyList<string>? MediaPlaylist = null) : Message;
 
 public static class Wire
 {
@@ -231,4 +242,6 @@ public static class Wire
     public const string LibraryPath = "/library";
     public const string CodeHeader = "X-Nexora-Code";
     public const string TokenHeader = "X-Nexora-Token";
+    /// <summary>HTTP: GET /videos/{name} (header X-Nexora-Code) for media and thumbnails; POST with X-Nexora-Token to add a file.</summary>
+    public const string VideosPath = "/videos";
 }

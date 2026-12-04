@@ -293,7 +293,11 @@ public sealed class VlcFeed : VideoFeed
         _player.SetVideoFormatCallbacks(_format, _cleanup);
         _player.SetVideoCallbacks(_lock, null, _display);
         _player.EncounteredError += (_, _) => Problem = "This video could not be played.";
+        _player.EndReached += (_, _) => Ended?.Invoke();
     }
+
+    /// <summary>The file reached its end (raised on LibVLC's thread: never call the player from it).</summary>
+    public event Action? Ended;
 
     public void Play() => _player.Play();
 
@@ -357,98 +361,209 @@ public sealed class VlcFeed : VideoFeed
 /// <summary>
 /// Keeps each playing video in step with the Live Output PC's clock: started, paused, moved and
 /// looped from the <see cref="MediaPlay"/> state alone, so every output window shows the same frame.
+/// There is one decoder per file, and it stays open across play, pause, restart and loop. The file the operator
+/// has picked is opened ahead of time (<see cref="Preload"/>), paused on its first frame, so Play is instant.
 /// </summary>
 public static class MediaSync
 {
     private sealed class Track
     {
         public required VlcFeed Feed;
-        public required MediaPlay Play;
+        public required string File;
+        public MediaPlay? Play;
+        public long Id;
         public bool Started;
+        public bool Restarting;
+        /// <summary>Screens showing it now (a preload alone holds none).</summary>
+        public int Holders;
     }
 
-    private static readonly Dictionary<long, Track> Tracks = new();
+    private static readonly Dictionary<string, Track> Tracks = new();
     private static DispatcherTimer? _timer;
+    private static string? _preloaded;
 
-    public static string Key(MediaPlay p) => "media:" + p.Id;
+    public static string Key(string file) => "media:" + file;
+    public static string Key(MediaPlay p) => Key(p.Media.File);
+
+    /// <summary>The preloaded file, once its first frame (or, for sound, its start) is ready.</summary>
+    public static string? Ready =>
+        _preloaded is { } f && Tracks.TryGetValue(f, out var t) && t.Started && (t.Feed.Bitmap is not null || t.Feed.Player.IsPlaying || IsSound(f)) ? f : null;
+
+    private static string PathOf(string file) => Path.Combine(Nexora.Core.Config.AppPaths.VideosDir, file);
+
+    private static bool IsSound(string file) => Nexora.Server.LiveServer.MediaKindOf(file) == MediaKind.Audio;
+
+    private static VideoFeed Open(string file)
+    {
+        var path = PathOf(file);
+        if (!File.Exists(path)) return new MissingFeed("The video file is missing on this PC: " + file);
+        try { return new VlcFeed(path); }
+        catch (Exception ex) { return new MissingFeed(ex.Message); }
+    }
+
+    /// <summary>
+    /// Opens this file now and holds it, silent and paused on its first frame, until it is played or another file is
+    /// picked. Pictures are decoded into the picture cache instead.
+    /// </summary>
+    public static void Preload(string? file)
+    {
+        if (file == _preloaded) return;
+        if (_preloaded is { } old) VideoFeeds.Release(Key(old));
+        _preloaded = null;
+        if (file is null || file.Contains('/') || file.Contains('\\') || file.Contains("..")) return;
+        var kind = Nexora.Server.LiveServer.MediaKindOf(file);
+        if (kind == MediaKind.Image)
+        {
+            if (File.Exists(PathOf(file))) _ = Task.Run(() => Thumbs.Get(PathOf(file)));
+            return;
+        }
+        _preloaded = file;
+        var feed = VideoFeeds.Acquire(Key(file), () => Open(file));
+        if (feed is VlcFeed v) Start(Ensure(file, v), null);
+    }
 
     /// <summary>The decoder for this play (shared by every window), started at the right place.</summary>
     public static VideoFeed Acquire(MediaPlay p)
     {
-        var path = Path.Combine(Nexora.Core.Config.AppPaths.VideosDir, p.Media.File);
-        var feed = VideoFeeds.Acquire(Key(p), () =>
+        var feed = VideoFeeds.Acquire(Key(p), () => Open(p.Media.File));
+        if (feed is VlcFeed v)
         {
-            if (!File.Exists(path)) return new MissingFeed("The video file is missing on this PC: " + p.Media.File);
-            try
-            {
-                var start = p.Position(DateTime.UtcNow);
-                var opts = new List<string> { $":start-time={start.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}" };
-                if (p.Loop) opts.Add(":input-repeat=65535");
-                return new VlcFeed(path, opts);
-            }
-            catch (Exception ex)
-            {
-                return new MissingFeed(ex.Message);
-            }
-        });
-        if (feed is VlcFeed v) Apply(v, p);
+            var t = Ensure(p.Media.File, v);
+            t.Holders++;
+            Apply(t, p);
+        }
         return feed;
     }
 
-    public static void Release(MediaPlay p) => VideoFeeds.Release(Key(p));
-
-    private static void Apply(VlcFeed feed, MediaPlay p)
+    public static void Release(MediaPlay p)
     {
-        if (!Tracks.TryGetValue(p.Id, out var t) || t.Feed != feed)
+        if (Tracks.TryGetValue(p.Media.File, out var t) && VideoFeeds.Peek(Key(p)) == t.Feed) t.Holders = Math.Max(0, t.Holders - 1);
+        VideoFeeds.Release(Key(p));
+    }
+
+    private static Track Ensure(string file, VlcFeed feed)
+    {
+        if (Tracks.TryGetValue(file, out var t) && t.Feed == feed) return t;
+        t = new Track { Feed = feed, File = file };
+        Tracks[file] = t;
+        var track = t;
+        feed.Ended += () => Dispatcher.UIThread.Post(() =>
         {
-            t = new Track { Feed = feed, Play = p };
-            Tracks[p.Id] = t;
-        }
-        t.Play = p;
+            // A loop goes round at once; anything else holds its last frame until the layer is taken off.
+            if (track.Play is { Playing: true, Loop: true }) Restart(track);
+        });
+        _timer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => Check());
+        _timer.Start();
+        return t;
+    }
+
+    private static void Start(Track t, MediaPlay? p)
+    {
+        if (t.Started) return;
+        t.Started = true;
         try
         {
-            feed.Volume = p.Volume;
+            t.Feed.UseAudioDevice(p?.AudioDevice);
+            t.Feed.Player.Mute = p is not { Playing: true, Muted: false };
+            t.Feed.Play();
+            if (p is not null && p.Position(DateTime.UtcNow) > 0.3) t.Feed.Seek(p.Position(DateTime.UtcNow));
+        }
+        catch (Exception ex) { AppLog.Write("Video: " + ex.Message); }
+    }
+
+    private static void Apply(Track t, MediaPlay p)
+    {
+        var fresh = t.Id != p.Id;
+        var deviceChanged = t.Play?.AudioDevice != p.AudioDevice;
+        t.Play = p;
+        t.Id = p.Id;
+        try
+        {
+            t.Feed.Volume = p.Volume;
             if (!t.Started)
             {
-                feed.UseAudioDevice(p.AudioDevice);
-                feed.Player.Mute = !p.Playing;
-                feed.Play();
-                t.Started = true;
+                Start(t, p);
+                return;
             }
-            else if (p.Playing)
+            if (deviceChanged) t.Feed.UseAudioDevice(p.AudioDevice);
+            t.Feed.Player.Mute = !p.Playing || p.Muted;
+            var want = p.Position(DateTime.UtcNow);
+            // A new play of an open file (Play after Cue, Restart, the same file again): go to its place now.
+            if (fresh && Math.Abs(t.Feed.Time - want) > 0.3) t.Feed.Seek(want);
+            if (p.Playing)
             {
-                feed.Player.Mute = false;
-                feed.Resume();
+                if (t.Feed.Player.State is VLCState.Ended or VLCState.Stopped) Restart(t);
+                else t.Feed.Resume();
             }
         }
         catch (Exception ex) { AppLog.Write("Video: " + ex.Message); }
-        _timer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => Check());
-        _timer.Start();
+    }
+
+    /// <summary>An ended player cannot resume; it is stopped and played again (off the UI thread: LibVLC may block).</summary>
+    private static void Restart(Track t)
+    {
+        if (t.Restarting) return;
+        t.Restarting = true;
+        var feed = t.Feed;
+        Task.Run(() =>
+        {
+            try
+            {
+                feed.Player.Stop();
+                feed.Player.Play();
+            }
+            catch (Exception ex) { AppLog.Write("Video restart: " + ex.Message); }
+            finally { t.Restarting = false; }
+        });
     }
 
     private static void Check()
     {
         var now = DateTime.UtcNow;
-        foreach (var (id, t) in Tracks.ToList())
+        foreach (var (file, t) in Tracks.ToList())
         {
-            if (VideoFeeds.Peek(Key(t.Play)) != t.Feed)
+            if (VideoFeeds.Peek(Key(file)) != t.Feed)
             {
-                Tracks.Remove(id);
+                Tracks.Remove(file);
                 continue;
             }
+            if (t.Restarting || !t.Started) continue;
             try
             {
-                var p = t.Play;
+                var player = t.Feed.Player;
+                if (t.Holders == 0 && t.Play is not null)
+                {
+                    // Taken off every screen but still picked: back to the start, silent and paused, ready again.
+                    t.Play = null;
+                    t.Id = 0;
+                    player.Mute = true;
+                    if (player.State is VLCState.Ended or VLCState.Stopped) { Restart(t); continue; }
+                }
+                if (t.Play is not { } p)
+                {
+                    // Preloaded: once the first frame is in, hold it there, silently.
+                    if (player.IsPlaying && (t.Feed.Bitmap is not null || IsSound(file) || t.Feed.Time > 0.2))
+                    {
+                        t.Feed.Pause();
+                        if (t.Feed.Time > 0.1) t.Feed.Seek(0);
+                    }
+                    continue;
+                }
                 var want = p.Position(now);
                 var at = t.Feed.Time;
                 if (!p.Playing)
                 {
                     // Cued or paused: hold the frame at the chosen place, silently.
-                    if (t.Feed.Player.IsPlaying && at + 0.05 >= want) t.Feed.Pause();
-                    else if (!t.Feed.Player.IsPlaying && Math.Abs(at - want) > 0.5) t.Feed.Seek(want);
+                    if (player.IsPlaying && at + 0.05 >= want) t.Feed.Pause();
+                    else if (!player.IsPlaying && Math.Abs(at - want) > 0.5) t.Feed.Seek(want);
                     continue;
                 }
-                if (!t.Feed.Player.IsPlaying) t.Feed.Resume();
+                if (player.State is VLCState.Ended or VLCState.Stopped)
+                {
+                    if (p.Loop || p.Media.DurationSeconds <= 0 || want < p.Media.DurationSeconds - 0.5) Restart(t);
+                    continue;
+                }
+                if (!player.IsPlaying) t.Feed.Resume();
                 if (p.Media.DurationSeconds > 0 && want < p.Media.DurationSeconds - 1 && Math.Abs(at - want) > 0.75) t.Feed.Seek(want);
             }
             catch (Exception ex) { AppLog.Write("Video sync: " + ex.Message); }

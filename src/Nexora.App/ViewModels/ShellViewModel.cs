@@ -45,6 +45,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         SectionKind.Countdown => new CountdownSectionViewModel(),
         SectionKind.MinisterTimer => new MinisterTimerSectionViewModel(),
         SectionKind.Camera => new CameraSectionViewModel(),
+        SectionKind.Media => new MediaSectionViewModel(),
         _ => new TestSlideSectionViewModel(k),
     };
 

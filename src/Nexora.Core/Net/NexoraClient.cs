@@ -185,6 +185,56 @@ public sealed class NexoraClient : IAsyncDisposable
         return body;
     }
 
+    private static readonly HttpClient BigHttp = new() { Timeout = Timeout.InfiniteTimeSpan };
+
+    /// <summary>
+    /// Adds a video, picture or sound file to the Live Output PC's media bin (it is copied there and checked).
+    /// Reports progress from 0 to 1. Returns the checked file as the media bin will list it.
+    /// </summary>
+    public async Task<MediaInfo> AddMediaAsync(string sourcePath, string? folder, IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        if (ServerHttpRoot is not { } root || Token is null) throw new InvalidOperationException("Not connected to the Live Output PC.");
+        await using var fs = File.OpenRead(sourcePath);
+        var name = Uri.EscapeDataString(Path.GetFileName(sourcePath));
+        var query = string.IsNullOrWhiteSpace(folder) ? "" : "?folder=" + Uri.EscapeDataString(folder.Trim());
+        using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(root, $"{Wire.VideosPath.TrimStart('/')}/{name}{query}"))
+        {
+            Content = new ProgressContent(fs, progress),
+        };
+        req.Headers.Add(Wire.TokenHeader, Token);
+        using var res = await BigHttp.SendAsync(req, ct);
+        var body = await res.Content.ReadAsStringAsync(ct);
+        if (!res.IsSuccessStatusCode) throw new InvalidOperationException(body.Length > 0 ? body : $"The Live Output PC refused the file ({(int)res.StatusCode}).");
+        return System.Text.Json.JsonSerializer.Deserialize<MediaInfo>(body, Wire.Options) ?? throw new InvalidOperationException("The Live Output PC sent an empty answer.");
+    }
+
+    /// <summary>Fetches a media file or thumbnail from the Live Output PC (for previews on this PC).</summary>
+    public Task<bool> DownloadMediaAsync(string name, string targetPath, CancellationToken ct = default) =>
+        DownloadPathAsync($"{Wire.VideosPath.TrimStart('/')}/{Uri.EscapeDataString(name)}", targetPath, ct);
+
+    private sealed class ProgressContent(Stream source, IProgress<double>? progress) : HttpContent
+    {
+        protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
+        {
+            var buffer = new byte[1 << 20];
+            long sent = 0;
+            var total = source.CanSeek ? source.Length : 0;
+            int n;
+            while ((n = await source.ReadAsync(buffer)) > 0)
+            {
+                await stream.WriteAsync(buffer.AsMemory(0, n));
+                sent += n;
+                if (total > 0) progress?.Report((double)sent / total);
+            }
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = source.CanSeek ? source.Length : -1;
+            return source.CanSeek;
+        }
+    }
+
     /// <summary>Fetches a library file ("bibles" or "media") from the Live Output PC into a local file.</summary>
     public async Task<bool> DownloadAsync(string kind, string name, string targetPath, CancellationToken ct = default)
     {

@@ -19,6 +19,7 @@ public sealed class ServerFixture : IAsyncDisposable
     public UserInfo Admin { get; } = new("u-admin", "Admin", "AD", Role.Admin, "Studio manager");
     public UserInfo Daniel { get; } = new("u-daniel", "Daniel", "DA", Role.Scripture | Role.Lyrics, "");
     public UserInfo Trainee { get; } = new("u-trainee", "Tom", "TO", Role.Trainee | Role.Scripture, "");
+    public UserInfo Mary { get; } = new("u-mary", "Mary", "MA", Role.Media, "Media");
 
     public ServerFixture()
     {
@@ -27,6 +28,7 @@ public sealed class ServerFixture : IAsyncDisposable
         Store.SaveUser(Admin, "1111");
         Store.SaveUser(Daniel, "2222");
         Store.SaveUser(Trainee, "3333");
+        Store.SaveUser(Mary, "4444");
         Server = NewServer();
     }
 
@@ -36,6 +38,9 @@ public sealed class ServerFixture : IAsyncDisposable
         LogsDir = Path.Combine(Dir, "logs"),
         BiblesDir = Path.Combine(Dir, "library", "bibles"),
         MediaDir = Path.Combine(Dir, "library", "media"),
+        VideosDir = Path.Combine(Dir, "videos"),
+        CheckMedia = name => new MediaInfo(name, Path.GetFileNameWithoutExtension(name), LiveServer.MediaKindOf(name) ?? MediaKind.Video, 12, 1920, 1080, "h264", null, null),
+        RemoveMedia = m => File.Delete(Path.Combine(Dir, "videos", m.File)),
     });
 
     public async Task RestartAsync()
