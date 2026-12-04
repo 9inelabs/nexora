@@ -12,6 +12,20 @@ public partial class ShellView : UserControl
         DisplayPrefs.Instance.PropertyChanged += OnDisplayChanged;
         DetachedFromVisualTree += (_, _) => DisplayPrefs.Instance.PropertyChanged -= OnDisplayChanged;
         ShowDisplay();
+        DataContextChanged += (_, _) =>
+        {
+            if (_vm is not null) _vm.EditServiceRequested -= OnEditService;
+            _vm = DataContext as ViewModels.ShellViewModel;
+            if (_vm is not null) _vm.EditServiceRequested += OnEditService;
+        };
+    }
+
+    private ViewModels.ShellViewModel? _vm;
+
+    private async void OnEditService()
+    {
+        ServiceButton.Flyout?.Hide();
+        if (TopLevel.GetTopLevel(this) is Window owner) await new ServiceOrderWindow().ShowDialog(owner);
     }
 
     private void OnDisplayChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ShowDisplay();

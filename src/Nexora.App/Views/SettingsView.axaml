@@ -581,9 +581,12 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Button Classes="small" HorizontalAlignment="Left" Command="{Binding ExportUsageCommand}">
-                  <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="download" Width="13" Height="13" /><TextBlock Text="Save as a spreadsheet (CSV)" /></StackPanel>
-                </Button>
+                <WrapPanel ItemSpacing="8" LineSpacing="6">
+                  <Button Classes="small" Command="{Binding ExportUsageCommand}" ToolTip.Tip="Song number, title and Digital count for each song, ready to type into CCLI Copyright Reporting">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="download" Width="13" Height="13" /><TextBlock Text="Save CCLI report (CSV)" /></StackPanel>
+                  </Button>
+                  <Button Classes="ghost small" Command="{Binding ExportUsageDaysCommand}" Content="Save each day's songs" ToolTip.Tip="Every day each song was used, to check the report" />
+                </WrapPanel>
               </StackPanel>
             </Border>
           </Grid>

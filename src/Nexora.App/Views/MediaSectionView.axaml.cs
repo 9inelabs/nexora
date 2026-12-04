@@ -29,15 +29,15 @@ public partial class MediaSectionView : UserControl
     private async Task PickFilesAsync()
     {
         if (Vm is not { } vm || Storage is not { } sp) return;
-        var patterns = LiveServer.MediaVideo.Concat(LiveServer.MediaPictures).Concat(LiveServer.MediaSound).Select(e => "*" + e).ToArray();
+        var patterns = LiveServer.MediaVideo.Concat(LiveServer.MediaPictures).Concat(LiveServer.MediaSound).Concat(Services.SlideImport.Extensions).Select(e => "*" + e).ToArray();
         var files = await sp.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Add videos, pictures and sound",
+            Title = "Add videos, pictures, sound, PowerPoint or PDF",
             AllowMultiple = true,
             FileTypeFilter = [new FilePickerFileType("Media") { Patterns = patterns }, FilePickerFileTypes.All],
         });
         var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
-        if (paths.Count > 0) await vm.AddFilesAsync(paths);
+        if (paths.Count > 0) await vm.AddAnyAsync(paths);
     }
 
     private async Task PickFolderAsync()
@@ -55,6 +55,6 @@ public partial class MediaSectionView : UserControl
         var paths = items.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
         var files = paths.Where(File.Exists).ToList();
         foreach (var dir in paths.Where(Directory.Exists)) await vm.AddFolderAsync(dir);
-        if (files.Count > 0) await vm.AddFilesAsync(files);
+        if (files.Count > 0) await vm.AddAnyAsync(files);
     }
 }

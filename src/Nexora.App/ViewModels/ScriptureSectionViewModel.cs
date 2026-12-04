@@ -18,7 +18,7 @@ namespace Nexora.App.ViewModels;
 /// The Scripture section: type a reference the way people speak, see the chapter, preview the
 /// slide exactly as the screen will show it, press Enter to send and the arrow keys to step.
 /// </summary>
-public sealed partial class ScriptureSectionViewModel : ViewModelBase, IKeyHandler
+public sealed partial class ScriptureSectionViewModel : ViewModelBase, IKeyHandler, IServiceItemTarget
 {
     private readonly DispatcherTimer _themeDebounce;
     private BibleReference? _reference;
@@ -106,6 +106,14 @@ public sealed partial class ScriptureSectionViewModel : ViewModelBase, IKeyHandl
     public bool IsAdmin => Live.User?.IsAdmin == true;
 
     // ---------- Reference box ----------
+
+    public bool LoadServiceItem(ServiceItem item)
+    {
+        if (item.Kind != ServiceItemKind.Scripture || string.IsNullOrWhiteSpace(item.Ref)) return false;
+        SearchMode = false;
+        RefText = item.Ref.Trim();
+        return true;
+    }
 
     partial void OnRefTextChanged(string value)
     {

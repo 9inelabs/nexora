@@ -14,7 +14,7 @@ namespace Nexora.App.ViewModels;
 /// Song Lyrics: find a song, put it in the list for the day, click a slide (or press its key) and it is on
 /// the screen. V then 2 jumps to verse 2; C, B, P, T, E jump to the chorus, bridge, pre-chorus, tag and ending.
 /// </summary>
-public sealed partial class LyricsSectionViewModel : SectionBase, IKeyHandler
+public sealed partial class LyricsSectionViewModel : SectionBase, IKeyHandler, IServiceItemTarget
 {
     private readonly DispatcherTimer _themeDebounce;
     private readonly DispatcherTimer _jumpTimer;
@@ -154,6 +154,13 @@ public sealed partial class LyricsSectionViewModel : SectionBase, IKeyHandler
     {
         if (S.Songs.Get(row.Entry.SongId) is { } s) OpenSong(s, row.Entry.Arrangement);
         foreach (var r in Today) r.IsCurrent = r == row;
+    }
+
+    public bool LoadServiceItem(ServiceItem item)
+    {
+        if (item.Kind != ServiceItemKind.Song || item.Ref is not { } id || S.Songs.Get(id) is not { } s) return false;
+        OpenSong(s, item.Arrangement);
+        return true;
     }
 
     private void OpenSong(Song s, string? arrangement)

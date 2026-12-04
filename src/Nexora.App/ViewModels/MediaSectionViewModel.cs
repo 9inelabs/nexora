@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Nexora.App.Controls;
+using Nexora.App.Services;
 using Nexora.Core.Config;
 using Nexora.Core.Live;
 using Nexora.Core.Model;
@@ -18,7 +19,7 @@ namespace Nexora.App.ViewModels;
 /// Files live on the Live Output PC (copied there when added). Picking a file opens it there straight away,
 /// paused on its first frame, so Play is instant. Sound plays from the Live Output PC, once.
 /// </summary>
-public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
+public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler, IServiceItemTarget
 {
     public const string AllFolders = "All media";
     public const string DefaultOutput = "Default sound output";
@@ -203,6 +204,7 @@ public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
         foreach (var i in Items) i.IsPicked = i == value;
         PickedTitle = value?.Info.Title ?? "";
         PickedFolder = value?.Info.Folder ?? "";
+        LoadAdjust();
         OnPropertyChanged(nameof(HasPicked));
         OnPropertyChanged(nameof(PickedIsStream));
         OnPropertyChanged(nameof(PickedLink));
@@ -467,6 +469,49 @@ public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
         }
     }
 
+    /// <summary>Media files are added as they are; PowerPoint and PDF files become one picture per slide, in a folder of their own.</summary>
+    public async Task AddAnyAsync(IReadOnlyList<string> paths)
+    {
+        var decks = paths.Where(SlideImport.Handles).ToList();
+        var plain = paths.Except(decks).ToList();
+        if (plain.Count > 0) await AddFilesAsync(plain);
+        foreach (var deck in decks) await ImportSlidesAsync(deck);
+    }
+
+    /// <summary>
+    /// A PowerPoint or PDF becomes pictures in a folder named after it. While one of them is showing, the arrow keys
+    /// put the next one straight on screen, so a sermon deck runs like slides.
+    /// </summary>
+    public async Task ImportSlidesAsync(string path)
+    {
+        if (!MayAdd) return;
+        var work = Path.Combine(Path.GetTempPath(), "nexora-slides-" + Guid.NewGuid().ToString("N")[..8]);
+        var folder = SlideImport.SafeName(Path.GetFileNameWithoutExtension(path));
+        Adding = true;
+        AddProgress = 0;
+        try
+        {
+            var progress = new Progress<string>(t => AddStatus = t);
+            var pictures = await SlideImport.ToPicturesAsync(path, work, progress);
+            if (!Folders.Contains(folder)) Folders.Add(folder);
+            await AddFilesAsync(pictures, folder);
+            SelectedFolder = folder;
+            Live.RaiseToast($"{pictures.Count} slides from {Path.GetFileName(path)} are in the folder \"{folder}\".");
+        }
+        catch (SlideImportException ex) { Live.RaiseToast(ex.Message, true); }
+        catch (Exception ex)
+        {
+            AppLog.Write("Slide import: " + ex);
+            Live.RaiseToast($"Could not import {Path.GetFileName(path)}: {ex.Message}", true);
+        }
+        finally
+        {
+            Adding = false;
+            AddStatus = "";
+            try { Directory.Delete(work, true); } catch (Exception) { }
+        }
+    }
+
     /// <summary>A whole folder from disk becomes a folder in the bin, with the same name.</summary>
     public Task AddFolderAsync(string dir)
     {
@@ -680,6 +725,14 @@ public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
+    public bool LoadServiceItem(ServiceItem item)
+    {
+        if (item.Kind != ServiceItemKind.Media || Items.FirstOrDefault(i => i.Info.File == item.Ref) is not { } it) return false;
+        if (!Shown.Contains(it)) SelectedFolder = AllFolders;
+        Picked = it;
+        return true;
+    }
+
     // ---------- Keys ----------
 
     public bool HandleKey(Key key, KeyModifiers modifiers)
@@ -713,7 +766,11 @@ public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
     {
         if (Shown.Count == 0) return;
         var at = Picked is null ? -1 : Shown.IndexOf(Picked);
-        Picked = Shown[Math.Clamp(at + by, 0, Shown.Count - 1)];
+        var next = Shown[Math.Clamp(at + by, 0, Shown.Count - 1)];
+        if (next == Picked) return;
+        Picked = next;
+        // Clicking through pictures (an imported slide deck): while a picture is up, the next one goes up too.
+        if (NowPlaying is { Media.Kind: MediaKind.Image } && next.Info.Kind == MediaKind.Image) _ = Play();
     }
 
     public override void OnLeave()
@@ -734,6 +791,8 @@ public sealed partial class MediaBinItem : ObservableObject
     }
 
     public MediaInfo Info { get; }
+    /// <summary>The thumbnail (or the picture itself) on this PC, for the inspector's colour preview.</summary>
+    public string? ThumbPath { get; private set; }
     public string Title => Info.Title;
     public string Icon => Info.Kind switch { MediaKind.Image => "image", MediaKind.Audio => "music", MediaKind.Stream => "broadcast", _ => "film" };
     public bool IsStream => Info.IsStream;
@@ -765,6 +824,8 @@ public sealed partial class MediaBinItem : ObservableObject
         {
             var path = await MediaThumbs.EnsureAsync(name);
             if (path is null) return;
+            ThumbPath = path;
+            OnPropertyChanged(nameof(ThumbPath));
             var bmp = await Task.Run(() =>
             {
                 using var fs = File.OpenRead(path);

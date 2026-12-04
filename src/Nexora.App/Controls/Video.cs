@@ -347,6 +347,26 @@ public sealed class VlcFeed : VideoFeed
 
     public void Play() => _player.Play();
 
+    private MediaAdjust? _adjust;
+
+    /// <summary>Brightness, contrast and saturation from the media inspector, through VLC's adjust filter.</summary>
+    public void SetAdjust(MediaAdjust? a)
+    {
+        var colour = a is { HasColour: true } ? a : null;
+        if (colour == _adjust) return;
+        _adjust = colour;
+        try
+        {
+            if (colour is null) { _player.SetAdjustInt(VideoAdjustOption.Enable, 0); return; }
+            var (b, c, s) = colour.Vlc();
+            _player.SetAdjustInt(VideoAdjustOption.Enable, 1);
+            _player.SetAdjustFloat(VideoAdjustOption.Brightness, b);
+            _player.SetAdjustFloat(VideoAdjustOption.Contrast, c);
+            _player.SetAdjustFloat(VideoAdjustOption.Saturation, s);
+        }
+        catch (Exception ex) { AppLog.Write("Video colour: " + ex.Message); }
+    }
+
     /// <summary>
     /// Opens another address on the same player and plays it (a stream reconnecting). The screens keep this feed and
     /// its last picture, so nothing flashes. May block while LibVLC stops the old one: never on the UI thread.

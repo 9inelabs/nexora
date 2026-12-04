@@ -13,7 +13,7 @@ namespace Nexora.App.ViewModels;
 /// Announcements: notice slides (words on a template, or a ready-made picture), shown one at a time or
 /// as a loop that runs by itself on the Live Output PC. Slides past their last day leave the loop.
 /// </summary>
-public sealed partial class AnnouncementsSectionViewModel : SectionBase, IKeyHandler
+public sealed partial class AnnouncementsSectionViewModel : SectionBase, IKeyHandler, IServiceItemTarget
 {
     private readonly DispatcherTimer _themeDebounce;
     private string? _pendingThemeId;
@@ -349,6 +349,13 @@ public sealed partial class AnnouncementsSectionViewModel : SectionBase, IKeyHan
         if (property != nameof(Live.Library)) return;
         LoadThemes();
         if (!Dirty) LoadSlides();
+    }
+
+    public bool LoadServiceItem(ServiceItem item)
+    {
+        if (item.Kind != ServiceItemKind.Announcement || Slides.FirstOrDefault(r => r.Slide.Id == item.Ref) is not { } row) return false;
+        Selected = row;
+        return true;
     }
 }
 

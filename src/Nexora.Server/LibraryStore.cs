@@ -319,6 +319,12 @@ public sealed class LibraryStore : IDisposable
         set => Set("lyricsSettings", value);
     }
 
+    public ServiceOrder ServiceOrder
+    {
+        get => Get<ServiceOrder>("serviceOrder") ?? ServiceOrder.Empty;
+        set => Set("serviceOrder", value);
+    }
+
     public SongList? SongList
     {
         get => Get<SongList>("songList");

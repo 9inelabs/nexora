@@ -52,6 +52,70 @@
             <TextBlock Text="{Binding Title}" FontFamily="{StaticResource FontDisplay}" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
             <TextBlock Text="{Binding Subtitle}" Classes="faint" VerticalAlignment="Center" />
           </StackPanel>
+          <!-- Service order: where the service is, what comes next, one tap to move on (Ctrl+PageDown / Ctrl+PageUp). -->
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0">
+            <Button Classes="ghost small" Command="{Binding ServiceStepCommand}" CommandParameter="-1" IsVisible="{Binding HasService}" ToolTip.Tip="Back one item (Ctrl+PageUp)">
+              <c:Icon Kind="left" Width="13" Height="13" />
+            </Button>
+            <Button x:Name="ServiceButton" Classes="ghost small" MaxWidth="460" ToolTip.Tip="The order of service, shared by every PC">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <c:Icon Kind="list" Width="14" Height="14" Foreground="{StaticResource Accent}" />
+                <TextBlock Text="{Binding ServiceNow}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="200" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ServiceNext}" Classes="faint" TextTrimming="CharacterEllipsis" MaxWidth="200" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                  <Grid RowDefinitions="Auto,*,Auto" Width="380" MaxHeight="560" Margin="4">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="eyebrow" Text="SERVICE ORDER" />
+                        <TextBlock Text="{Binding ServiceName}" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="small" Command="{Binding EditServiceCommand}" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <c:Icon Kind="edit" Width="13" Height="13" />
+                          <TextBlock Text="Plan" />
+                        </StackPanel>
+                      </Button>
+                    </Grid>
+                    <ScrollViewer Grid.Row="1">
+                      <ItemsControl ItemsSource="{Binding ServiceRows}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ServiceRow">
+                            <Grid>
+                              <TextBlock Classes="eyebrow" Text="{Binding Title}" Margin="4,12,0,4" IsVisible="{Binding IsHeading}" />
+                              <Button Classes="row" Classes.selected="{Binding IsCurrent}" IsVisible="{Binding IsItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                      Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).GoToServiceCommand}" CommandParameter="{Binding}" Padding="8,6" Margin="0,1">
+                                <Grid ColumnDefinitions="24,22,*,Auto">
+                                  <TextBlock Text="{Binding Number}" Classes="mono faint" FontSize="11" VerticalAlignment="Center" />
+                                  <c:Icon Grid.Column="1" Kind="{Binding Icon}" Width="14" Height="14" VerticalAlignment="Center" />
+                                  <StackPanel Grid.Column="2" Spacing="1" Margin="4,0">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Sub}" Classes="faint small" TextTrimming="CharacterEllipsis" />
+                                  </StackPanel>
+                                  <Border Grid.Column="3" Classes="chip ok" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center">
+                                    <TextBlock Text="NOW" />
+                                  </Border>
+                                </Grid>
+                              </Button>
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock Grid.Row="2" Classes="faint small" TextWrapping="Wrap" Margin="0,10,0,0"
+                               Text="Tap an item to move the service there. Each item opens ready in the preview of its section, on every PC that runs it. Nothing goes on screen until you send it. Ctrl+PageDown moves on." />
+                  </Grid>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Button Classes="small" Command="{Binding ServiceStepCommand}" CommandParameter="1" IsVisible="{Binding HasService}" ToolTip.Tip="Next item (Ctrl+PageDown)">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="Next" />
+                <c:Icon Kind="right" Width="13" Height="13" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
           <Button Grid.Column="2" Classes="ghost small" Margin="0,0,12,0" ToolTip.Tip="Size and density on this PC (Ctrl + / Ctrl − / Ctrl 0)">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <c:Icon Kind="monitor" Width="14" Height="14" />
