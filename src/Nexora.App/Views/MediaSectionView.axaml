@@ -100,18 +100,25 @@
       <!-- ========== Left: the media bin ========== -->
       <Border Classes="card" Padding="12">
         <Grid RowDefinitions="Auto,Auto,Auto,*">
-          <Grid ColumnDefinitions="*,Auto,Auto">
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto">
             <StackPanel Spacing="1" VerticalAlignment="Center">
               <TextBlock Classes="h3" Text="Media bin" />
               <TextBlock Classes="faint small" Text="{Binding CountText}" />
             </StackPanel>
-            <Button Grid.Column="1" x:Name="AddFolderButton" Classes="small" Margin="0,0,6,0" IsEnabled="{Binding MayAdd}" ToolTip.Tip="Add every video, picture and sound file in a folder (it becomes a folder here)">
+            <Button Grid.Column="1" Classes="small" Margin="0,0,6,0" Command="{Binding NewStreamCommand}" IsEnabled="{Binding MayAdd}"
+                    ToolTip.Tip="A live stream: HQ's YouTube or Facebook link, HLS, RTMP, RTSP or SRT. Saved once, one click every service.">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <c:Icon Kind="broadcast" Width="13" Height="13" />
+                <TextBlock Text="Add stream" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="2" x:Name="AddFolderButton" Classes="small" Margin="0,0,6,0" IsEnabled="{Binding MayAdd}" ToolTip.Tip="Add every video, picture and sound file in a folder (it becomes a folder here)">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <c:Icon Kind="list" Width="13" Height="13" />
                 <TextBlock Text="Add folder" />
               </StackPanel>
             </Button>
-            <Button Grid.Column="2" x:Name="AddFilesButton" Classes="primary small" IsEnabled="{Binding MayAdd}" ToolTip.Tip="Videos, pictures and sound. They are copied to the Live Output PC.">
+            <Button Grid.Column="3" x:Name="AddFilesButton" Classes="primary small" IsEnabled="{Binding MayAdd}" ToolTip.Tip="Videos, pictures and sound. They are copied to the Live Output PC.">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <c:Icon Kind="plus" Width="13" Height="13" />
                 <TextBlock Text="Add files" />
@@ -141,6 +148,39 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
+            <!-- Adding or changing a stream link -->
+            <Border Background="{StaticResource Surface2}" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="10" Padding="12,10" IsVisible="{Binding StreamFormOpen}">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <c:Icon Kind="broadcast" Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource Accent}" />
+                  <TextBlock Grid.Column="1" Text="{Binding StreamFormTitle}" FontWeight="Bold" VerticalAlignment="Center" />
+                  <Button Grid.Column="2" Classes="ghost small" Padding="5" Command="{Binding CloseStreamFormCommand}" ToolTip.Tip="Close">
+                    <c:Icon Kind="x" Width="11" Height="11" />
+                  </Button>
+                </Grid>
+                <TextBox Text="{Binding StreamUrl}" Watermark="https://www.youtube.com/@yourhq/live" />
+                <TextBox Text="{Binding StreamTitle}" Watermark="Name (for example: HQ Sunday service)" />
+                <Grid ColumnDefinitions="Auto,*,10,Auto,*">
+                  <TextBlock Classes="flabel" Text="Quality" Margin="0,0,8,0" />
+                  <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:MediaSectionViewModel.HeightChoices}" SelectedItem="{Binding StreamHeight}" HorizontalAlignment="Stretch"
+                            ToolTip.Tip="The tallest picture to take. Lower uses less internet.">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="sys:Int32"><TextBlock Text="{Binding Converter={x:Static vm:StreamText.Height}}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Grid.Column="3" Classes="flabel" Text="Buffer" Margin="0,0,8,0" />
+                  <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:MediaSectionViewModel.BufferChoices}" SelectedItem="{Binding StreamBuffer}" HorizontalAlignment="Stretch"
+                            ToolTip.Tip="More buffer is smoother on weak internet; less is closer to live.">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="sys:Int32"><TextBlock Text="{Binding Converter={x:Static vm:StreamText.Buffer}}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+                <TextBlock Classes="faint small" TextWrapping="Wrap" Text="{Binding StreamFormHint}" />
+                <TextBlock Classes="small" TextWrapping="Wrap" Foreground="{StaticResource Warn}" Text="{Binding StreamFormProblem}" IsVisible="{Binding HasStreamFormProblem}" />
+                <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding SaveStreamLinkCommand}" Content="Save to the bin" />
+              </StackPanel>
+            </Border>
             <Border Background="{StaticResource Surface2}" CornerRadius="8" Padding="10,8" IsVisible="{Binding Adding}">
               <StackPanel Spacing="6">
                 <TextBlock Classes="small" Text="{Binding AddStatus}" TextTrimming="CharacterEllipsis" />
@@ -207,6 +247,7 @@
             <Panel Height="190" Background="#0C0C0E">
               <Image Source="{Binding Picked.Thumb}" Stretch="Uniform" IsVisible="{Binding HasPicked}" />
               <TextBlock Classes="faint small" Text="Pick a file in the bin" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasPicked}" />
+              <c:Icon Kind="broadcast" Width="34" Height="34" Foreground="{StaticResource Text3}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Picked.NoThumb, FallbackValue=False}" />
               <Border Background="#C00C0C0E" CornerRadius="6" Padding="8,3" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsVisible="{Binding HasPicked}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <Ellipse Width="7" Height="7" Fill="{StaticResource PreviewBrush}" VerticalAlignment="Center" IsVisible="{Binding PickedReady}" />
@@ -219,6 +260,29 @@
               <TextBlock Text="{Binding Picked.Details}" Classes="faint small" TextTrimming="CharacterEllipsis" />
               <TextBlock Text="{Binding Picked.Problem}" Classes="small" Foreground="{StaticResource Warn}" TextWrapping="Wrap" IsVisible="{Binding Picked.HasProblem}" />
             </StackPanel>
+
+            <!-- A live stream: its link, why it is not showing, and yt-dlp -->
+            <Border Background="{StaticResource Surface2}" CornerRadius="10" Padding="12,10" IsVisible="{Binding PickedIsStream}">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{Binding PickedLink}" Classes="faint small mono" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding PickedLink}" />
+                  <Button Grid.Column="1" Classes="small" Margin="8,0,0,0" Command="{Binding EditStreamCommand}" IsEnabled="{Binding MayAdd}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <c:Icon Kind="edit" Width="12" Height="12" />
+                      <TextBlock Text="Change" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <TextBlock Text="{Binding StreamProblem}" Classes="small" Foreground="{StaticResource Warn}" TextWrapping="Wrap" IsVisible="{Binding HasStreamProblem}" />
+                <TextBlock Classes="faint small" TextWrapping="Wrap"
+                           Text="If it drops, it reconnects by itself and the screens hold the last picture meanwhile." />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{Binding LinkReaderText}" Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="ghost small" Margin="8,0,0,0" Content="Check for update" Command="{Binding UpdateLinkReaderCommand}"
+                          ToolTip.Tip="yt-dlp reads YouTube and Facebook links. It updates itself daily; this looks now." />
+                </Grid>
+              </StackPanel>
+            </Border>
 
             <!-- Where it goes -->
             <Grid ColumnDefinitions="*,8,*">

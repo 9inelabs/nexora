@@ -267,7 +267,22 @@ public sealed record EngineStatus(
     /// <summary>Where media sound can play on the Live Output PC (its sound outputs).</summary>
     IReadOnlyList<string>? MediaOutputs = null,
     /// <summary>The file the media player has open and ready (preloaded), so Play starts at once.</summary>
-    string? MediaReady = null);
+    string? MediaReady = null,
+    /// <summary>The live stream the media player has open (the one on the screens, else the picked one).</summary>
+    StreamStatus? LiveStream = null,
+    /// <summary>yt-dlp on the Live Output PC: its version and when it last looked for an update.</summary>
+    string? LinkReader = null);
+
+/// <summary>How a live stream is doing on the Live Output PC.</summary>
+public sealed record StreamStatus(
+    string File,
+    /// <summary>"Live · 720p", "Buffering 40 %", "Reconnecting in 4 s (try 2)"…</summary>
+    string State,
+    /// <summary>Pictures are arriving now.</summary>
+    bool Ok,
+    int Height,
+    int Reconnects,
+    string? Problem = null);
 
 public sealed record SourceInfo(
     string Key,

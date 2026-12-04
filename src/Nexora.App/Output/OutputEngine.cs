@@ -31,6 +31,7 @@ public sealed class OutputEngine
     private DispatcherTimer? _stopWatch;
     private DispatcherTimer? _statusTimer;
     private DispatcherTimer? _frameTimer;
+    private DispatcherTimer? _linkReaderTimer;
     private readonly Recorder _recorder = new();
     private readonly NexAudioLink _nexAudio = new();
     private StageLayout _stage = StageLayout.Default;
@@ -97,6 +98,12 @@ public sealed class OutputEngine
         _statusTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => SendStatus());
         _statusTimer.Start();
         Power.KeepAwake(true);
+
+        // yt-dlp keeps up with YouTube and Facebook: look for a newer one shortly after start, then daily.
+        _ = Task.Run(LinkReader.Prepare);
+        _linkReaderTimer = new DispatcherTimer(TimeSpan.FromMinutes(30), DispatcherPriority.Background, (_, _) => _ = LinkReader.UpdateAsync());
+        _linkReaderTimer.Start();
+        DispatcherTimer.RunOnce(() => _ = LinkReader.UpdateAsync(), TimeSpan.FromMinutes(2));
 
         // Stop only when the Live Output app asks on purpose (it writes a stop flag).
         _stopWatch = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) =>
@@ -172,7 +179,10 @@ public sealed class OutputEngine
                 foreach (var w in _windows.Values) w.View.StageLayout = _stage;
                 break;
             case MediaPreload mp:
-                MediaSync.Preload(mp.File);
+                MediaSync.Preload(mp.File, mp.Stream);
+                break;
+            case EngineCommand { Action: EngineAction.UpdateLinkReader }:
+                _ = LinkReader.UpdateAsync(force: true);
                 break;
             case EngineCommand ec:
                 string? problem = null;
@@ -333,7 +343,9 @@ public sealed class OutputEngine
                 NexAudioArmed: nex.Armed,
                 NexAudioHandedOver: nex.HandedOver,
                 MediaOutputs: _mediaOutputs,
-                MediaReady: MediaSync.Ready);
+                MediaReady: MediaSync.Ready,
+                LiveStream: MediaSync.StreamNow,
+                LinkReader: LinkReader.Describe());
             _ = _client?.SendAsync(new EngineStatusMessage(status));
         }
         catch (Exception ex)

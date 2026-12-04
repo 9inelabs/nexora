@@ -20,6 +20,8 @@ public sealed class ServerFixture : IAsyncDisposable
     public UserInfo Daniel { get; } = new("u-daniel", "Daniel", "DA", Role.Scripture | Role.Lyrics, "");
     public UserInfo Trainee { get; } = new("u-trainee", "Tom", "TO", Role.Trainee | Role.Scripture, "");
     public UserInfo Mary { get; } = new("u-mary", "Mary", "MA", Role.Media, "Media");
+    /// <summary>Files the server asked to delete from the media bin (when a test wants to know).</summary>
+    public List<string>? RemovedMedia { get; set; }
 
     public ServerFixture()
     {
@@ -40,7 +42,11 @@ public sealed class ServerFixture : IAsyncDisposable
         MediaDir = Path.Combine(Dir, "library", "media"),
         VideosDir = Path.Combine(Dir, "videos"),
         CheckMedia = name => new MediaInfo(name, Path.GetFileNameWithoutExtension(name), LiveServer.MediaKindOf(name) ?? MediaKind.Video, 12, 1920, 1080, "h264", null, null),
-        RemoveMedia = m => File.Delete(Path.Combine(Dir, "videos", m.File)),
+        RemoveMedia = m =>
+        {
+            RemovedMedia?.Add(m.File);
+            File.Delete(Path.Combine(Dir, "videos", m.File));
+        },
     });
 
     public async Task RestartAsync()

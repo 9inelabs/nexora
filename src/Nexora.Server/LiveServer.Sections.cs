@@ -117,9 +117,13 @@ public sealed partial class LiveServer
             case MediaCommand m: OnMedia(s, m); break;
             case MediaPreload m:
                 if (!MayPlayMedia(s.User!)) { Deny(s); return; }
-                SendToEngines(m);
+                // A stream goes with its link from the bin (never one a PC made up).
+                MediaInfo? stream;
+                lock (_gate) stream = _store.MediaBin.FirstOrDefault(x => x.File == m.File && x.IsStream);
+                SendToEngines(new MediaPreload(m.File, stream));
                 break;
             case SaveMediaBin m: OnSaveMediaBin(s, m); break;
+            case SaveStream m: OnSaveStream(s, m); break;
             case CameraCommand m: OnCamera(s, m); break;
             case EngineCommand m: OnEngineCommand(s, m); break;
             case SaveBroadcastSettings m:
@@ -256,6 +260,17 @@ public sealed partial class LiveServer
         {
             var src = EnsureLiveSource(SectionKind.Media, s.User!.Name);
             MediaPlay? play = m.Play;
+            if (play is { Media.IsStream: true })
+            {
+                // The link comes from the bin, so only streams someone with the Media role saved can play.
+                var saved = _store.MediaBin.FirstOrDefault(x => x.File == play.Media.File && x.IsStream);
+                if (saved is null)
+                {
+                    s.Send(new Notice("That stream is no longer in the media bin.", true));
+                    return;
+                }
+                play = play with { Media = saved };
+            }
             if (play is { Playing: true }) play = play with { StartUtc = DateTime.UtcNow.AddSeconds(-Math.Max(0, play.PausedAt)) };
             if (play is not null)
                 foreach (var sc in _live.Screens)
@@ -290,7 +305,8 @@ public sealed partial class LiveServer
                 if (file == playing || !known.TryGetValue(file, out var gone)) continue;
                 removed.Add(file);
                 items.RemoveAll(x => x.File == file);
-                try { _options.RemoveMedia?.Invoke(gone); } catch (Exception ex) { _log.Write("Media remove: " + ex.Message); }
+                if (!gone.IsStream)
+                    try { _options.RemoveMedia?.Invoke(gone); } catch (Exception ex) { _log.Write("Media remove: " + ex.Message); }
                 _log.Write($"{s.User!.Name} removed {gone.Title} from the media bin");
             }
             // Anything not mentioned stays (another PC may have just added it).
@@ -299,6 +315,50 @@ public sealed partial class LiveServer
             _store.MediaPlaylist = m.Playlist.Where(f => items.Any(i => i.File == f)).Take(200).ToList();
         }
         LibraryChanged();
+    }
+
+    /// <summary>A stream link added to the bin, or changed (same file key).</summary>
+    private void OnSaveStream(Session s, SaveStream m)
+    {
+        if (!MayPlayMedia(s.User!)) { Deny(s); return; }
+        var url = m.Source.Url?.Trim() ?? "";
+        if (StreamLinks.Problem(url) is { } problem)
+        {
+            s.Send(new Notice(problem, true));
+            return;
+        }
+        var title = string.IsNullOrWhiteSpace(m.Title) ? StreamLinks.Describe(url) + " stream" : Clip(m.Title.Trim(), 120);
+        var source = new LiveLink(url,
+            StreamLinks.Heights.Contains(m.Source.MaxHeight) ? m.Source.MaxHeight : 1080,
+            Math.Clamp(m.Source.BufferMs, 500, 15000));
+        MediaInfo? changed;
+        var replay = false;
+        lock (_gate)
+        {
+            var old = m.File is { } f ? _store.MediaBin.FirstOrDefault(x => x.File == f && x.IsStream) : null;
+            var file = old?.File ?? "stream-" + Guid.NewGuid().ToString("N")[..10];
+            var info = new MediaInfo(file, title, MediaKind.Stream, 0, 0, 0, StreamLinks.Describe(url), null, null,
+                string.IsNullOrWhiteSpace(m.Folder) ? null : Clip(m.Folder.Trim(), 60), source);
+            var bin = _store.MediaBin.ToList();
+            var at = old is null ? -1 : bin.FindIndex(x => x.File == old.File);
+            if (at >= 0) bin[at] = info;
+            else bin.Add(info);
+            _store.MediaBin = bin;
+            _log.Write($"{s.User!.Name} {(old is null ? "added" : "changed")} the stream {title}");
+            changed = old is not null ? info : null;
+            // Playing now: the screens take the new link (or quality) straight away.
+            var key = Sections.SourceKey(LiveState.LiveOutputPc, SectionKind.Media);
+            if (changed is not null && _live.Source(key)?.Current?.Media is { } now && now.Media.File == file)
+            {
+                _live.SetContent(key, new SlideContent(info.Title, Media: now with { Media = info }));
+                Persist();
+                replay = true;
+            }
+        }
+        LibraryChanged();
+        // It is the picked one (it was just changed from the Media section): the output engine reconnects to the new link.
+        if (changed is not null) SendToEngines(new MediaPreload(changed.File, changed));
+        if (replay) BroadcastSnapshot();
     }
 
     private static string Clip(string s, int max) => s.Length > max ? s[..max] : s;
@@ -343,7 +403,7 @@ public sealed partial class LiveServer
 
     private void OnEngineCommand(Session s, EngineCommand m)
     {
-        if (!s.User!.MayRunLiveOutput) { Deny(s); return; }
+        if (m.Action == EngineAction.UpdateLinkReader ? !MayPlayMedia(s.User!) : !s.User!.MayRunLiveOutput) { Deny(s); return; }
         if (m.Action is EngineAction.StartRecording or EngineAction.StartStream && _live.Modes.Rehearsal)
         {
             s.Send(new Notice("Rehearsal mode is on. Turn it off to record or stream.", true));
