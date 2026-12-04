@@ -85,6 +85,7 @@ public sealed partial class AnnouncementsSectionViewModel : SectionBase, IKeyHan
     {
         foreach (var r in Slides) r.IsCurrent = r == value;
         OnPropertyChanged(nameof(HasSelected));
+        OnPropertyChanged(nameof(IsDesigned));
         if (!_loading) LoadSelected();
     }
 
@@ -116,7 +117,7 @@ public sealed partial class AnnouncementsSectionViewModel : SectionBase, IKeyHan
         if (_loading || Selected is null) return;
         var idx = Slides.IndexOf(Selected);
         var updated = new AnnouncementSlide(Selected.Slide.Id, Title.Trim(), Details.Trim(), DateText.Trim(), ImageId, ImageOnly && ImageId is not null,
-            (int)Math.Clamp(Seconds, 2, 600), ParseDate(Expires));
+            (int)Math.Clamp(Seconds, 2, 600), ParseDate(Expires), Selected.Slide.Boxes);
         var row = new AnnouncementRow(updated, DateOnly.FromDateTime(DateTime.Now)) { IsCurrent = true };
         _loading = true;
         Slides[idx] = row;
@@ -177,6 +178,26 @@ public sealed partial class AnnouncementsSectionViewModel : SectionBase, IKeyHan
 
     [RelayCommand]
     private void ClearPicture() => ImageId = null;
+
+    /// <summary>The theme the slides use (for the slide editor's background and font).</summary>
+    public ScriptureTheme CurrentTheme => SelectedTheme ?? Live.AnnouncementThemes.FirstOrDefault() ?? SectionThemes.Announcements[0];
+
+    /// <summary>The slide editor saved new text boxes (null: back to the title and details layout).</summary>
+    public void SetBoxes(IReadOnlyList<SlideTextBox>? boxes)
+    {
+        if (Selected is null) return;
+        var idx = Slides.IndexOf(Selected);
+        var row = new AnnouncementRow(Selected.Slide with { Boxes = boxes is { Count: > 0 } ? boxes : null }, DateOnly.FromDateTime(DateTime.Now)) { IsCurrent = true };
+        _loading = true;
+        Slides[idx] = row;
+        Selected = row;
+        _loading = false;
+        Dirty = true;
+        OnPropertyChanged(nameof(IsDesigned));
+        UpdatePreview();
+    }
+
+    public bool IsDesigned => Selected?.Slide.Designed == true;
 
     [RelayCommand]
     private async Task Save()

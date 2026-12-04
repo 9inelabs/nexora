@@ -207,10 +207,10 @@
                     <Button Classes="tile" Classes.selected="{Binding IsSelected}" Classes.showing="{Binding IsShowing}" Tag="{Binding}"
                             Command="{Binding $parent[UserControl].((vm:LyricsSectionViewModel)DataContext).PickTileCommand}" CommandParameter="{Binding}">
                       <Grid RowDefinitions="Auto,*">
-                        <Border Background="{StaticResource Surface3}" CornerRadius="10,10,0,0" Padding="10,5">
+                        <Border Background="{StaticResource Surface3}" CornerRadius="10,10,0,0" Padding="10,5" BorderBrush="{Binding GroupBrush}" BorderThickness="0,3,0,0">
                           <Grid ColumnDefinitions="Auto,*,Auto">
                             <Border Background="{StaticResource Surface4}" CornerRadius="5" Padding="6,1" Margin="0,0,8,0">
-                              <TextBlock Text="{Binding Code}" Classes="mono" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Accent}" />
+                              <TextBlock Text="{Binding Code}" Classes="mono" FontSize="11" FontWeight="Bold" Foreground="{Binding GroupBrush}" />
                             </Border>
                             <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="2" Text="{Binding Page}" Classes="faint mono" FontSize="11" VerticalAlignment="Center" />

@@ -38,9 +38,29 @@ public sealed record AnnouncementSlide(
     bool ImageOnly,
     int Seconds,
     /// <summary>The last day it shows. After this date it leaves the loop by itself.</summary>
-    DateOnly? Expires)
+    DateOnly? Expires,
+    /// <summary>Text boxes placed freely in the slide editor. When there are any, they replace the title/details layout.</summary>
+    IReadOnlyList<SlideTextBox>? Boxes = null)
 {
+    public bool Designed => Boxes is { Count: > 0 };
+
     public bool IsExpired(DateOnly today) => Expires is { } e && today > e;
+}
+
+/// <summary>A text box on a freely designed slide. Place and size are parts of the slide (0 to 1).</summary>
+public sealed record SlideTextBox(string Text, double X, double Y, double W, double H, double FontSize = 72, string Color = "#FFFFFF", bool Bold = true, string Align = "center")
+{
+    public SlideTextBox Clamped()
+    {
+        var w = Math.Clamp(W, 0.04, 1);
+        var h = Math.Clamp(H, 0.04, 1);
+        return this with
+        {
+            W = w, H = h, X = Math.Clamp(X, 0, 1 - w), Y = Math.Clamp(Y, 0, 1 - h), FontSize = Math.Clamp(FontSize, 12, 300),
+            Text = Text.Length > 600 ? Text[..600] : Text,
+            Align = Align is "left" or "right" ? Align : "center",
+        };
+    }
 }
 
 /// <summary>
@@ -186,9 +206,71 @@ public sealed record StageLayout(
     bool SermonPoints = true,
     bool Booth = true,
     double TextScale = 1.0,
-    bool Use24Hour = false)
+    bool Use24Hour = false,
+    /// <summary>Boxes placed by hand in the stage layout editor. Null or empty: the classic layout.</summary>
+    IReadOnlyList<StageBox>? Boxes = null)
 {
     public static StageLayout Default => new();
+
+    public bool Custom => Boxes is { Count: > 0 };
+}
+
+/// <summary>What a box on the Stage Monitor shows.</summary>
+public enum StageBoxKind { Current, Next, Clock, Countdown, SermonPoints, Booth, Message, ScreenName, Notes }
+
+/// <summary>
+/// One box on a hand-made stage layout. Place and size are parts of the screen (0 to 1), so the layout fits a
+/// stage monitor of any shape. Notes boxes show their own <see cref="Text"/> (for example "Look at camera 2").
+/// </summary>
+public sealed record StageBox(StageBoxKind Kind, double X, double Y, double W, double H, double Scale = 1.0, string? Text = null)
+{
+    public StageBox Clamped()
+    {
+        var w = Math.Clamp(W, 0.04, 1);
+        var h = Math.Clamp(H, 0.04, 1);
+        return this with { W = w, H = h, X = Math.Clamp(X, 0, 1 - w), Y = Math.Clamp(Y, 0, 1 - h), Scale = Math.Clamp(Scale, 0.3, 3) };
+    }
+
+    public static string Name(StageBoxKind k) => k switch
+    {
+        StageBoxKind.Current => "Words now",
+        StageBoxKind.Next => "What comes next",
+        StageBoxKind.Clock => "Clock",
+        StageBoxKind.Countdown => "Countdown",
+        StageBoxKind.SermonPoints => "Sermon points",
+        StageBoxKind.Booth => "Media desk message",
+        StageBoxKind.Message => "Audience message",
+        StageBoxKind.ScreenName => "Screen name",
+        _ => "Note",
+    };
+}
+
+/// <summary>Ready-made stage layouts to start from in the editor.</summary>
+public static class StagePresets
+{
+    public static IReadOnlyList<(string Name, IReadOnlyList<StageBox> Boxes)> All { get; } =
+    [
+        ("Words and next", [
+            new(StageBoxKind.Clock, 0.04, 0.04, 0.22, 0.1),
+            new(StageBoxKind.Countdown, 0.39, 0.03, 0.22, 0.13),
+            new(StageBoxKind.ScreenName, 0.74, 0.04, 0.22, 0.08, 0.8),
+            new(StageBoxKind.Booth, 0.04, 0.17, 0.92, 0.1),
+            new(StageBoxKind.Current, 0.04, 0.29, 0.92, 0.42),
+            new(StageBoxKind.Next, 0.04, 0.74, 0.92, 0.2),
+        ]),
+        ("Words big", [
+            new(StageBoxKind.Current, 0.03, 0.03, 0.94, 0.72, 1.3),
+            new(StageBoxKind.Next, 0.03, 0.78, 0.7, 0.19),
+            new(StageBoxKind.Clock, 0.76, 0.82, 0.21, 0.12),
+        ]),
+        ("Preacher", [
+            new(StageBoxKind.Clock, 0.04, 0.05, 0.3, 0.16, 1.4),
+            new(StageBoxKind.Countdown, 0.04, 0.26, 0.3, 0.2, 1.4),
+            new(StageBoxKind.Booth, 0.04, 0.52, 0.3, 0.2),
+            new(StageBoxKind.SermonPoints, 0.38, 0.05, 0.58, 0.6),
+            new(StageBoxKind.Current, 0.38, 0.68, 0.58, 0.28, 0.8),
+        ]),
+    ];
 }
 
 // ---------------- Minister Timer ----------------

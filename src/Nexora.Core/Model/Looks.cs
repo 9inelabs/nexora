@@ -66,7 +66,8 @@ public sealed record PropInfo(string Id, string Name, string File, PropPlace Pla
     };
 }
 
-public enum MessagePlace { Bottom, Top }
+/// <summary>Where an audience message sits: a bar along the bottom or top, or a ticker scrolling along the bottom.</summary>
+public enum MessagePlace { Bottom, Top, Ticker }
 
 /// <summary>
 /// An audience message, written once and used every week: "Parent of child {Number}, please come to the

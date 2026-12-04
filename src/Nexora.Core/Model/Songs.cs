@@ -9,6 +9,22 @@ public sealed record SongPart(string Label, string Text)
     public IReadOnlyList<string> Lines => Text.Replace("\r", "").Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0).ToList();
 }
 
+/// <summary>A colour for each kind of song part, so the operator sees verse, chorus and bridge at a glance.</summary>
+public static class SongGroups
+{
+    public static string Colour(string label)
+    {
+        var l = label.Trim().ToLowerInvariant();
+        if (l.StartsWith("pre")) return "#F0A36B";       // pre-chorus: orange
+        if (l.StartsWith("chorus") || l.StartsWith("refrain") || l == "c" || (l.Length <= 3 && l.StartsWith('c'))) return "#E9C77E"; // gold
+        if (l.StartsWith("bridge") || (l.Length <= 3 && l.StartsWith('b'))) return "#B48CF2";   // purple
+        if (l.StartsWith("verse") || (l.Length <= 3 && l.StartsWith('v'))) return "#6EA8FE";    // blue
+        if (l.StartsWith("tag") || l.StartsWith("ending") || l.StartsWith("outro") || l.StartsWith("coda")) return "#7DD3A8"; // green
+        if (l.StartsWith("intro") || l.StartsWith("instrumental") || l.StartsWith("interlude")) return "#9CA3AF"; // grey
+        return "#C8CAD0";
+    }
+}
+
 /// <summary>An order of parts, for example V1 C V2 C B C C. The chorus is typed once and shown as often as needed.</summary>
 public sealed record SongArrangement(string Name, IReadOnlyList<string> Order);
 

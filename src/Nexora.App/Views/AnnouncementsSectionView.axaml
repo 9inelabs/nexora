@@ -124,6 +124,20 @@
               <CheckBox Grid.Column="4" IsChecked="{Binding ImageOnly}" IsEnabled="{Binding HasImage}" Content="The picture is the whole slide" />
             </Grid>
             <TextBlock Classes="faint small" TextWrapping="Wrap" Text="A picture goes behind the words. Tick the box for a finished graphic from your designers: it fills the screen on its own." />
+            <TextBlock Classes="sect" Text="DESIGN" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Text3}" Margin="0,8,0,0" />
+            <Grid ColumnDefinitions="Auto,12,*">
+              <Button x:Name="DesignSlide">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <c:Icon Kind="edit" Width="14" Height="14" />
+                  <TextBlock Text="Design this slide freely…" />
+                </StackPanel>
+              </Button>
+              <TextBlock Grid.Column="2" Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center"
+                         Text="Place text boxes anywhere on the slide, each with its own size, colour and alignment. The picture or theme background stays behind them." />
+            </Grid>
+            <Border Classes="chip ok" HorizontalAlignment="Left" IsVisible="{Binding IsDesigned}">
+              <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="Designed freely: the title and details above are not shown" /></StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
       </Border>

@@ -12,6 +12,14 @@ public partial class AnnouncementsSectionView : UserControl
         InitializeComponent();
         PickPicture.Click += async (_, _) => await PickAsync(false);
         StylePanel.PickImageRequested += async () => await PickAsync(true);
+        DesignSlide.Click += async (_, _) =>
+        {
+            if (DataContext is not AnnouncementsSectionViewModel { Selected: { } row } vm) return;
+            var editor = new SlideEditorWindow(row.Slide, vm.CurrentTheme);
+            if (TopLevel.GetTopLevel(this) is Window owner) await editor.ShowDialog(owner);
+            else editor.Show();
+            if (editor.Saved) vm.SetBoxes(editor.Result);
+        };
     }
 
     private async Task PickAsync(bool background)

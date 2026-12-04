@@ -84,7 +84,8 @@ public sealed partial class LiveServer
                 break;
             case SaveAnnouncements m:
                 if (!MayOperate(s.User!, Role.Announcements)) { Deny(s); return; }
-                _store.Announcements = m.Slides.Take(300).ToList();
+                _store.Announcements = m.Slides.Take(300)
+                    .Select(x => x.Boxes is null ? x : x with { Boxes = x.Boxes.Take(20).Select(b => b.Clamped()).ToList() }).ToList();
                 LibraryChanged();
                 break;
             case SavePeople m:
@@ -108,7 +109,10 @@ public sealed partial class LiveServer
                 break;
             case SaveStage m:
                 if (!MayOperate(s.User!, Role.Countdown) && !s.User!.MayRunLiveOutput) { Deny(s); return; }
-                _store.StageLayout = m.Layout;
+                _store.StageLayout = m.Layout with
+                {
+                    Boxes = m.Layout.Boxes?.Take(30).Select(b => b.Clamped() with { Text = b.Text is { Length: > 200 } t ? t[..200] : b.Text }).ToList(),
+                };
                 _store.SermonPoints = m.SermonPoints.Take(60).ToList();
                 LibraryChanged();
                 SendToEngines(new EngineSettings(_store.Broadcast, _store.StageLayout));

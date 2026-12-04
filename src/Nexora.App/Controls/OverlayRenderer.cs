@@ -30,6 +30,38 @@ public static class OverlayRenderer
 
     // ---------- Announcements ----------
 
+    /// <summary>One text box of a freely designed slide, in its place, shrinking to fit.</summary>
+    public static Control DesignedBox(SlideTextBox b, ScriptureTheme theme)
+    {
+        var text = new TextBlock
+        {
+            Text = b.Text,
+            FontFamily = ScriptureRenderer.Font(theme.FontFamily),
+            FontWeight = b.Bold ? FontWeight.Bold : FontWeight.Normal,
+            FontSize = b.FontSize,
+            Foreground = ScriptureRenderer.Brush(b.Color),
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = b.Align switch { "left" => TextAlignment.Left, "right" => TextAlignment.Right, _ => TextAlignment.Center },
+        };
+        var fit = new Viewbox
+        {
+            Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
+            Child = new Border { Width = Math.Max(40, b.W * W), Child = text },
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = b.Align switch { "left" => HorizontalAlignment.Left, "right" => HorizontalAlignment.Right, _ => HorizontalAlignment.Center },
+        };
+        var cell = new Grid
+        {
+            Width = W, Height = H,
+            ColumnDefinitions = new ColumnDefinitions($"{b.X:0.####}*,{b.W:0.####}*,{Math.Max(0.0001, 1 - b.X - b.W):0.####}*"),
+            RowDefinitions = new RowDefinitions($"{b.Y:0.####}*,{b.H:0.####}*,{Math.Max(0.0001, 1 - b.Y - b.H):0.####}*"),
+        };
+        Grid.SetColumn(fit, 1);
+        Grid.SetRow(fit, 1);
+        cell.Children.Add(fit);
+        return cell;
+    }
+
     public static Control Announcement(AnnouncementSlide slide, ScriptureTheme theme)
     {
         var root = new Panel { Width = W, Height = H, ClipToBounds = true };
@@ -43,6 +75,12 @@ public static class OverlayRenderer
         // The slide's own picture replaces the theme's background.
         var bgTheme = picture is not null ? theme with { Background = BackgroundKind.Image, ImageId = slide.ImageId } : theme;
         root.Children.Add(ScriptureRenderer.Background(bgTheme));
+
+        if (slide.Designed)
+        {
+            foreach (var raw in slide.Boxes!) root.Children.Add(DesignedBox(raw.Clamped(), theme));
+            return root;
+        }
 
         var area = ScriptureRenderer.TextArea(theme with { Layout = ScriptureLayout.FullScreen });
         var stack = new StackPanel { Spacing = 26, VerticalAlignment = VerticalAlignment.Center };
