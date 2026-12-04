@@ -74,6 +74,7 @@ public sealed partial class LiveServer
             case SaveSongList m: OnSaveSongList(s, m); break;
             case SaveServiceOrder m: OnSaveServiceOrder(s, m); break;
             case SaveMacros or RunMacro or SaveMidiTriggers or SaveRemoteSettings: HandleMacros(s, msg); break;
+            case SavePlanningCenter or AskPlanningCenter or ImportPlan: HandlePlanningCenter(s, msg); break;
             case GoToServiceItem m: OnGoToServiceItem(s, m); break;
             case LogSongUse m:
                 if (_store.Song(m.SongId) is { } song) _store.LogSongUse(song, DateTime.Now.ToString("yyyy-MM-dd"));

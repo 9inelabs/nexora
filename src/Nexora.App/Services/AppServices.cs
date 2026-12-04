@@ -302,11 +302,15 @@ public sealed partial class LiveModel : ObservableObject
     {
         if (m is EngineStatusMessage e) AppServices.OnUi(() => _engineLive = e.Status);
         else if (m is RemoteSettingsInfo r) AppServices.OnUi(() => { Remote = r.Settings; RemotePort = r.Port; });
+        else if (m is PlanningCenterInfo p) AppServices.OnUi(() => PlanningCenter = p);
     }
 
     /// <summary>The phone remote and trigger settings (sent to admins only; null for everyone else).</summary>
     [ObservableProperty] private RemoteSettings? _remote;
     [ObservableProperty] private int _remotePort;
+
+    /// <summary>The last Planning Center answer the Live Output PC sent this PC.</summary>
+    [ObservableProperty] private PlanningCenterInfo? _planningCenter;
 
     private EngineStatus? _engineStatus;
     private EngineStatus? _engineLive

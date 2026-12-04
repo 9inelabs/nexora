@@ -25,6 +25,8 @@ public static class SongImport
         if (ext == ".zip") return Zip(path);
         var text = ReadText(path);
         var trimmed = text.TrimStart();
+        if (ext == ".usr" || trimmed.StartsWith("[File]", StringComparison.OrdinalIgnoreCase) && text.Contains("Words=", StringComparison.OrdinalIgnoreCase))
+            return One(SongSelectUsr(text, Path.GetFileNameWithoutExtension(path)), "SongSelect file");
         if (trimmed.StartsWith("<"))
         {
             if (trimmed.Contains("openlyrics.info", StringComparison.OrdinalIgnoreCase) || trimmed.Contains("<song", StringComparison.OrdinalIgnoreCase) && trimmed.Contains("<lyrics", StringComparison.OrdinalIgnoreCase) && trimmed.Contains("<verse", StringComparison.OrdinalIgnoreCase))
@@ -416,6 +418,46 @@ public static class SongImport
             Ccli = ccli,
             Parts = parts,
             Arrangements = Arrangement(SongText.PastedOrder(body), parts),
+            UpdatedUtc = DateTime.UtcNow,
+        };
+    }
+
+    /// <summary>
+    /// SongSelect's .usr file: "[S A22025]" (the CCLI number), Title=, Author= (names split by "|"), Copyright=,
+    /// Fields= (part names split by "/t") and Words= (each part split by "/t", its lines by "/n").
+    /// </summary>
+    public static Song? SongSelectUsr(string text, string fallbackTitle)
+    {
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var ccli = "";
+        foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.StartsWith("[S ", StringComparison.OrdinalIgnoreCase)) ccli = Regex.Match(line, @"\d+").Value;
+            var eq = line.IndexOf('=');
+            if (eq > 0 && !line.StartsWith("[")) values[line[..eq].Trim()] = line[(eq + 1)..];
+        }
+        if (!values.TryGetValue("Words", out var words) || words.Trim().Length == 0) return null;
+        var names = (values.GetValueOrDefault("Fields") ?? "").Split("/t");
+        var blocks = words.Split("/t");
+        var parts = new List<SongPart>();
+        for (var i = 0; i < blocks.Length; i++)
+        {
+            var body = string.Join("\n", blocks[i].Split("/n").Select(l => l.Trim())).Trim();
+            if (body.Length == 0) continue;
+            var label = i < names.Length && names[i].Trim().Length > 0 ? names[i].Trim() : $"Verse {parts.Count + 1}";
+            parts.Add(new SongPart(label, body));
+        }
+        if (parts.Count == 0) return null;
+        var title = values.GetValueOrDefault("Title")?.Trim();
+        return new Song
+        {
+            Id = NewId(),
+            Title = string.IsNullOrEmpty(title) ? fallbackTitle : title,
+            Author = string.Join(", ", (values.GetValueOrDefault("Author") ?? "").Split('|').Select(a => a.Trim()).Where(a => a.Length > 0)),
+            Copyright = (values.GetValueOrDefault("Copyright") ?? "").Replace(" | ", ", ").Replace("|", ", ").Trim().TrimStart('©', ' '),
+            Ccli = ccli,
+            Parts = parts,
             UpdatedUtc = DateTime.UtcNow,
         };
     }

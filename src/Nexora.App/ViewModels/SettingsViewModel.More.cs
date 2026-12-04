@@ -39,7 +39,11 @@ public sealed partial class SettingsViewModel
         OnPropertyChanged(nameof(IsUpdates));
         switch (page)
         {
-            case "lyrics": LoadLyrics(); _ = LoadUsageAsync(); break;
+            case "lyrics":
+                LoadLyrics();
+                _ = LoadUsageAsync();
+                if (Live.Client is { } pc) _ = pc.SendAsync(new AskPlanningCenter("types"));
+                break;
             case "broadcast": LoadBroadcast(); break;
             case "backups": LoadBackups(); break;
             case "updates": LoadUpdates(); break;
