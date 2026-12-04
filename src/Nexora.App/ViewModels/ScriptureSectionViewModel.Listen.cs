@@ -31,6 +31,10 @@ public sealed partial class ScriptureSectionViewModel
     [ObservableProperty] private string _reportPath = "";
     [ObservableProperty] private bool _modelBusy;
     [ObservableProperty] private string _modelMessage = "";
+    /// <summary>The right panel shows listening ("listen") or the style editor ("style").</summary>
+    [ObservableProperty] private string _rightTab = "listen";
+    /// <summary>Listening is in its own window, so the right panel shows the style editor.</summary>
+    [ObservableProperty] private bool _listenPoppedOut;
 
     public ObservableCollection<HeardCard> HeardCards { get; } = [];
     public ObservableCollection<MeaningCard> MeaningCards { get; } = [];
@@ -67,13 +71,53 @@ public sealed partial class ScriptureSectionViewModel
     public double ListenLevel => Math.Clamp((L.Level + 60) / 60, 0, 1);
     public double ListenLevelWidth => 120 * ListenLevel;
 
-    public string ListenDelay => L.Running && L.DelaySeconds > 0
-        ? $"{L.DelaySeconds:0.0} s to write down" + (L.Behind > 3 ? $" · {L.Behind:0} s behind" : "")
-        : "";
+    /// <summary>How quickly things arrive, stage by stage: "Words 0.4 s · card +0.4 s · engine 28 ms".</summary>
+    public string ListenDelay
+    {
+        get
+        {
+            if (!L.Running) return "";
+            if (L.FastOn)
+                return $"Words {L.WordsDelay:0.0} s" + (L.LastCardWaitMs > 0 ? $" · card +{L.LastCardWaitMs / 1000.0:0.0} s" : "") + $" · engine {L.FastStepMs:0} ms";
+            return L.DelaySeconds > 0 ? $"{L.DelaySeconds:0.0} s to write down" + (L.Behind > 3 ? $" · {L.Behind:0} s behind" : "") : "";
+        }
+    }
+
+    /// <summary>Why the fast engine is not in use (listening still works, more slowly).</summary>
+    public string? FastProblem => L.Running && ListenSettings.Fast ? L.FastProblem : null;
+    public bool HasFastProblem => FastProblem is { Length: > 0 };
 
     public string AutoLiveText => ListenSettings.AutoLive
         ? $"Auto: exact references go to the screen after {ListenSettings.HoldSeconds:0.#} s"
-        : "Cards: tap one to load it, Send to put it on the screen";
+        : "Tap a card to preview it, tap it again (or Go live) to put it on the screen";
+
+    public bool RightListen
+    {
+        get => RightTab == "listen" && !ListenPoppedOut;
+        set { if (value) RightTab = "listen"; }
+    }
+
+    public bool RightStyle
+    {
+        get => RightTab == "style" || ListenPoppedOut;
+        set { if (value) RightTab = "style"; }
+    }
+
+    partial void OnRightTabChanged(string value) => NotifyRight();
+    partial void OnListenPoppedOutChanged(bool value) => NotifyRight();
+
+    private void NotifyRight()
+    {
+        OnPropertyChanged(nameof(RightListen));
+        OnPropertyChanged(nameof(RightStyle));
+    }
+
+    /// <summary>The fast engine (words in under a second). Off: Whisper alone, as before.</summary>
+    public bool FastListening
+    {
+        get => ListenSettings.Fast;
+        set { ListenSettings.Fast = value; SaveListen(restart: true); }
+    }
 
     // ---------- Setup settings (bound in the panel; saved as they change) ----------
 
@@ -237,6 +281,7 @@ public sealed partial class ScriptureSectionViewModel
         nameof(Listening), nameof(ListenStarting), nameof(ListenOff), nameof(ListenPaused), nameof(ListenStatus), nameof(ListenProblem),
         nameof(HasListenProblem), nameof(ListenSource), nameof(ListenSourceOk), nameof(ListenEngine), nameof(MeaningStatus),
         nameof(ListenSpeaking), nameof(ListenLevel), nameof(ListenLevelWidth), nameof(ListenDelay), nameof(HasModel), nameof(Replaying), nameof(PreviewMaxWidth),
+        nameof(FastProblem), nameof(HasFastProblem),
     ];
 
     private void OnListenChanged()
@@ -334,12 +379,25 @@ public sealed partial class ScriptureSectionViewModel
         UpdateTarget(card);
         if (card.Kind != HeardKind.Translation && card.Target is null) return; // "next verse" with nothing open
 
-        // The same thing heard again (Whisper's partial and final lines) is one card.
-        var same = HeardCards.FirstOrDefault(c => c.Sentence == sentence && c.Kind == card.Kind && c.TargetText == card.TargetText);
+        // The same thing heard again (by both engines, or in a partial and a final line) is one card.
+        var same = HeardCards.FirstOrDefault(c => c.Kind == card.Kind && c.TargetText == card.TargetText
+            && (c.Sentence == sentence || DateTime.UtcNow - c.At < TimeSpan.FromSeconds(20)));
         if (same is not null) return;
 
-        HeardCards.Insert(0, card);
-        while (HeardCards.Count > 5) HeardCards.RemoveAt(HeardCards.Count - 1);
+        // "John 3" then "John 3:16" a moment later: the verse takes the chapter card's place instead of a second card.
+        if (card.Kind == HeardKind.Reference && card.Heard.Exact && card.Target is { } t
+            && HeardCards.FirstOrDefault(c => c.Kind == HeardKind.Reference && !c.Heard.Exact && !c.Used && !c.Previewed
+                && DateTime.UtcNow - c.At < TimeSpan.FromSeconds(8) && c.Target is { } ct && ct.Book == t.Book && ct.First.StartChapter == t.First.StartChapter) is { } chapter)
+        {
+            if (Pending == chapter) CancelPending();
+            HeardCards[HeardCards.IndexOf(chapter)] = card;
+            if (HeardCards.IndexOf(card) > 0) HeardCards.Move(HeardCards.IndexOf(card), 0);
+        }
+        else
+        {
+            HeardCards.Insert(0, card);
+        }
+        while (HeardCards.Count > 6) HeardCards.RemoveAt(HeardCards.Count - 1);
         OnPropertyChanged(nameof(HasHeard));
 
         if (ListenSettings.AutoLive && card.MayGoLiveAlone && !L.Scanning) StartHold(card);
@@ -364,7 +422,7 @@ public sealed partial class ScriptureSectionViewModel
     /// <summary>"Next verse" and "verse 13" mean something different once another verse is open, so cards follow.</summary>
     private void RefreshHeardTargets()
     {
-        foreach (var c in HeardCards) if (c.Relative) UpdateTarget(c);
+        foreach (var c in HeardCards) if (c.Relative && !c.Previewed) UpdateTarget(c);
     }
 
     private void UpdateTarget(HeardCard c)
@@ -380,11 +438,18 @@ public sealed partial class ScriptureSectionViewModel
         c.TargetText = c.Target?.ToString() ?? "Nothing open to move from";
     }
 
-    /// <summary>Tap a card: load it in the preview. The operator sends it with Enter or Send.</summary>
+    /// <summary>Tap a card: load it in the preview. Tap it again (or Enter, or Go live) to put it on the screen.</summary>
     [RelayCommand]
-    private Task UseHeard(HeardCard card) => Apply(card, send: false);
+    private Task UseHeard(HeardCard card)
+    {
+        var again = card.Previewed && (card.IsTranslation || card.Target is { } t && _reference?.ToString() == t.ToString());
+        foreach (var c in HeardCards) c.Previewed = false;
+        if (again) return Apply(card, send: true);
+        card.Previewed = true;
+        return Apply(card, send: false);
+    }
 
-    /// <summary>The card's Send button: load it and put it on the screen at once.</summary>
+    /// <summary>The card's Go live button: load it and put it on the screen at once.</summary>
     [RelayCommand]
     private Task SendHeard(HeardCard card) => Apply(card, send: true);
 
@@ -412,7 +477,11 @@ public sealed partial class ScriptureSectionViewModel
             SetReference(r, updateText: true);
             if (send) await Show();
         }
-        card.Used = true;
+        if (send)
+        {
+            card.Previewed = false;
+            card.Used = true;
+        }
     }
 
     [RelayCommand]
@@ -473,6 +542,9 @@ public sealed partial class ScriptureSectionViewModel
 
     [RelayCommand]
     private void StopPending() => CancelPending();
+
+    /// <summary>Keys pressed in the listening window: Esc and Enter for a card about to go live.</summary>
+    public bool HandleListenWindowKey(Avalonia.Input.Key key) => HandleListenKey(key);
 
     /// <summary>Esc and Enter act on a card about to go live before anything else.</summary>
     private bool HandleListenKey(Avalonia.Input.Key key)
@@ -698,6 +770,8 @@ public sealed partial class ScriptureSectionViewModel
 public sealed partial class HeardCard(Heard heard, long sentence) : ObservableObject
 {
     public Heard Heard => heard;
+    public DateTime At { get; } = DateTime.UtcNow;
+    public string Time { get; } = DateTime.Now.ToString("H:mm:ss");
     public long Sentence => sentence;
     public HeardKind Kind => heard.Kind;
     public string Title => heard.Label;
@@ -724,6 +798,25 @@ public sealed partial class HeardCard(Heard heard, long sentence) : ObservableOb
     [ObservableProperty] private string _targetText = "";
     [ObservableProperty] private bool _isPending;
     [ObservableProperty] private bool _used;
+    /// <summary>In the preview now: one more tap sends it.</summary>
+    [ObservableProperty] private bool _previewed;
+
+    /// <summary>How sure NEXORA is: "high" (book, chapter and verse clearly said), "mid", or "low".</summary>
+    public string Sureness => heard.Confidence >= 0.85 ? "high" : heard.Confidence >= 0.6 ? "mid" : "low";
+    public bool SureHigh => Sureness == "high";
+    public bool SureMid => Sureness == "mid";
+    public bool SureLow => Sureness == "low";
+    public string SureText => Sureness switch
+    {
+        "high" => "Clearly heard",
+        "mid" => "Probably right, check it",
+        _ => "Not sure, check it",
+    };
+
+    public string TapHint => Previewed ? "In the preview · tap again to go live" : Used ? "Shown" : "Tap to preview";
+
+    partial void OnPreviewedChanged(bool value) => OnPropertyChanged(nameof(TapHint));
+    partial void OnUsedChanged(bool value) => OnPropertyChanged(nameof(TapHint));
 
     public bool ShowTarget => Relative || IsTranslation;
     partial void OnTargetTextChanged(string value) => OnPropertyChanged(nameof(ShowTarget));

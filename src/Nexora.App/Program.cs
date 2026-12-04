@@ -15,6 +15,9 @@ internal static class Program
         // Must run first: handles install, update and uninstall hooks from the installer.
         VelopackApp.Build().Run();
 
+        // The fast listening engine runs in its own process with no window (see Speech/ListenEngine.cs).
+        if (args.Contains("--listen-engine")) return Speech.ListenEngine.Run(args);
+
         IsOutputEngine = args.Contains("--output-engine");
         AppDomain.CurrentDomain.UnhandledException += (_, e) => AppLog.Write("Unhandled: " + e.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, e) =>

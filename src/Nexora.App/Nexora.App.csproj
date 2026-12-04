@@ -29,6 +29,18 @@
     <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
     <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.1" />
+    <!-- Fast listening (sherpa-onnx). Its native files carry their own onnxruntime, which must not meet the meaning
+         model's, so they go into a Listen folder and are only loaded by the separate listening process. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" ExcludeAssets="native" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x64" Version="1.13.8" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.linux-x64" Version="1.13.8" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Speech\Listen\hotwords.txt;Speech\Listen\bpe.vocab" Link="Listen\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(Pkgorg_k2fsa_sherpa_onnx_runtime_win-x64)\runtimes\win-x64\native\*.dll" Link="Listen\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false"
+             Condition="'$(RuntimeIdentifier)' == 'win-x64' OR ('$(RuntimeIdentifier)' == '' AND '$(OS)' == 'Windows_NT')" />
+    <Content Include="$(Pkgorg_k2fsa_sherpa_onnx_runtime_linux-x64)/runtimes/linux-x64/native/*.so" Link="Listen/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false"
+             Condition="'$(RuntimeIdentifier)' == 'linux-x64' OR ('$(RuntimeIdentifier)' == '' AND '$(OS)' != 'Windows_NT')" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Nexora.Core\Nexora.Core.csproj" />
