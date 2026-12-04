@@ -81,6 +81,8 @@ public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
     {
         null => "Pick something, then Play. It starts at once.",
         { Media.Kind: MediaKind.Image } p => "Picture on " + Where(p),
+        { Media.IsStream: true, Playing: true } p => $"Live stream on {Where(p)} · {StreamStateOf(p.Media.File) ?? "starting"}",
+        { Media.IsStream: true } p => $"Live stream paused on {Where(p)}",
         { Playing: true, Loop: true } p => $"Looping on {Where(p)} · {Time(p.Position(DateTime.UtcNow))}",
         { Playing: true } p => $"Playing on {Where(p)} · {Time(p.Position(DateTime.UtcNow))} of {Time(p.Media.DurationSeconds)}",
         { } p => $"Paused at {Time(p.PausedAt)} · on {Where(p)}",
@@ -93,8 +95,14 @@ public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
     public string ScrubText => Time(Scrub);
 
     /// <summary>The picked file is open and ready on the Live Output PC.</summary>
-    public bool PickedReady => Picked is { } p && (p.Info.Kind == MediaKind.Image || Live.Engine.MediaReady == p.Info.File || NowPlaying?.Media.File == p.Info.File);
-    public string ReadyText => Picked is null ? "" : PickedReady ? "Ready: starts at once" : "Getting it ready…";
+    public bool PickedReady => Picked is { } p && (p.Info.Kind == MediaKind.Image || Live.Engine.MediaReady == p.Info.File
+        || (NowPlaying?.Media.File == p.Info.File && (!p.Info.IsStream || Live.Engine.LiveStream is { Ok: true })));
+    public string ReadyText => Picked is null ? "" : Picked.Info.IsStream
+        ? (StreamStateOf(Picked.Info.File) is { } st ? (PickedReady ? "Ready · " + st : st) : "Connecting…")
+        : PickedReady ? "Ready: starts at once" : "Getting it ready…";
+
+    /// <summary>What the Live Output PC says about this stream ("Live · 720p", "Reading the link…"), if it has it open.</summary>
+    private string? StreamStateOf(string file) => Live.Engine.LiveStream is { } s && s.File == file ? s.State : null;
 
     public bool HasItems => Items.Count > 0;
     public bool NoItems => Items.Count == 0;
@@ -102,7 +110,7 @@ public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
     public bool HasPicked => Picked is not null;
     public bool NoTargets => !ToAudience && !ToStage;
     public bool MayAdd => MayEdit && Live.IsConnected;
-    public string CountText => Shown.Count == Items.Count ? $"{Items.Count} files" : $"{Shown.Count} of {Items.Count} files";
+    public string CountText => Shown.Count == Items.Count ? $"{Items.Count} items" : $"{Shown.Count} of {Items.Count} items";
 
     private static string Where(MediaPlay p) => (p.Audience, p.Stage) switch
     {
@@ -129,6 +137,9 @@ public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
             RefreshOutputs();
             OnPropertyChanged(nameof(PickedReady));
             OnPropertyChanged(nameof(ReadyText));
+            OnPropertyChanged(nameof(LinkReaderText));
+            OnPropertyChanged(nameof(StreamProblem));
+            OnPropertyChanged(nameof(HasStreamProblem));
         }
         if (property == nameof(Live.IsConnected)) OnPropertyChanged(nameof(MayAdd));
     }
@@ -150,6 +161,11 @@ public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
         foreach (var f in Folders.Skip(1).Where(f => !folders.Contains(f)).ToList()) if (f != SelectedFolder) Folders.Remove(f);
         foreach (var f in folders) if (!Folders.Contains(f)) Folders.Add(f);
         if (Picked is { } p) Picked = Items.FirstOrDefault(i => i.Info.File == p.Info.File);
+        if (_pickWhenArrives is { } before && Items.FirstOrDefault(i => i.Info.IsStream && !before.Contains(i.Info.File)) is { } added)
+        {
+            _pickWhenArrives = null;
+            Picked = added;
+        }
         Filter();
         MarkOn();
         foreach (var i in Items) i.InPlaylist = Playlist.Contains(i);
@@ -188,6 +204,11 @@ public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
         PickedTitle = value?.Info.Title ?? "";
         PickedFolder = value?.Info.Folder ?? "";
         OnPropertyChanged(nameof(HasPicked));
+        OnPropertyChanged(nameof(PickedIsStream));
+        OnPropertyChanged(nameof(PickedLink));
+        OnPropertyChanged(nameof(StreamProblem));
+        OnPropertyChanged(nameof(HasStreamProblem));
+        _lastStill = default;
         OnPropertyChanged(nameof(PickedReady));
         OnPropertyChanged(nameof(ReadyText));
         // Open it on the Live Output PC now (after a short pause, so arrowing through the list does not open every file).
@@ -345,6 +366,7 @@ public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
 
     private void Tick()
     {
+        RefreshStill();
         var p = NowPlaying;
         if (p is not null && !_scrubbing) Scrub = p.Position(DateTime.UtcNow);
         foreach (var n in new[] { nameof(NowState), nameof(NowLeft), nameof(NowLow) }) OnPropertyChanged(n);
@@ -542,6 +564,122 @@ public sealed partial class MediaSectionViewModel : SectionBase, IKeyHandler
         _ = c.SendAsync(new SaveMediaBin(items.ToList(), playlist.ToList(), removed));
     }
 
+    // ---------- Live streams ----------
+
+    public static IReadOnlyList<int> HeightChoices => StreamLinks.Heights;
+    public static IReadOnlyList<int> BufferChoices => StreamLinks.Buffers;
+
+    [ObservableProperty] private bool _streamFormOpen;
+    [ObservableProperty] private string _streamTitle = "";
+    [ObservableProperty] private string _streamUrl = "";
+    [ObservableProperty] private int _streamHeight = 1080;
+    [ObservableProperty] private int _streamBuffer = 3000;
+    [ObservableProperty] private string _streamFormProblem = "";
+    private string? _editingStream;
+
+    public bool PickedIsStream => Picked?.Info.IsStream == true;
+    public string PickedLink => Picked?.Info.Stream?.Url ?? "";
+    public string StreamFormTitle => _editingStream is null ? "Add a live stream" : "Change the stream";
+    public string StreamFormHint => StreamUrl.Trim().Length == 0
+        ? "Paste HQ's YouTube or Facebook live link, or an HLS (.m3u8), RTMP, RTSP or SRT address. Save it once: it stays in the bin for every service."
+        : StreamLinks.Problem(StreamUrl) ?? $"{StreamLinks.Describe(StreamUrl)} link" + (StreamLinks.NeedsReading(StreamUrl) ? ": the Live Output PC reads it with yt-dlp, then plays it." : ": played as it is.");
+    public bool HasStreamFormProblem => StreamFormProblem.Length > 0;
+
+    /// <summary>yt-dlp on the Live Output PC, and when it last looked for an update.</summary>
+    public string LinkReaderText => Live.Engine.LinkReader ?? "Start the output windows on the Live Output PC to pull streams.";
+
+    /// <summary>Why the picked (or playing) stream is not showing, if it is not.</summary>
+    public string StreamProblem => Live.Engine.LiveStream is { Ok: false, Problem: { } p } s && (s.File == Picked?.Info.File || s.File == NowPlaying?.Media.File) ? p : "";
+    public bool HasStreamProblem => StreamProblem.Length > 0;
+
+    partial void OnStreamUrlChanged(string value)
+    {
+        StreamFormProblem = "";
+        OnPropertyChanged(nameof(StreamFormHint));
+    }
+
+    partial void OnStreamFormProblemChanged(string value) => OnPropertyChanged(nameof(HasStreamFormProblem));
+
+    [RelayCommand]
+    private void NewStream()
+    {
+        _editingStream = null;
+        StreamTitle = "";
+        StreamUrl = "";
+        StreamHeight = 1080;
+        StreamBuffer = 3000;
+        StreamFormProblem = "";
+        StreamFormOpen = true;
+        OnPropertyChanged(nameof(StreamFormTitle));
+    }
+
+    [RelayCommand]
+    private void EditStream()
+    {
+        if (Picked?.Info is not { IsStream: true, Stream: { } src } info) return;
+        _editingStream = info.File;
+        StreamTitle = info.Title;
+        StreamUrl = src.Url;
+        StreamHeight = src.MaxHeight;
+        StreamBuffer = src.BufferMs;
+        StreamFormProblem = "";
+        StreamFormOpen = true;
+        OnPropertyChanged(nameof(StreamFormTitle));
+    }
+
+    [RelayCommand]
+    private void CloseStreamForm() => StreamFormOpen = false;
+
+    [RelayCommand]
+    private async Task SaveStreamLink()
+    {
+        if (!MayAdd || Live.Client is not { } c) return;
+        var url = StreamUrl.Trim();
+        if (StreamLinks.Problem(url) is { } problem)
+        {
+            StreamFormProblem = problem;
+            return;
+        }
+        var folder = _editingStream is not null ? Picked?.Info.Folder : SelectedFolder is null or AllFolders ? null : SelectedFolder;
+        var title = StreamTitle.Trim();
+        var editing = _editingStream;
+        await c.SendAsync(new SaveStream(editing, title, new LiveLink(url, StreamHeight, StreamBuffer), folder));
+        StreamFormOpen = false;
+        // Pick the new one when it arrives, so it starts connecting on the Live Output PC straight away.
+        var known = Items.Select(i => i.Info.File).ToHashSet();
+        _pickWhenArrives = editing is null ? known : null;
+    }
+
+    private HashSet<string>? _pickWhenArrives;
+
+    [RelayCommand]
+    private Task UpdateLinkReader()
+    {
+        Live.RaiseToast("Looking for a newer yt-dlp on the Live Output PC…");
+        return Live.Client is { } c ? c.SendAsync(new EngineCommand(EngineAction.UpdateLinkReader)) : Task.CompletedTask;
+    }
+
+    private DateTime _lastStill;
+    private bool _stillBusy;
+
+    /// <summary>The picked stream's latest picture from the Live Output PC, every two seconds.</summary>
+    private void RefreshStill()
+    {
+        if (Picked is not { Info.IsStream: true } item || _stillBusy) return;
+        if (DateTime.UtcNow - _lastStill < TimeSpan.FromSeconds(2)) return;
+        if (Live.Engine.LiveStream is not { Ok: true } st || st.File != item.Info.File) return;
+        _lastStill = DateTime.UtcNow;
+        _stillBusy = true;
+        _ = Task.Run(async () =>
+        {
+            try { return await MediaThumbs.FreshAsync(LiveStream.SnapshotName(item.Info.File)); }
+            finally { _stillBusy = false; }
+        }).ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully && t.Result is { } bmp) item.Thumb = bmp;
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
     // ---------- Keys ----------
 
     public bool HandleKey(Key key, KeyModifiers modifiers)
@@ -597,17 +735,19 @@ public sealed partial class MediaBinItem : ObservableObject
 
     public MediaInfo Info { get; }
     public string Title => Info.Title;
-    public string Icon => Info.Kind switch { MediaKind.Image => "image", MediaKind.Audio => "music", _ => "film" };
+    public string Icon => Info.Kind switch { MediaKind.Image => "image", MediaKind.Audio => "music", MediaKind.Stream => "broadcast", _ => "film" };
+    public bool IsStream => Info.IsStream;
     public bool IsSound => Info.Kind == MediaKind.Audio;
     public bool HasProblem => Info.Problem is not null;
     public string Problem => Info.Problem ?? "";
-    public string KindText => Info.Kind switch { MediaKind.Image => "Picture", MediaKind.Audio => "Sound", _ => "Video" };
-    public string Length => Info.Kind == MediaKind.Image ? "" : Info.DurationSeconds > 0
+    public string KindText => Info.Kind switch { MediaKind.Image => "Picture", MediaKind.Audio => "Sound", MediaKind.Stream => "Live · " + (Info.Codec ?? "link"), _ => "Video" };
+    public string Length => Info.Kind == MediaKind.Image ? "" : Info.IsStream ? "LIVE" : Info.DurationSeconds > 0
         ? TimeSpan.FromSeconds(Math.Round(Info.DurationSeconds)).ToString(Info.DurationSeconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss") : "?:??";
     public string Details => Info.Kind switch
     {
         MediaKind.Image => $"Picture · {Info.Width}×{Info.Height}",
         MediaKind.Audio => $"Sound · {Length}{(Info.Codec is { } c ? " · " + c.ToUpperInvariant() : "")}",
+        MediaKind.Stream => $"Live stream · {Info.Codec ?? "link"} · up to {StreamLinks.HeightText(Info.Stream?.MaxHeight ?? 0)} · {StreamLinks.BufferText(Info.Stream?.BufferMs ?? 3000)}",
         _ => $"Video · {Length} · {(Info.Height > 0 ? Info.Height + "p" : "size unknown")}{(Info.Codec is { } c2 ? " · " + c2.ToUpperInvariant() : "")}",
     };
 
@@ -655,6 +795,27 @@ public static class MediaThumbs
         }
     }
 
+    /// <summary>A picture that changes (a stream's latest still): read again every time, never kept.</summary>
+    public static async Task<Bitmap?> FreshAsync(string name)
+    {
+        if (name.Contains('/') || name.Contains('\\') || name.Contains("..")) return null;
+        try
+        {
+            var path = Path.Combine(AppPaths.VideosDir, name);
+            if (!Nexora.App.Services.AppServices.Instance.IsLiveOutputPc)
+            {
+                if (Nexora.App.Services.AppServices.Instance.Client is not { } c) return null;
+                var tmp = Path.Combine(Path.GetTempPath(), "nexora-still-" + name);
+                if (!await c.DownloadMediaAsync(name, tmp)) return null;
+                path = tmp;
+            }
+            if (!File.Exists(path)) return null;
+            await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return Bitmap.DecodeToWidth(fs, 480);
+        }
+        catch (Exception) { return null; }
+    }
+
     private static async Task<string?> FetchAsync(string name, string path)
     {
         try
@@ -668,4 +829,14 @@ public static class MediaThumbs
             lock (Pending) Pending.Remove(name);
         }
     }
+}
+
+/// <summary>Words for the stream quality and buffer choices.</summary>
+public static class StreamText
+{
+    public static readonly Avalonia.Data.Converters.IValueConverter Height =
+        new Avalonia.Data.Converters.FuncValueConverter<int, string>(h => StreamLinks.HeightText(h));
+
+    public static readonly Avalonia.Data.Converters.IValueConverter Buffer =
+        new Avalonia.Data.Converters.FuncValueConverter<int, string>(ms => StreamLinks.BufferText(ms));
 }

@@ -184,3 +184,190 @@ public class MediaTests
         Assert.Equal("clip.mp4", got!.File);
     }
 }
+
+/// <summary>Live Stream Input: HQ's link saved once in the media bin, pulled by the Live Output PC.</summary>
+public class StreamTests
+{
+    static StreamTests() => NexoraClient.RetryDelay = TimeSpan.FromMilliseconds(300);
+
+    private static async Task WaitFor(Func<bool> condition, int ms = 5000)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (sw.ElapsedMilliseconds > ms) throw new TimeoutException("Condition not met in time");
+            await Task.Delay(10);
+        }
+    }
+
+    private static async Task<NexoraClient> SignedIn(ServerFixture f, string pc, UserInfo user, string pin)
+    {
+        var c = f.Client(pc);
+        await WaitFor(() => c.Status == ConnectionStatus.Connected);
+        var r = await c.LoginAsync(user.Id, pin);
+        Assert.True(r.Ok, r.Error);
+        return c;
+    }
+
+    [Theory]
+    [InlineData("https://www.youtube.com/watch?v=abc123", true, "YouTube")]
+    [InlineData("https://youtu.be/abc123", true, "YouTube")]
+    [InlineData("https://www.facebook.com/hq/videos/123", true, "Facebook")]
+    [InlineData("https://cdn.example.org/live/index.m3u8", false, "HLS")]
+    [InlineData("https://cdn.example.org/live/index.m3u8?token=1", false, "HLS")]
+    [InlineData("rtmp://live.example.org/app/key", false, "RTMP")]
+    [InlineData("rtsp://192.168.1.20:554/stream1", false, "RTSP")]
+    [InlineData("srt://10.0.0.5:9000", false, "SRT")]
+    [InlineData("https://example.org/watch-live", true, "Web page")]
+    public void Links_are_read_or_played_as_they_are(string url, bool read, string kind)
+    {
+        Assert.Null(StreamLinks.Problem(url));
+        Assert.Equal(read, StreamLinks.NeedsReading(url));
+        Assert.Equal(kind, StreamLinks.Describe(url));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("youtube.com/live")]
+    [InlineData("file:///C:/secret.mp4")]
+    [InlineData("https://a b.com/x")]
+    [InlineData("javascript:alert(1)")]
+    public void Bad_links_are_refused_in_plain_words(string url) => Assert.NotNull(StreamLinks.Problem(url));
+
+    [Fact]
+    public void A_stream_never_ends_by_itself()
+    {
+        var hq = new MediaInfo("stream-1", "HQ", MediaKind.Stream, 0, 0, 0, "YouTube", null, null, null, new LiveLink("https://youtu.be/x"));
+        var p = new MediaPlay(hq, true, DateTime.UtcNow.AddHours(-3), 0, false, 0, 0, 100, null, false, 1);
+        Assert.False(p.Finished(DateTime.UtcNow));
+        Assert.Equal(0, p.Left(DateTime.UtcNow));
+        Assert.True(hq.HasSound);
+    }
+
+    [Fact]
+    public async Task A_Media_PC_saves_HQs_link_once_and_every_PC_sees_it()
+    {
+        await using var f = new ServerFixture();
+        await f.Server.StartAsync();
+        await using var mary = await SignedIn(f, "media", f.Mary, "4444");
+        await using var daniel = await SignedIn(f, "pc1", f.Daniel, "2222");
+
+        await mary.SendAsync(new SaveStream(null, "HQ Sunday service", new LiveLink(" https://www.youtube.com/@hq/live ", 720, 6000), "Sunday"));
+        await WaitFor(() => daniel.Library?.MediaBin?.Any(m => m.IsStream) == true);
+        var hq = daniel.Library!.MediaBin!.Single(m => m.IsStream);
+        Assert.StartsWith("stream-", hq.File);
+        Assert.Equal("HQ Sunday service", hq.Title);
+        Assert.Equal("YouTube", hq.Codec);
+        Assert.Equal("Sunday", hq.Folder);
+        Assert.Equal(new LiveLink("https://www.youtube.com/@hq/live", 720, 6000), hq.Stream);
+
+        // Changing it keeps the same entry (and its place in the playlist).
+        await mary.SendAsync(new SaveMediaBin(mary.Library!.MediaBin!, [hq.File]));
+        await WaitFor(() => mary.Library?.MediaPlaylist?.Contains(hq.File) == true);
+        await mary.SendAsync(new SaveStream(hq.File, "HQ", new LiveLink("https://cdn.example.org/hq/index.m3u8", 4321, 99999), "Sunday"));
+        await WaitFor(() => mary.Library?.MediaBin?.Single(m => m.IsStream).Title == "HQ");
+        var changed = mary.Library!.MediaBin!.Single(m => m.IsStream);
+        Assert.Equal(hq.File, changed.File);
+        Assert.Equal("HLS", changed.Codec);
+        Assert.Equal(1080, changed.Stream!.MaxHeight);
+        Assert.Equal(15000, changed.Stream.BufferMs);
+        Assert.Contains(hq.File, mary.Library.MediaPlaylist!);
+
+        // Removing a stream has no file to delete.
+        var removedFiles = new List<string>();
+        f.RemovedMedia = removedFiles;
+        await mary.SendAsync(new SaveMediaBin([], [], [hq.File]));
+        await WaitFor(() => mary.Library?.MediaBin?.Any(m => m.IsStream) == false);
+        Assert.Empty(removedFiles);
+    }
+
+    [Fact]
+    public async Task Bad_links_and_PCs_without_the_Media_role_are_refused()
+    {
+        await using var f = new ServerFixture();
+        await f.Server.StartAsync();
+        await using var mary = await SignedIn(f, "media", f.Mary, "4444");
+        await using var daniel = await SignedIn(f, "pc1", f.Daniel, "2222");
+        Notice? notice = null;
+        mary.NoticeReceived += n => notice = n;
+        await mary.SendAsync(new SaveStream(null, "HQ", new LiveLink("youtube.com/live"), null));
+        await WaitFor(() => notice is not null);
+        Assert.Contains("https://", notice!.Text);
+
+        Notice? denied = null;
+        daniel.NoticeReceived += n => denied = n;
+        await daniel.SendAsync(new SaveStream(null, "HQ", new LiveLink("https://youtu.be/x"), null));
+        await WaitFor(() => denied is not null);
+        await Task.Delay(200);
+        Assert.DoesNotContain(mary.Library?.MediaBin ?? [], m => m.IsStream);
+    }
+
+    [Fact]
+    public async Task A_stream_plays_with_the_link_from_the_bin_and_is_opened_on_the_engine_when_picked()
+    {
+        await using var f = new ServerFixture();
+        await f.Server.StartAsync();
+        await using var engine = f.Client("live", ClientKind.OutputEngine);
+        MediaPreload? got = null;
+        engine.MessageReceived += m => { if (m is MediaPreload p) got = p; };
+        await WaitFor(() => engine.Status == ConnectionStatus.Connected);
+        await using var mary = await SignedIn(f, "media", f.Mary, "4444");
+        await mary.SendAsync(new SaveStream(null, "HQ", new LiveLink("https://cdn.example.org/hq/index.m3u8", 720), null));
+        await WaitFor(() => mary.Library?.MediaBin?.Any(m => m.IsStream) == true);
+        var hq = mary.Library!.MediaBin!.Single(m => m.IsStream);
+
+        await mary.SendAsync(new MediaPreload(hq.File));
+        await WaitFor(() => got is not null);
+        Assert.Equal(hq, got!.Stream);
+
+        // A PC cannot slip in another address: the bin's link is the one that plays.
+        var forged = hq with { Stream = new LiveLink("rtmp://elsewhere/x") };
+        await mary.SendAsync(new MediaCommand(new MediaPlay(forged, true, DateTime.UtcNow, 0, false, 0, 0, 100, null, false, 7)));
+        await WaitFor(() => mary.Snapshot.Frames.Any(fr => fr.Items.Any(i => i.Content.Media is not null)));
+        var playing = mary.Snapshot.Frames.SelectMany(fr => fr.Items).First(i => i.Content.Media is not null).Content.Media!;
+        Assert.Equal(hq.Stream, playing.Media.Stream);
+
+        // Changing the link while it plays: the screens and the engine take the new one.
+        got = null;
+        await mary.SendAsync(new SaveStream(hq.File, "HQ", new LiveLink("https://cdn.example.org/hq/backup.m3u8", 480), null));
+        await WaitFor(() => mary.Snapshot.Frames.SelectMany(fr => fr.Items).Any(i => i.Content.Media?.Media.Stream?.MaxHeight == 480));
+        await WaitFor(() => got is not null);
+        Assert.Equal("https://cdn.example.org/hq/backup.m3u8", got!.Stream!.Stream!.Url);
+
+        // One that is not in the bin does not play.
+        await mary.SendAsync(new MediaCommand(null));
+        await WaitFor(() => mary.Snapshot.Frames.All(fr => fr.Items.All(i => i.Content.Media is null)));
+        Notice? notice = null;
+        mary.NoticeReceived += n => notice = n;
+        await mary.SendAsync(new MediaCommand(new MediaPlay(hq with { File = "stream-made-up" }, true, DateTime.UtcNow, 0, false, 0, 0, 100, null, false, 8)));
+        await WaitFor(() => notice is not null);
+        Assert.All(mary.Snapshot.Frames, fr => Assert.All(fr.Items, i => Assert.Null(i.Content.Media)));
+    }
+}
+
+public class LinkReaderTests
+{
+    [Fact]
+    public void Versions_compare_as_dates()
+    {
+        Assert.True(StreamLinks.Newer("2026.11.23", "2026.11.4"));
+        Assert.False(StreamLinks.Newer("2026.10.30", "2026.11.4"));
+        Assert.True(StreamLinks.Newer("2026.11.4", null));
+        Assert.False(StreamLinks.Newer(null, "2026.11.4"));
+    }
+
+    [Fact]
+    public void The_quality_limit_goes_into_the_format_choice()
+    {
+        Assert.Equal("bv*[height<=720]+ba/b[height<=720]/bv*[height<=720]/b", StreamLinks.Format(720));
+        Assert.Equal("bv*+ba/b/bv*/b", StreamLinks.Format(0));
+    }
+
+    [Theory]
+    [InlineData("ERROR: [youtube] abc: This live event will begin in 2 hours.", "not live yet")]
+    [InlineData("ERROR: [youtube] abc: Private video. Sign in if you've been granted access", "sign-in")]
+    [InlineData("ERROR: [youtube] abc: Unable to download API page: <urlopen error Tunnel connection failed>", "cannot reach the internet")]
+    [InlineData("ERROR: Unsupported URL: https://example.org/", ".m3u8")]
+    public void yt_dlp_errors_become_plain_words(string error, string expect) =>
+        Assert.Contains(expect, StreamLinks.Explain("WARNING: x\n" + error));
+}

@@ -43,6 +43,7 @@ namespace Nexora.Core.Protocol;
 [JsonDerivedType(typeof(SetModes), "setModes")]
 [JsonDerivedType(typeof(MediaCommand), "media")]
 [JsonDerivedType(typeof(MediaPreload), "mediaPreload")]
+[JsonDerivedType(typeof(SaveStream), "saveStream")]
 [JsonDerivedType(typeof(SaveMediaBin), "saveMediaBin")]
 [JsonDerivedType(typeof(CameraCommand), "camera")]
 [JsonDerivedType(typeof(EngineCommand), "engineCommand")]
@@ -148,7 +149,14 @@ public sealed record SetModes(LiveModes Modes) : Message;
 public sealed record MediaCommand(MediaPlay? Play) : Message;
 
 /// <summary>Open this file in the output engine now, paused at the start, so Play is instant (null: let go).</summary>
-public sealed record MediaPreload(string? File) : Message;
+/// <summary>
+/// Open this file (or stream) on the output engine now, so Play is instant. The server adds the stream's details
+/// from the media bin before passing it on.
+/// </summary>
+public sealed record MediaPreload(string? File, MediaInfo? Stream = null) : Message;
+
+/// <summary>Adds a stream link to the media bin, or changes one (same <see cref="MediaInfo.File"/>).</summary>
+public sealed record SaveStream(string? File, string Title, LiveLink Source, string? Folder) : Message;
 
 /// <summary>The media bin (folders, titles, order) and today's playlist (files in order).</summary>
 public sealed record SaveMediaBin(IReadOnlyList<MediaInfo> Items, IReadOnlyList<string> Playlist, IReadOnlyList<string>? RemovedFiles = null) : Message;
@@ -156,7 +164,7 @@ public sealed record SaveMediaBin(IReadOnlyList<MediaInfo> Items, IReadOnlyList<
 /// <summary>The Live Output operator puts a camera straight on the camera layer. Null clears it.</summary>
 public sealed record CameraCommand(CameraFeed? Feed) : Message;
 
-public enum EngineAction { StartRecording, StopRecording, StartStream, StopStream }
+public enum EngineAction { StartRecording, StopRecording, StartStream, StopStream, UpdateLinkReader }
 
 /// <summary>Live Output control screen → output engine, through the server.</summary>
 public sealed record EngineCommand(EngineAction Action, string? ServiceName = null) : Message;

@@ -68,6 +68,8 @@ public sealed partial class LiveOutputViewModel
     {
         null => "Pick a video or picture, then Cue or Play.",
         { Media.Kind: MediaKind.Image } => "Picture on screen",
+        { Media.IsStream: true, Playing: true } => "Live stream · " + (Live.Engine.LiveStream?.State ?? "starting"),
+        { Media.IsStream: true } => "Live stream paused",
         { Playing: true, Loop: true } p => $"Playing (loop) · {Time(p.Position(DateTime.UtcNow))}",
         { Playing: true } p => $"Playing · {Time(p.Position(DateTime.UtcNow))} of {Time(p.Media.DurationSeconds)}",
         { } p => $"Cued · paused at {Time(p.PausedAt)}",
@@ -386,10 +388,11 @@ public sealed partial class MediaItem : ObservableObject
     public Bitmap? Thumb { get; }
     public string Title => Info.Title;
     public bool IsVideo => Info.Kind == MediaKind.Video;
-    public string Icon => IsVideo ? "film" : "image";
+    public string Icon => Info.Kind switch { MediaKind.Video => "film", MediaKind.Stream => "broadcast", MediaKind.Audio => "music", _ => "image" };
     public bool HasProblem => Info.Problem is not null;
     public string Problem => Info.Problem ?? "";
-    public string Details => Info.Kind == MediaKind.Image
+    public string Details => Info.IsStream ? $"Live stream · {Info.Codec ?? "link"}"
+        : Info.Kind == MediaKind.Image
         ? $"Picture · {Info.Width}×{Info.Height}"
         : $"{(Info.DurationSeconds > 0 ? TimeSpan.FromSeconds(Math.Round(Info.DurationSeconds)).ToString(Info.DurationSeconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss") : "?:??")} · {(Info.Height > 0 ? Info.Height + "p" : "size unknown")}{(Info.Codec is { } c ? " · " + c.ToUpperInvariant() : "")}";
     [ObservableProperty] private bool _isOn;

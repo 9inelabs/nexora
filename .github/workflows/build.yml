@@ -143,6 +143,27 @@ jobs:
           & publish/ffmpeg/ffmpeg.exe -hide_banner -version | Select-Object -First 1
           if (Test-Path publish/libvlc) { Get-ChildItem publish/libvlc } else { Write-Warning "LibVLC folder not found in publish" }
 
+      - name: Add the stream link reader (yt-dlp, with Deno for YouTube)
+        shell: pwsh
+        run: |
+          # yt-dlp reads YouTube / Facebook links into a stream address. NEXORA copies it to its data folder on the
+          # Live Output PC and updates it there daily; this bundled copy is only the starting point.
+          New-Item -ItemType Directory -Force publish/yt-dlp | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile publish/yt-dlp/yt-dlp.exe
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/yt-dlp/yt-dlp/master/LICENSE" -OutFile publish/yt-dlp/LICENSE-yt-dlp.txt
+          $v = (& publish/yt-dlp/yt-dlp.exe --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or -not $v) { throw "The downloaded yt-dlp does not run" }
+          Set-Content -Path publish/yt-dlp/version.txt -Value $v -NoNewline
+          Write-Host "yt-dlp $v"
+          # YouTube needs a JavaScript runtime for its checks; Deno is the one yt-dlp uses by default.
+          $zip = "$env:RUNNER_TEMP/deno.zip"
+          Invoke-WebRequest -Uri "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath publish/yt-dlp -Force
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/denoland/deno/main/LICENSE.md" -OutFile publish/yt-dlp/LICENSE-deno.txt
+          & publish/yt-dlp/deno.exe --version | Select-Object -First 1
+          if ($LASTEXITCODE -ne 0) { throw "The downloaded Deno does not run" }
+          Get-ChildItem publish/yt-dlp
+
       - name: Keep the downloaded backgrounds between builds
         uses: actions/cache@v4
         with:

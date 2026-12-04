@@ -286,7 +286,18 @@ public sealed record MinisterEntry(string Id, string Name, string Purpose, int M
 
 // ---------------- Media (video playback in Live Output) ----------------
 
-public enum MediaKind { Video, Image, Audio }
+public enum MediaKind { Video, Image, Audio, Stream }
+
+/// <summary>
+/// A live stream link (a YouTube or Facebook page, an HLS .m3u8, RTMP, RTSP, SRT or a direct video URL), pulled by the
+/// Live Output PC. Page links are read with yt-dlp; the rest go straight to the player.
+/// </summary>
+public sealed record LiveLink(
+    string Url,
+    /// <summary>The tallest picture to take (1080, 720, 480, 360); 0 takes the best there is.</summary>
+    int MaxHeight = 1080,
+    /// <summary>How much of the stream is held before it shows: more is smoother, less is closer to live.</summary>
+    int BufferMs = 3000);
 
 /// <summary>A video, picture or sound file in the Live Output PC's media bin.</summary>
 public sealed record MediaInfo(
@@ -301,10 +312,13 @@ public sealed record MediaInfo(
     string? Problem,
     string? Thumbnail,
     /// <summary>The folder in the media bin ("" or null: no folder).</summary>
-    string? Folder = null)
+    string? Folder = null,
+    /// <summary>For <see cref="MediaKind.Stream"/>: where the stream comes from.</summary>
+    LiveLink? Stream = null)
 {
     public bool IsVideo => Kind == MediaKind.Video;
-    public bool HasSound => Kind is MediaKind.Video or MediaKind.Audio;
+    public bool IsStream => Kind == MediaKind.Stream;
+    public bool HasSound => Kind is MediaKind.Video or MediaKind.Audio or MediaKind.Stream;
 }
 
 /// <summary>What the media layer is doing. Times are on the Live Output PC's clock.</summary>
@@ -337,10 +351,10 @@ public sealed record MediaPlay(
         return Math.Max(0, p);
     }
 
-    public double Left(DateTime utcNow) => Media.Kind == MediaKind.Image || Loop ? 0 : Math.Max(0, Media.DurationSeconds - Position(utcNow));
+    public double Left(DateTime utcNow) => Media.Kind is MediaKind.Image or MediaKind.Stream || Loop ? 0 : Math.Max(0, Media.DurationSeconds - Position(utcNow));
 
     public bool Finished(DateTime utcNow) =>
-        Playing && !Loop && Media.Kind != MediaKind.Image && Media.DurationSeconds > 0 && Position(utcNow) >= Media.DurationSeconds;
+        Playing && !Loop && Media.Kind is not (MediaKind.Image or MediaKind.Stream) && Media.DurationSeconds > 0 && Position(utcNow) >= Media.DurationSeconds;
 }
 
 // ---------------- Cameras ----------------

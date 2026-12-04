@@ -77,6 +77,33 @@ public abstract class VideoFeed : IDisposable
         Updated?.Invoke();
     }
 
+    /// <summary>A small JPEG of the latest picture (for previews on other PCs), or null before the first frame.</summary>
+    public byte[]? SnapshotJpeg(int width = 480, int quality = 72)
+    {
+        byte[] copy;
+        int w, h;
+        lock (_gate)
+        {
+            if (_back is null || _bw <= 0) return null;
+            copy = (byte[])_back.Clone();
+            w = _bw;
+            h = _bh;
+        }
+        try
+        {
+            var info = new SkiaSharp.SKImageInfo(w, h, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Opaque);
+            using var src = new SkiaSharp.SKBitmap(info);
+            Marshal.Copy(copy, 0, src.GetPixels(), Math.Min(copy.Length, info.BytesSize));
+            var tw = Math.Min(width, w);
+            var th = Math.Max(2, (int)Math.Round((double)h * tw / w));
+            using var small = tw == w ? null : src.Resize(new SkiaSharp.SKImageInfo(tw, th, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Opaque), SkiaSharp.SKFilterQuality.Medium);
+            using var img = SkiaSharp.SKImage.FromBitmap(small ?? src);
+            using var data = img.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, quality);
+            return data?.ToArray();
+        }
+        catch (Exception) { return null; }
+    }
+
     public abstract void Dispose();
 }
 
@@ -214,13 +241,14 @@ public sealed class VlcFeed : VideoFeed
     private static string? _initProblem;
 
     private readonly MediaPlayer _player;
-    private readonly Media _media;
+    private Media? _media;
     private readonly MediaPlayer.LibVLCVideoFormatCb _format;
     private readonly MediaPlayer.LibVLCVideoCleanupCb _cleanup;
     private readonly MediaPlayer.LibVLCVideoLockCb _lock;
     private readonly MediaPlayer.LibVLCVideoDisplayCb _display;
     private IntPtr _buffer;
     private int _w, _h;
+    private uint _srcW, _srcH;
     private bool _disposed;
 
     /// <summary>LibVLC, started once. Null (with <see cref="InitProblem"/>) when it cannot load on this PC.</summary>
@@ -253,17 +281,35 @@ public sealed class VlcFeed : VideoFeed
     /// <param name="mrl">A file path, or a URL such as dshow:// for a capture card.</param>
     /// <param name="options">LibVLC media options (":dshow-vdev=Camera 1", ":input-repeat=65535").</param>
     public VlcFeed(string mrl, IEnumerable<string>? options = null, bool mute = false, int maxWidth = 1920, int maxHeight = 1080)
+        : this(MakeMedia(mrl, options), mute, maxWidth, maxHeight) { }
+
+    /// <summary>A player with nothing open yet (a stream whose address is still being read): see <see cref="Open"/>.</summary>
+    public VlcFeed(bool mute = false, int maxWidth = 1920, int maxHeight = 1080) : this(null, mute, maxWidth, maxHeight) { }
+
+    private static Media MakeMedia(string mrl, IEnumerable<string>? options)
     {
         var vlc = Vlc ?? throw new InvalidOperationException(_initProblem ?? "Video playback is not available.");
-        _media = mrl.Contains("://") ? new Media(vlc, mrl, FromType.FromLocation) : new Media(vlc, mrl, FromType.FromPath);
-        foreach (var o in options ?? []) _media.AddOption(o);
-        _player = new MediaPlayer(_media) { EnableHardwareDecoding = true };
+        var media = mrl.Contains("://") ? new Media(vlc, mrl, FromType.FromLocation) : new Media(vlc, mrl, FromType.FromPath);
+        foreach (var o in options ?? []) media.AddOption(o);
+        return media;
+    }
+
+    private VlcFeed(Media? media, bool mute, int maxWidth, int maxHeight)
+    {
+        var vlc = Vlc ?? throw new InvalidOperationException(_initProblem ?? "Video playback is not available.");
+        _media = media;
+        _player = media is null ? new MediaPlayer(vlc) : new MediaPlayer(media);
+        _player.EnableHardwareDecoding = true;
         if (mute) _player.Mute = true;
 
         _format = (ref IntPtr opaque, IntPtr chroma, ref uint width, ref uint height, ref uint pitches, ref uint lines) =>
         {
             // Ask for 32-bit BGRA at the source size, no larger than full HD.
             Marshal.Copy("RV32"u8.ToArray(), 0, chroma, 4);
+            // LibVLC sometimes asks again for the same picture a few lines taller (1280x738 for 720p), which would
+            // stretch it: keep the size it gave first unless the picture really changed (a stream switching quality).
+            if (_srcW == width && _srcH > 0 && Math.Abs((double)height - _srcH) / _srcH < 0.04) height = _srcH;
+            else { _srcW = width; _srcH = height; }
             double w = width, h = height;
             var s = Math.Min(1, Math.Min(maxWidth / Math.Max(1, w), maxHeight / Math.Max(1, h)));
             width = (uint)Math.Max(2, Math.Round(w * s / 2) * 2);
@@ -300,6 +346,23 @@ public sealed class VlcFeed : VideoFeed
     public event Action? Ended;
 
     public void Play() => _player.Play();
+
+    /// <summary>
+    /// Opens another address on the same player and plays it (a stream reconnecting). The screens keep this feed and
+    /// its last picture, so nothing flashes. May block while LibVLC stops the old one: never on the UI thread.
+    /// </summary>
+    public void Open(string mrl, IEnumerable<string>? options = null)
+    {
+        if (_disposed) return;
+        var media = MakeMedia(mrl, options);
+        var old = _media;
+        try { _player.Stop(); } catch { }
+        _player.Media = media;
+        _media = media;
+        Problem = null;
+        old?.Dispose();
+        _player.Play();
+    }
 
     public void Pause() => _player.SetPause(true);
 
@@ -353,7 +416,7 @@ public sealed class VlcFeed : VideoFeed
         {
             try { p.Stop(); } catch { }
             p.Dispose();
-            m.Dispose();
+            m?.Dispose();
         });
     }
 }
@@ -374,11 +437,14 @@ public static class MediaSync
         public long Id;
         public bool Started;
         public bool Restarting;
+        /// <summary>For a live stream: what pulls it and reconnects it.</summary>
+        public LiveStream? Live;
         /// <summary>Screens showing it now (a preload alone holds none).</summary>
         public int Holders;
     }
 
     private static readonly Dictionary<string, Track> Tracks = new();
+    private static readonly Dictionary<VideoFeed, LiveStream> Streams = new();
     private static DispatcherTimer? _timer;
     private static string? _preloaded;
 
@@ -387,14 +453,37 @@ public static class MediaSync
 
     /// <summary>The preloaded file, once its first frame (or, for sound, its start) is ready.</summary>
     public static string? Ready =>
-        _preloaded is { } f && Tracks.TryGetValue(f, out var t) && t.Started && (t.Feed.Bitmap is not null || t.Feed.Player.IsPlaying || IsSound(f)) ? f : null;
+        _preloaded is { } f && Tracks.TryGetValue(f, out var t) && t.Started
+        && (t.Live is { } ls ? ls.Ok : t.Feed.Bitmap is not null || t.Feed.Player.IsPlaying || IsSound(f)) ? f : null;
+
+    /// <summary>The live stream open now: the one on the screens, else the picked one.</summary>
+    public static StreamStatus? StreamNow
+    {
+        get
+        {
+            var live = Tracks.Values.Where(t => t.Live is not null).ToList();
+            var t = live.FirstOrDefault(x => x.Holders > 0) ?? live.FirstOrDefault(x => x.File == _preloaded);
+            return t?.Live?.Status;
+        }
+    }
 
     private static string PathOf(string file) => Path.Combine(Nexora.Core.Config.AppPaths.VideosDir, file);
 
     private static bool IsSound(string file) => Nexora.Server.LiveServer.MediaKindOf(file) == MediaKind.Audio;
 
-    private static VideoFeed Open(string file)
+    private static VideoFeed Open(string file, MediaInfo? info = null)
     {
+        if (info is { IsStream: true })
+        {
+            if (info.Stream is null) return new MissingFeed("This stream has no link.");
+            try
+            {
+                var ls = new LiveStream(info);
+                Streams[ls.Feed] = ls;
+                return ls.Feed;
+            }
+            catch (Exception ex) { return new MissingFeed(ex.Message); }
+        }
         var path = PathOf(file);
         if (!File.Exists(path)) return new MissingFeed("The video file is missing on this PC: " + file);
         try { return new VlcFeed(path); }
@@ -405,12 +494,23 @@ public static class MediaSync
     /// Opens this file now and holds it, silent and paused on its first frame, until it is played or another file is
     /// picked. Pictures are decoded into the picture cache instead.
     /// </summary>
-    public static void Preload(string? file)
+    public static void Preload(string? file, MediaInfo? stream = null)
     {
-        if (file == _preloaded) return;
+        if (file == _preloaded)
+        {
+            if (stream is not null && file is not null && Tracks.TryGetValue(file, out var same)) same.Live?.Change(stream);
+            return;
+        }
         if (_preloaded is { } old) VideoFeeds.Release(Key(old));
         _preloaded = null;
         if (file is null || file.Contains('/') || file.Contains('\\') || file.Contains("..")) return;
+        if (stream is { IsStream: true })
+        {
+            _preloaded = file;
+            var sf = VideoFeeds.Acquire(Key(file), () => Open(file, stream));
+            if (sf is VlcFeed sv) Start(Ensure(file, sv, stream), null);
+            return;
+        }
         var kind = Nexora.Server.LiveServer.MediaKindOf(file);
         if (kind == MediaKind.Image)
         {
@@ -425,10 +525,10 @@ public static class MediaSync
     /// <summary>The decoder for this play (shared by every window), started at the right place.</summary>
     public static VideoFeed Acquire(MediaPlay p)
     {
-        var feed = VideoFeeds.Acquire(Key(p), () => Open(p.Media.File));
+        var feed = VideoFeeds.Acquire(Key(p), () => Open(p.Media.File, p.Media));
         if (feed is VlcFeed v)
         {
-            var t = Ensure(p.Media.File, v);
+            var t = Ensure(p.Media.File, v, p.Media);
             t.Holders++;
             Apply(t, p);
         }
@@ -441,16 +541,20 @@ public static class MediaSync
         VideoFeeds.Release(Key(p));
     }
 
-    private static Track Ensure(string file, VlcFeed feed)
+    private static Track Ensure(string file, VlcFeed feed, MediaInfo? info = null)
     {
-        if (Tracks.TryGetValue(file, out var t) && t.Feed == feed) return t;
-        t = new Track { Feed = feed, File = file };
+        if (Tracks.TryGetValue(file, out var t) && t.Feed == feed)
+        {
+            if (info is { IsStream: true }) t.Live?.Change(info);
+            return t;
+        }
+        t = new Track { Feed = feed, File = file, Live = Streams.GetValueOrDefault(feed) };
         Tracks[file] = t;
         var track = t;
         feed.Ended += () => Dispatcher.UIThread.Post(() =>
         {
             // A loop goes round at once; anything else holds its last frame until the layer is taken off.
-            if (track.Play is { Playing: true, Loop: true }) Restart(track);
+            if (track.Live is null && track.Play is { Playing: true, Loop: true }) Restart(track);
         });
         _timer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => Check());
         _timer.Start();
@@ -461,6 +565,13 @@ public static class MediaSync
     {
         if (t.Started) return;
         t.Started = true;
+        if (t.Live is { } ls)
+        {
+            t.Feed.UseAudioDevice(p?.AudioDevice);
+            t.Feed.Player.Mute = p is not { Playing: true, Muted: false };
+            ls.Begin();
+            return;
+        }
         try
         {
             t.Feed.UseAudioDevice(p?.AudioDevice);
@@ -487,6 +598,12 @@ public static class MediaSync
             }
             if (deviceChanged) t.Feed.UseAudioDevice(p.AudioDevice);
             t.Feed.Player.Mute = !p.Playing || p.Muted;
+            if (t.Live is { } ls)
+            {
+                // Live: no places to go to; pause holds the picture, play carries on (from live after a long pause).
+                ls.SetPaused(!p.Playing);
+                return;
+            }
             var want = p.Position(DateTime.UtcNow);
             // A new play of an open file (Play after Cue, Restart, the same file again): go to its place now.
             if (fresh && Math.Abs(t.Feed.Time - want) > 0.3) t.Feed.Seek(want);
@@ -525,6 +642,24 @@ public static class MediaSync
             if (VideoFeeds.Peek(Key(file)) != t.Feed)
             {
                 Tracks.Remove(file);
+                if (t.Live is { } gone)
+                {
+                    gone.Stop();
+                    Streams.Remove(t.Feed);
+                }
+                continue;
+            }
+            if (t.Live is { } ls)
+            {
+                // A stream not on any screen but still picked keeps running silently, so it is live when played.
+                if (t.Holders == 0 && t.Play is not null)
+                {
+                    t.Play = null;
+                    t.Id = 0;
+                    t.Feed.Player.Mute = true;
+                    ls.SetPaused(false);
+                }
+                ls.Watch(now);
                 continue;
             }
             if (t.Restarting || !t.Started) continue;

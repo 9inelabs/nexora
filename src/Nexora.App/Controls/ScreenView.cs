@@ -351,7 +351,7 @@ public sealed class ScreenView : UserControl
         if (Clean) return;
 
         var hasPicture = cam is not null || media is { Media.Kind: not MediaKind.Audio };
-        var holdText = media is { Media.Kind: MediaKind.Video, ShowText: false };
+        var holdText = media is { Media.Kind: MediaKind.Video or MediaKind.Stream, ShowText: false };
 
         foreach (var i in items.Where(i => i.Layer is Layer.Scripture or Layer.Lyrics))
         {
@@ -512,11 +512,13 @@ public sealed class ScreenView : UserControl
             var f = MediaSync.Acquire(p);
             _releases.Add(() => MediaSync.Release(p));
             root.Children.Add(new VideoView { Feed = f, Fill = false, Width = W, Height = H, HoldOnLoss = TimeSpan.Zero });
-            if (f.Problem is { } problem) root.Children.Add(Caption(problem));
+            // A stream that drops holds its last picture while it reconnects: the audience never sees a message.
+            if (f.Problem is { } problem && !p.Media.IsStream) root.Children.Add(Caption(problem));
             return root;
         }
-        // Previews: the thumbnail and the time left.
-        if (p.Media.Thumbnail is { } th && PictureOf(th) is { } thumb)
+        // Previews: the thumbnail (for a stream, its latest picture) and the time left.
+        var still = p.Media.IsStream ? LiveStream.SnapshotName(p.Media.File) : p.Media.Thumbnail;
+        if (still is { } th && PictureOf(th) is { } thumb)
             root.Children.Add(new Image { Source = thumb, Stretch = Stretch.Uniform, Width = W, Height = H, Opacity = 0.85 });
         var left = new TextBlock { Text = MediaTimeText(p, now), FontFamily = Mono, FontSize = 54, Foreground = Brushes.White };
         _mediaLeft.Add((left, p));
@@ -533,7 +535,7 @@ public sealed class ScreenView : UserControl
                 Spacing = 4,
                 Children =
                 {
-                    new TextBlock { Text = "▶  " + p.Media.Title, FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = 40, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center },
+                    new TextBlock { Text = (p.Media.IsStream ? "●  " : "▶  ") + p.Media.Title, FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = 40, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center },
                     new Border { HorizontalAlignment = HorizontalAlignment.Center, Child = left },
                 },
             },
@@ -578,6 +580,7 @@ public sealed class ScreenView : UserControl
     private static string MediaTimeText(MediaPlay p, DateTime now)
     {
         if (p.Media.Kind == MediaKind.Image) return "Picture";
+        if (p.Media.IsStream) return p.Playing ? "LIVE" : "Paused";
         var state = p.Playing ? "" : "Paused  ";
         return p.Loop ? state + "Looping" : state + "-" + CountdownShow.Format((int)Math.Ceiling(p.Left(now)));
     }
@@ -834,7 +837,7 @@ public sealed class ScreenView : UserControl
             foreach (var i in words.TakeLast(2))
             {
                 var label = i.Content.Lyrics is { } ly ? $"{ly.SongTitle} · {ly.PartLabel}".ToUpperInvariant()
-                    : i.Content.Media is { } md ? (md.Media.Kind == MediaKind.Video ? "VIDEO PLAYING" : "PICTURE")
+                    : i.Content.Media is { } md ? md.Media.Kind switch { MediaKind.Video => "VIDEO PLAYING", MediaKind.Stream => "LIVE STREAM", MediaKind.Audio => "SOUND", _ => "PICTURE" }
                     : Sections.Get(i.Section).Title.ToUpperInvariant();
                 var text = i.Content.Media is { } m ? m.Media.Title
                     : i.Content.Announcement?.Current(now).Slide?.Title ?? i.Content.LowerThird?.Name ?? i.Content.Text;
