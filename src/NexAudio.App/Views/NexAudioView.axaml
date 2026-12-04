@@ -223,6 +223,12 @@
           <Border Background="{StaticResource Surface3}" CornerRadius="4" Padding="5,0"><TextBlock Classes="mono" FontSize="10" Text="Ctrl+K" Foreground="{StaticResource Text2}" /></Border>
         </StackPanel>
       </Button>
+      <Button Classes="ghost small" Command="{Binding ShowTabCommand}" CommandParameter="Show" ToolTip.Tip="{Binding ProjectHeaderTip}" MaxWidth="220">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Ellipse Width="7" Height="7" Fill="{StaticResource Warn}" IsVisible="{Binding ProjectUnsaved}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding ProjectTitle}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Button>
       <Border Classes="chip live" IsVisible="{Binding IsRecording}" ToolTip.Tip="NEX-Audio is recording (Soundcheck tab)">
         <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="{Binding TapeClock, StringFormat=REC {0}}" /></StackPanel>
       </Border>

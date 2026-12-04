@@ -14,6 +14,7 @@ public sealed partial class Desk
     public RoutingLayout SaveRouting(string? id, string name, string notes, string by)
     {
         var p = Routings.Save(id, name, notes, by, Mix);
+        Edited();
         Changed?.Invoke();
         return p;
     }
@@ -46,6 +47,7 @@ public sealed partial class Desk
     public bool DeleteRouting(string id)
     {
         var ok = Routings.Delete(id);
+        if (ok) Edited();
         if (ok) Changed?.Invoke();
         return ok;
     }

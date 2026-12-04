@@ -143,7 +143,7 @@ public class ShowControlTests : IDisposable
     [Fact]
     public async Task A_show_file_carries_the_mix_scenes_cues_and_macros_to_another_desk()
     {
-        string file = Path.Combine(_dir, "Easter.nexshow");
+        string file = Path.Combine(_dir, "Easter.nexa");
         using (var desk = NewDesk())
         {
             desk.Set("ch1.fader", MixRig.J(-4.0));

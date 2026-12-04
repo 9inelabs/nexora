@@ -63,6 +63,7 @@ public sealed partial class NexAudioViewModel
                      nameof(ShowFileText), nameof(BackupText), nameof(MacroRunningText), nameof(HasMacros), nameof(CueCountText), nameof(HasHeaderCue),
                  })
             OnPropertyChanged(p);
+        ApplyProject(d);
     }
 
     // ---- Names for the screen ----------------------------------------------------------------------
@@ -98,9 +99,7 @@ public sealed partial class NexAudioViewModel
 
     public string ShowNameText => Show.Name.Length > 0 ? Show.Name : "Untitled show";
 
-    public string ShowFileText => DeskStatus.Settings.ShowFile is { } f
-        ? $"Last saved or opened: {f}"
-        : "Not saved as a show file yet. NEX-Audio still keeps everything on this PC and backs it up.";
+    public string ShowFileText => DeskStatus.Settings.ShowFile ?? "";
 
     public string BackupText => DeskStatus.LastBackupUtc == DateTime.MinValue
         ? "No backup yet."
@@ -205,6 +204,77 @@ public sealed partial class NexAudioViewModel
         _ = Command("backup.restore", new() { ["name"] = b.File, ["mix"] = takeMix ? "true" : "false", ["by"] = Live.User?.Name ?? "" });
 
     internal void AskRestore(BackupInfo b) => ShowOpen.Show(b.File, null, b, this);
+
+    // ---- The project (.nexa) ----------------------------------------------------------------------------
+
+    /// <summary>The project file Save writes to, or null before it has been saved as a project.</summary>
+    private string? ProjectFile => DeskStatus.Settings.ShowFile is { } f && f.EndsWith(ShowFiles.Extension, StringComparison.OrdinalIgnoreCase) ? f : null;
+    public bool HasProjectFile => ProjectFile is not null;
+    public bool ProjectUnsaved => DeskStatus.ProjectUnsaved;
+    public string ProjectTitle => ProjectFile is { } f ? Path.GetFileNameWithoutExtension(f) : "No project";
+    public string ProjectHeaderTip => ProjectFile is null
+        ? "Not saved as a project yet. Show > Save as… (Ctrl+S)"
+        : ProjectUnsaved ? $"{ProjectFile}\nChanged since it was saved. Ctrl+S saves." : $"{ProjectFile}\nSaved.";
+    public string ProjectStateText => ProjectFile is null
+        ? "Not saved as a project yet. NEX-Audio still keeps everything on this PC and backs it up."
+        : ProjectUnsaved ? "Changed since it was last saved." : "Everything is saved.";
+    public IReadOnlyList<MissingAsset> ProjectMissing => DeskStatus.ProjectMissing;
+    public bool HasProjectMissing => DeskStatus.ProjectMissing.Count > 0;
+    public bool MissingRecordings => DeskStatus.ProjectMissing.Any(m => m.Asset.Kind == AssetKind.Recording);
+    public string ProjectMissingText => DeskStatus.ProjectMissing.Count switch
+    {
+        0 => "Everything the project uses is on this PC.",
+        1 => "1 thing the project uses is not on this PC:",
+        var n => $"{n} things the project uses are not on this PC:",
+    };
+    /// <summary>Relink looks in a folder on this PC, so it is for the sound PC itself.</summary>
+    public bool CanRelink => !IsRemoteDesk;
+    public ObservableCollection<RecentProjectRow> RecentProjects { get; } = [];
+    public bool HasRecentProjects => RecentProjects.Count > 0;
+    private string _recentKey = "";
+
+    /// <summary>The Show page asks for a file name (Save as), when Ctrl+S is pressed before the project has one.</summary>
+    public event Action? SaveAsRequested;
+
+    private void ApplyProject(DeskStatus d)
+    {
+        var key = string.Join("|", d.Settings.RecentProjects);
+        if (key != _recentKey)
+        {
+            _recentKey = key;
+            RecentProjects.Clear();
+            foreach (var f in d.Settings.RecentProjects) RecentProjects.Add(new RecentProjectRow(f, this));
+            OnPropertyChanged(nameof(HasRecentProjects));
+        }
+        foreach (var p in new[]
+                 {
+                     nameof(HasProjectFile), nameof(ProjectUnsaved), nameof(ProjectTitle), nameof(ProjectHeaderTip), nameof(ProjectStateText),
+                     nameof(ProjectMissing), nameof(HasProjectMissing), nameof(MissingRecordings), nameof(ProjectMissingText), nameof(CanRelink),
+                 })
+            OnPropertyChanged(p);
+    }
+
+    /// <summary>Save (Ctrl+S): over the project it came from, or Save as when it has no file yet.</summary>
+    [RelayCommand]
+    private void SaveProject()
+    {
+        if (!CanMix) return;
+        if (ProjectFile is null)
+        {
+            Tab = NexAudioTab.Show;
+            SaveAsRequested?.Invoke();
+            return;
+        }
+        _ = Command("project.save", new() { ["by"] = Live.User?.Name ?? "" });
+    }
+
+    [RelayCommand] private Task CollectRecordings() => Command("project.collect");
+    [RelayCommand] private Task CheckProjectFiles() => Command("project.check");
+
+    internal void InspectRecent(string file) => _ = Command("show.inspect", new() { ["file"] = file });
+
+    /// <summary>The Relink button picked a folder to look in.</summary>
+    public void RelinkFrom(string folder) => _ = Command("project.relink", new() { ["folder"] = folder });
 
     [RelayCommand] private Task BackupNow() => Command("backup.now", new() { ["by"] = Live.User?.Name ?? "" });
 
@@ -345,17 +415,42 @@ public sealed partial class ShowOpenForm : ObservableObject
         {
             Title = $"Open \"{c.Manifest.Name}\"?";
             var by = c.Manifest.SavedBy.Length > 0 ? $" by {c.Manifest.SavedBy}" : "";
+            var parts = new List<string> { N(c.Scenes, "scene"), N(c.Snapshots, "snapshot"), N(c.Cues, "cue"), N(c.Macros, "macro"), N(c.Presets, "preset") };
+            if (c.Layouts > 0) parts.Add(N(c.Layouts, "routing layout"));
             Detail = $"Saved {c.Manifest.SavedUtc.ToLocalTime():ddd d MMM yyyy, HH:mm}{by}. " +
                      $"{(c.HasMix ? $"A mix with {N(c.Channels, "channel")} and {N(c.Buses, "bus", "buses")}, " : "No mix, ")}" +
-                     $"{N(c.Scenes, "scene")}, {N(c.Snapshots, "snapshot")}, {N(c.Cues, "cue")}, {N(c.Macros, "macro")} and {N(c.Presets, "preset")}. " +
-                     "This desk's scenes, snapshots, cues, macros and presets are replaced. A backup of the desk as it is now is saved first.";
+                     string.Join(", ", parts.SkipLast(1)) + " and " + parts[^1] + ". " +
+                     "This desk's scenes, snapshots, cues, macros, presets and routing layouts are replaced. A backup of the desk as it is now is saved first.";
+            var recordings = c.Assets.Count(a => a.Kind == AssetKind.Recording);
+            if (c.Manifest.Format == ShowManifest.OldFormatName)
+                Detail += " This is an older show file: saving it makes a .nexa project beside it, and the old file is left as it was.";
+            else if (recordings > 0)
+                Detail += $" It uses {N(recordings, "recording")}, kept outside the project. If any are not on this PC, Show > Project says so.";
         }
         else if (backup is not null)
         {
             Title = $"Go back to the backup from {backup.SavedUtc.ToLocalTime():ddd d MMM, HH:mm}?";
             Detail = "This desk's scenes, snapshots, cues, macros and presets go back to how they were then. A backup of the desk as it is now is saved first.";
         }
+        Unsaved = owner.DeskStatus.ProjectUnsaved;
+        CanSaveFirst = Unsaved && owner.HasProjectFile;
+        UnsavedText = owner.HasProjectFile
+            ? $"\"{owner.ProjectTitle}\" has changes that are not saved in its project file. They stay in the backup, but not in the project."
+            : "The desk has changes that are not saved in a project file. They stay in the backup, but not in a project.";
         IsOpen = true;
+    }
+
+    [ObservableProperty] private bool _unsaved;
+    [ObservableProperty] private bool _canSaveFirst;
+    [ObservableProperty] private string _unsavedText = "";
+
+    /// <summary>Saves the open project, then goes on (opening keeps whether to take the mix for the second button).</summary>
+    [RelayCommand]
+    private void SaveFirst()
+    {
+        _owner?.SaveProjectCommand.Execute(null);
+        Unsaved = false;
+        CanSaveFirst = false;
     }
 
     private static string N(int n, string one, string? many = null) => n == 1 ? $"1 {one}" : $"{n} {many ?? one + "s"}";
@@ -621,4 +716,15 @@ public sealed partial class MacroStepRow : ObservableObject
             Value = NeedsDb ? (Value <= -59.5 ? Db.Floor : Math.Round(Value, 1)) : NeedsSeconds ? Math.Round(Value, 1) : 0,
         };
     }
+}
+
+/// <summary>A project opened or saved lately, on the Show page.</summary>
+public sealed partial class RecentProjectRow(string file, NexAudioViewModel owner)
+{
+    public string File { get; } = file;
+    public string Name { get; } = Path.GetFileNameWithoutExtension(file);
+    public string Folder { get; } = Path.GetDirectoryName(file) ?? "";
+    public bool IsOld { get; } = file.EndsWith(ShowFiles.OldExtension, StringComparison.OrdinalIgnoreCase);
+    /// <summary>The path is on the sound PC (also when this is a laptop), so it is looked at there.</summary>
+    [RelayCommand] private void Open() => owner.InspectRecent(File);
 }

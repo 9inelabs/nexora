@@ -28,8 +28,12 @@ public sealed record DeskSettings
     public int Epoch { get; init; }
     /// <summary>The scene last recalled or saved, shown on the screen.</summary>
     public string? CurrentSceneId { get; init; }
-    /// <summary>The show file last saved or opened.</summary>
+    /// <summary>The project (.nexa) last saved or opened: Save writes back to it.</summary>
     public string? ShowFile { get; init; }
+    /// <summary>Projects opened or saved lately, newest first (at most 8).</summary>
+    public List<string> RecentProjects { get; init; } = [];
+    /// <summary>There were unsaved changes when the desk last ran (so a restart still says so).</summary>
+    public bool ProjectUnsaved { get; init; }
     /// <summary>
     /// Preparing a show with no X32: the link to the X32, the failsafe, the heartbeat and the stream to the Live Output PC
     /// all pause, so nothing being tried reaches the room. The X32's address is kept for when it goes back online.
@@ -113,6 +117,10 @@ public sealed record DeskStatus(
     public string? LaptopsError { get; init; }
     /// <summary>This sound PC's name on the network.</summary>
     public string PcName { get; init; } = "";
+    /// <summary>Something changed since the project was last saved or opened.</summary>
+    public bool ProjectUnsaved { get; init; }
+    /// <summary>Recordings, plugins or drum samples the open project uses that are not on this PC.</summary>
+    public IReadOnlyList<Show.MissingAsset> ProjectMissing { get; init; } = [];
 
     public static DeskStatus Empty { get; } = new(0, new DeskSettings(), false, null, [], null, 0, 0, null, [], [], [], 0, false, null, [], 0, 0);
 }
@@ -146,6 +154,12 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
     private readonly string _showFile;
     private ShowState _show;
     private bool _backupDirty;
+    /// <summary>Counts every change to anything a project holds; compared with the count when it was last saved.</summary>
+    private long _editSeq, _savedSeq;
+    private IReadOnlyList<Show.MissingAsset> _missing = [];
+
+    /// <summary>Anything a project holds was changed (mix, scenes, presets, layouts, cue list).</summary>
+    private void Edited() => Interlocked.Increment(ref _editSeq);
     private DateTime _lastBackup;
     private bool _backingUp;
     private volatile string? _runningMacro;
@@ -200,6 +214,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
         _tape = new Multitrack(dataDir, _log);
         _tape.Changed += () => Changed?.Invoke();
         _lastBackup = ShowFiles.Backups(dataDir).FirstOrDefault()?.SavedUtc ?? DateTime.MinValue;
+        if (_settings.ProjectUnsaved) _editSeq = 1;
         if (File.Exists(_mixFile)) _ = Task.Run(() => BackupNow("start"));
         _x32 = new X32Client();
         _x32.ValueChanged += OnDeskValue;
@@ -394,6 +409,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
         Strip s;
         lock (_gate) s = (_mix.Find(stripId) ?? throw new InvalidOperationException("That strip could not be found.")).Clone();
         var p = _presets.Save(name, s, folder);
+        Edited();
         Changed?.Invoke();
         return p;
     }
@@ -416,6 +432,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
     public bool DeletePreset(string id)
     {
         var ok = _presets.Delete(id);
+        if (ok) Edited();
         if (ok) Changed?.Invoke();
         return ok;
     }
@@ -425,6 +442,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
         _engine?.Load(_mix);
         _mixDirty = true;
         _backupDirty = true;
+        Edited();
         _mixChangedAt = DateTime.UtcNow;
         return Interlocked.Increment(ref _rev);
     }
@@ -462,6 +480,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
             FadeSeconds = Math.Clamp(fade, 0, 30), SavedUtc = DateTime.UtcNow, Mix = Mix,
         };
         var saved = _store.Save(m, snapshot);
+        Edited();
         if (!snapshot) SaveSettings(Settings with { CurrentSceneId = saved.Id });
         Changed?.Invoke();
         return saved;
@@ -507,6 +526,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
     public bool Delete(string id, bool snapshot)
     {
         var ok = _store.Delete(id, snapshot);
+        if (ok) Edited();
         Changed?.Invoke();
         return ok;
     }
@@ -789,6 +809,9 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
         try
         {
             _tick++;
+            // Remember across a restart whether there are unsaved changes (written only when that flips).
+            var unsaved = Interlocked.Read(ref _editSeq) != Interlocked.Read(ref _savedSeq);
+            if (unsaved != _settings.ProjectUnsaved) SaveSettings(Settings with { ProjectUnsaved = unsaved });
             FadeStep();
             DrumTick();
             if (_speech is not null && _tick % 5 == 0) _speech.Label = SpeechLabel();
@@ -888,6 +911,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
                 Events = Events.Latest(80), X32Drops = _x32.Drops, DrumSamples = DrumSamples,
                 Laptops = _laptops, LaptopsRunning = _laptopsRunning, LaptopsError = _laptopsError, PcName = Environment.MachineName,
                 X32LastHeardUtc = _x32.LastHeard == DateTime.MinValue ? null : _x32.LastHeard,
+                ProjectUnsaved = Interlocked.Read(ref _editSeq) != Interlocked.Read(ref _savedSeq), ProjectMissing = _missing,
             };
         }
     }

@@ -385,6 +385,9 @@ public sealed class Multitrack : IDisposable
 
     private void Invalidate() => _takes = null;
 
+    /// <summary>Look at the folder again (recordings were copied in from outside).</summary>
+    public void Refresh() => Invalidate();
+
     private IReadOnlyList<TakeInfo> ScanTakes()
     {
         var list = new List<TakeInfo>();
