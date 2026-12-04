@@ -23,6 +23,8 @@ public sealed class Fader : Control
     public static readonly StyledProperty<IBrush?> CapBrushProperty = AvaloniaProperty.Register<Fader, IBrush?>(nameof(CapBrush));
     /// <summary>A bigger cap and meter, for the channel workspace.</summary>
     public static readonly StyledProperty<bool> WideProperty = AvaloniaProperty.Register<Fader, bool>(nameof(Wide));
+    /// <summary>A narrow fader with no scale numbers, for 32 channels side by side.</summary>
+    public static readonly StyledProperty<bool> SlimProperty = AvaloniaProperty.Register<Fader, bool>(nameof(Slim));
 
     private static readonly IBrush Groove = new SolidColorBrush(Color.Parse("#0E0F12"));
     private static readonly IBrush CapBody = new SolidColorBrush(Color.Parse("#383B42"));
@@ -45,7 +47,7 @@ public sealed class Fader : Control
 
     static Fader()
     {
-        AffectsRender<Fader>(ValueProperty, CapBrushProperty, MeterIndexProperty, MeterIndexRProperty, WideProperty);
+        AffectsRender<Fader>(ValueProperty, CapBrushProperty, MeterIndexProperty, MeterIndexRProperty, WideProperty, SlimProperty);
         FocusableProperty.OverrideDefaultValue<Fader>(true);
         CursorProperty.OverrideDefaultValue<Fader>(new Cursor(StandardCursorType.SizeNorthSouth));
     }
@@ -57,8 +59,9 @@ public sealed class Fader : Control
     public IBrush? CapBrush { get => GetValue(CapBrushProperty); set => SetValue(CapBrushProperty, value); }
     public bool Wide { get => GetValue(WideProperty); set => SetValue(WideProperty, value); }
 
-    private double CapW => Wide ? 44 : 30;
-    private double CapH => Wide ? 58 : 44;
+    public bool Slim { get => GetValue(SlimProperty); set => SetValue(SlimProperty, value); }
+    private double CapW => Slim ? Math.Clamp(Bounds.Width * 0.5, 14, 24) : Wide ? 44 : 30;
+    private double CapH => Slim ? 34 : Wide ? 58 : 44;
 
     /// <summary>Raised when the person lets go of the fader.</summary>
     public event EventHandler? Released;
@@ -101,25 +104,30 @@ public sealed class Fader : Control
     public override void Render(DrawingContext ctx)
     {
         var b = Bounds;
-        var grooveX = Math.Round(b.Width * (Wide ? 0.46 : 0.44));
+        var grooveX = Math.Round(Slim ? b.Width * 0.38 : b.Width * (Wide ? 0.46 : 0.44));
         var labelX = grooveX - CapW / 2 - 3;
-        // Scale: a tick on each side of the groove, numbers to the left of the cap.
+        // Scale: a tick on each side of the groove, numbers to the left of the cap (slim faders: just the 0 dB line).
         foreach (var (db, text) in Marks)
         {
+            if (Slim)
+            {
+                if (db == 0) { var y0 = YOf(Pos(0)); ctx.DrawLine(new Pen(CapLine, 1), new Point(grooveX - CapW / 2 - 1, y0), new Point(grooveX + CapW / 2 + 1, y0)); }
+                continue;
+            }
             var y = YOf(Pos(db));
             ctx.DrawLine(db == 0 ? new Pen(CapLine, 1) : TickPen, new Point(labelX + 1, y), new Point(grooveX - 4, y));
             var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Mono, Wide ? 10 : 9, db == 0 ? CapLine : Scale);
             ctx.DrawText(ft, new Point(labelX - 1 - ft.Width, y - ft.Height / 2));
         }
-        var gw = Wide ? 6 : 4;
+        var gw = Wide ? 6 : Slim ? 3 : 4;
         ctx.FillRectangle(Groove, new Rect(grooveX - gw / 2.0, TrackTop, gw, TrackHeight), 3);
 
         // Meter, to the right of the cap.
         if (Meters is { } m && MeterIndex >= 0 && MeterIndex < m.Count)
         {
-            var mx = grooveX + CapW / 2 + 4;
+            var mx = grooveX + CapW / 2 + (Slim ? 2 : 4);
             var right = MeterIndexR >= 0 && MeterIndexR < m.Count;
-            var w = Wide ? (right ? 6 : 10) : (right ? 4 : 6);
+            var w = Slim ? (right ? 3 : 5) : Wide ? (right ? 6 : 10) : (right ? 4 : 6);
             DrawMeter(ctx, new Rect(mx, TrackTop, w, TrackHeight), m.Levels[MeterIndex], m.Peaks[MeterIndex]);
             if (right) DrawMeter(ctx, new Rect(mx + w + 2, TrackTop, w, TrackHeight), m.Levels[MeterIndexR], m.Peaks[MeterIndexR]);
         }

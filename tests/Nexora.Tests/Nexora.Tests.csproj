@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\src\Nexora.Core\Nexora.Core.csproj" />
     <ProjectReference Include="..\..\src\Nexora.Server\Nexora.Server.csproj" />
     <ProjectReference Include="..\..\src\Nexora.Audio\Nexora.Audio.csproj" />
+    <ProjectReference Include="..\..\src\NexAudio.App\NexAudio.App.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
