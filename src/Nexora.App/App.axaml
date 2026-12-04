@@ -10,5 +10,6 @@
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="avares://Nexora.UI/Theme/Theme.axaml" />
+    <StyleInclude Source="avares://Nexora/Styles/Display.axaml" />
   </Application.Styles>
 </Application>

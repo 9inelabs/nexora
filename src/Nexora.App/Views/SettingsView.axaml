@@ -515,7 +515,7 @@
             <TextBlock Classes="muted" TextWrapping="Wrap" Text="The church's CCLI licence, the starting look for songs, and the song usage report." />
           </StackPanel>
           <Grid ColumnDefinitions="*,28,*">
-            <Border Classes="card" Padding="18">
+            <Border Classes="card" Padding="{DynamicResource PadCard}">
               <StackPanel Spacing="12">
                 <StackPanel>
                   <TextBlock Classes="label" Text="CCLI licence number" />
@@ -549,7 +549,7 @@
                 </StackPanel>
               </StackPanel>
             </Border>
-            <Border Grid.Column="2" Classes="card" Padding="18">
+            <Border Grid.Column="2" Classes="card" Padding="{DynamicResource PadCard}">
               <StackPanel Spacing="12">
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Classes="h3" Text="Song usage report" VerticalAlignment="Center" />
@@ -589,7 +589,7 @@
             <TextBlock Classes="muted" TextWrapping="Wrap" Text="The recording and the live stream carry the Broadcast screen, with sound from the mixer. Start and stop them on the Live Output screen." />
           </StackPanel>
           <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{Binding EncoderText}" />
-          <Border Classes="card" Padding="18">
+          <Border Classes="card" Padding="{DynamicResource PadCard}">
             <StackPanel Spacing="12">
               <TextBlock Classes="h3" Text="Recording" />
               <StackPanel>
@@ -606,7 +606,7 @@
               <CheckBox Content="Also record the cameras alone, without words (a clean copy for editing)" IsChecked="{Binding CleanRecording}" />
             </StackPanel>
           </Border>
-          <Border Classes="card" Padding="18">
+          <Border Classes="card" Padding="{DynamicResource PadCard}">
             <StackPanel Spacing="12">
               <TextBlock Classes="h3" Text="Picture and sound" />
               <Grid ColumnDefinitions="*,12,*,12,*">
@@ -639,7 +639,7 @@
               </StackPanel>
             </StackPanel>
           </Border>
-          <Border Classes="card" Padding="18">
+          <Border Classes="card" Padding="{DynamicResource PadCard}">
             <StackPanel Spacing="12">
               <TextBlock Classes="h3" Text="Live stream" />
               <StackPanel>
@@ -665,7 +665,7 @@
             <TextBlock Classes="h1" Text="Backups &amp; standby" />
             <TextBlock Classes="muted" TextWrapping="Wrap" Text="A backup holds users, settings, songs, themes, announcements, people, imported Bibles and uploaded pictures. Videos and recordings are not included." />
           </StackPanel>
-          <Border Classes="card" Padding="18">
+          <Border Classes="card" Padding="{DynamicResource PadCard}">
             <StackPanel Spacing="12">
               <TextBlock Classes="h3" Text="Backup now" />
               <TextBlock Classes="muted small" TextWrapping="Wrap" Text="The Live Output PC also saves a backup every night and keeps the last 30." />
@@ -700,7 +700,7 @@
               <TextBlock Classes="faint small" Margin="18,4,18,14" Text="The first one is saved tonight after 2 AM." IsVisible="{Binding !NightlyBackups.Count}" />
             </StackPanel>
           </Border>
-          <Border Classes="card" Padding="18" IsVisible="{Binding IsTerminal}">
+          <Border Classes="card" Padding="{DynamicResource PadCard}" IsVisible="{Binding IsTerminal}">
             <StackPanel Spacing="12">
               <TextBlock Classes="h3" Text="If the Live Output PC fails" />
               <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{Binding StandbyText}" />
@@ -723,7 +723,7 @@
             <TextBlock Classes="h1" Text="Updates" />
             <TextBlock Classes="muted" TextWrapping="Wrap" Text="Update the Live Output PC with one press. It hands the new version to every PC over the church network, and terminals update by themselves when nobody is signed in on them. No internet is needed on the terminals. Users, songs, settings and media are kept." />
           </StackPanel>
-          <Border Classes="card" Padding="18" IsVisible="{Binding !IsTerminal}">
+          <Border Classes="card" Padding="{DynamicResource PadCard}" IsVisible="{Binding !IsTerminal}">
             <StackPanel Spacing="12">
               <TextBlock Classes="h3" Text="Update NEXORA" />
               <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding OnlineState}" />
@@ -733,7 +733,7 @@
               <TextBlock Classes="faint small" TextWrapping="Wrap" Text="Needs internet on this PC. It downloads the newest version, offers it to every PC, installs it here and restarts NEXORA. Do it outside a service." />
             </StackPanel>
           </Border>
-          <Border Classes="card" Padding="18">
+          <Border Classes="card" Padding="{DynamicResource PadCard}">
             <StackPanel Spacing="12">
               <TextBlock Classes="h3" Text="Version offered on the church network" />
               <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding UpdateState}" />
@@ -743,7 +743,7 @@
               <TextBlock Classes="faint small" TextWrapping="Wrap" Text="A terminal on an older version can still sign in, but cannot be pinned live until it is updated." />
             </StackPanel>
           </Border>
-          <Border Classes="card" Padding="18" IsVisible="{Binding !IsTerminal}">
+          <Border Classes="card" Padding="{DynamicResource PadCard}" IsVisible="{Binding !IsTerminal}">
             <StackPanel Spacing="12">
               <TextBlock Classes="h3" Text="No internet? Update from files" />
               <TextBlock Classes="muted small" TextWrapping="Wrap"

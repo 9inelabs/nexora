@@ -23,7 +23,7 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,*" Margin="24,18,24,20">
+  <Grid RowDefinitions="Auto,*" Margin="{DynamicResource PadPage}">
     <!-- On-air bars, one per routed screen -->
     <StackPanel Spacing="6" Margin="0,0,0,14">
       <ItemsControl ItemsSource="{Binding Bars}">
@@ -65,7 +65,8 @@
       </Border>
     </StackPanel>
 
-    <Grid Grid.Row="1" ColumnDefinitions="400,24,*">
+    <Grid Grid.Row="1" c:Panels.Name="testslide" ColumnDefinitions="360,10,*">
+      <GridSplitter Grid.Column="1" />
       <!-- Slide list -->
       <Grid RowDefinitions="Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
@@ -115,7 +116,7 @@
       <!-- Preview and controls -->
       <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="14">
-          <Border Classes="card" Padding="16">
+          <Border Classes="card" Padding="{DynamicResource PadCard}">
             <StackPanel Spacing="12">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -150,7 +151,7 @@
             </StackPanel>
           </Border>
 
-          <Border Classes="card" Padding="16" IsVisible="{Binding HasOnAir}">
+          <Border Classes="card" Padding="{DynamicResource PadCard}" IsVisible="{Binding HasOnAir}">
             <Grid ColumnDefinitions="320,18,*">
               <Border CornerRadius="8" ClipToBounds="True" BorderBrush="{StaticResource Live}" BorderThickness="1.5">
                 <c:ScreenView Frame="{Binding OnAirFrame}" Kind="{Binding OnAirKind}" Branding="{Binding Branding}" ScreenName="{Binding OnAirName}" />

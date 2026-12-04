@@ -46,19 +46,48 @@
 
     <!-- Main -->
     <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*">
-      <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="24,0" Height="58">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+      <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="24,0" Height="{DynamicResource HeaderHeight}">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
           <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
             <TextBlock Text="{Binding Title}" FontFamily="{StaticResource FontDisplay}" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
             <TextBlock Text="{Binding Subtitle}" Classes="faint" VerticalAlignment="Center" />
           </StackPanel>
-          <Border Grid.Column="2" Classes="chip ok" Classes.bad="{Binding LinkLost}" Margin="0,0,16,0">
+          <Button Grid.Column="2" Classes="ghost small" Margin="0,0,12,0" ToolTip.Tip="Size and density on this PC (Ctrl + / Ctrl − / Ctrl 0)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <c:Icon Kind="monitor" Width="14" Height="14" />
+              <TextBlock x:Name="SizeLabel" Classes="mono" FontSize="11.5" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel Spacing="12" Width="260" Margin="4">
+                  <TextBlock Classes="eyebrow" Text="SIZE ON THIS PC" />
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Button Classes="small" Content="−" Width="34" Click="OnSmaller" ToolTip.Tip="Smaller (Ctrl −)" />
+                    <Button Grid.Column="1" Classes="ghost small" HorizontalAlignment="Center" Click="OnResetSize" ToolTip.Tip="Back to 90 % (Ctrl 0)">
+                      <TextBlock x:Name="SizeValue" Classes="mono" FontSize="14" FontWeight="Bold" />
+                    </Button>
+                    <Button Grid.Column="2" Classes="small" Content="+" Width="34" Click="OnBigger" ToolTip.Tip="Bigger (Ctrl +)" />
+                  </Grid>
+                  <TextBlock Classes="eyebrow" Text="PANELS" />
+                  <UniformGrid Columns="3" ColumnSpacing="4">
+                    <Button x:Name="DensityCompact" Classes="small tab" Content="Compact" Tag="compact" Click="OnDensity" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                    <Button x:Name="DensityNormal" Classes="small tab" Content="Normal" Tag="normal" Click="OnDensity" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                    <Button x:Name="DensityComfortable" Classes="small tab" Content="Roomy" Tag="comfortable" Click="OnDensity" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  </UniformGrid>
+                  <TextBlock Classes="faint small" TextWrapping="Wrap"
+                             Text="Drag the thin lines between panels to resize them; double-click a line to fold a side panel away. NEXORA keeps your sizes on this PC." />
+                  <Button Classes="ghost small" HorizontalAlignment="Left" Content="Reset panel sizes" Click="OnResetPanels" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <Border Grid.Column="3" Classes="chip ok" Classes.bad="{Binding LinkLost}" Margin="0,0,16,0">
             <StackPanel Orientation="Horizontal">
               <Ellipse />
               <TextBlock Text="{Binding LinkText}" />
             </StackPanel>
           </Border>
-          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
             <Border Classes="avatar" Width="30" Height="30">
               <TextBlock Text="{Binding UserInitials}" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>

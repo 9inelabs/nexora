@@ -59,9 +59,11 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,*" Margin="20,16,20,18">
+  <Grid RowDefinitions="Auto,*" Margin="{DynamicResource PadPage}">
     <v:AirStrip />
-    <Grid Grid.Row="1" ColumnDefinitions="280,16,*,16,420">
+    <Grid Grid.Row="1" c:Panels.Name="minister" ColumnDefinitions="260,10,*,10,380">
+      <GridSplitter Grid.Column="1" />
+      <GridSplitter Grid.Column="3" />
 
       <!-- Today's ministers -->
       <Border Classes="card" Padding="8,14,8,8">
@@ -192,7 +194,7 @@
       </Border>
 
       <!-- Preview and controls -->
-      <Border Grid.Column="4" Classes="card" Padding="16">
+      <Border Grid.Column="4" Classes="card" Padding="{DynamicResource PadCard}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="12">
             <Grid ColumnDefinitions="*,Auto">
