@@ -364,6 +364,23 @@
               </ItemsControl>
             </StackPanel>
 
+            <!-- Looks: one tap changes what every screen shows -->
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="eyebrow" Text="LOOK" />
+                <Button Grid.Column="1" Classes="link small" Content="Edit Looks" Command="{Binding ShowTabCommand}" CommandParameter="6" />
+              </Grid>
+              <ItemsControl ItemsSource="{Binding LookChips}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:LookChip">
+                    <Button Classes="clear" Classes.active="{Binding IsActive}" Content="{Binding Name}"
+                            Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).UseLookCommand}" CommandParameter="{Binding}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
             <!-- Clear bar: always here -->
             <Border Classes="well" Padding="10,10,4,4">
               <StackPanel Spacing="6">
@@ -386,6 +403,12 @@
                   </Button>
                   <Button Classes="clear" Command="{Binding ClearOverlaysCommand}" ToolTip.Tip="Lower thirds, announcements, countdown and timer off">
                     <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="lowerthirds" Width="12" Height="12" /><TextBlock Text="Lower thirds &amp; notices" /></StackPanel>
+                  </Button>
+                  <Button Classes="clear" Command="{Binding ClearPropsCommand}" ToolTip.Tip="Every prop off">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="image" Width="12" Height="12" /><TextBlock Text="Props" /></StackPanel>
+                  </Button>
+                  <Button Classes="clear" Command="{Binding ClearMessageCommand}" ToolTip.Tip="The audience message off">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="send" Width="12" Height="12" /><TextBlock Text="Message" /></StackPanel>
                   </Button>
                   <Border Width="1" Height="24" Background="{StaticResource Line}" Margin="4,0,10,6" VerticalAlignment="Center" />
                   <Button Classes="clear" Classes.active="{Binding LogoActive}" Command="{Binding LogoCommand}" ToolTip.Tip="Cover with the church logo until pressed again">
@@ -431,6 +454,15 @@
                 </Panel>
                 <TextBlock Text="Service" FontSize="11" HorizontalAlignment="Center" />
               </StackPanel>
+            </Button>
+            <Button Classes="tab" Classes.selected="{Binding TabProps}" Command="{Binding ShowTabCommand}" CommandParameter="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7" Margin="0,4,0,0">
+              <StackPanel Spacing="3" HorizontalAlignment="Center"><c:Icon Kind="image" Width="14" Height="14" HorizontalAlignment="Center" /><TextBlock Text="Props" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
+            </Button>
+            <Button Classes="tab" Classes.selected="{Binding TabMessages}" Command="{Binding ShowTabCommand}" CommandParameter="5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7" Margin="0,4,0,0">
+              <StackPanel Spacing="3" HorizontalAlignment="Center"><c:Icon Kind="send" Width="14" Height="14" HorizontalAlignment="Center" /><TextBlock Text="Messages" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
+            </Button>
+            <Button Classes="tab" Classes.selected="{Binding TabLooks}" Command="{Binding ShowTabCommand}" CommandParameter="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7" Margin="0,4,0,0">
+              <StackPanel Spacing="3" HorizontalAlignment="Center"><c:Icon Kind="eye" Width="14" Height="14" HorizontalAlignment="Center" /><TextBlock Text="Looks" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
             </Button>
           </UniformGrid>
 
@@ -647,6 +679,231 @@
                   <Button Classes="small" Margin="0,0,6,6" Content="Louder please" Command="{Binding BoothCommand}" CommandParameter="Mic is low, a little louder" />
                   <Button Classes="small" Margin="0,0,6,6" Content="Next song" Command="{Binding BoothCommand}" CommandParameter="Next song is ready" />
                 </WrapPanel>
+              </StackPanel>
+              <!-- Props -->
+              <StackPanel Spacing="10" IsVisible="{Binding TabProps}">
+                <StackPanel Spacing="10" IsVisible="{Binding !IsEditingProp}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"
+                               Text="{Binding TargetText, StringFormat='Click a prop to put it up on {0}, again to take it down.'}" />
+                    <Button Grid.Column="1" Classes="small" Command="{Binding NewPropCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="plus" Width="12" Height="12" /><TextBlock Text="New" /></StackPanel>
+                    </Button>
+                  </Grid>
+                  <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding NoProps}"
+                             Text="No props yet. A prop is a picture from the media bin (a logo, a welcome graphic, a frame) that sits over the slides until you take it down." />
+                  <ItemsControl ItemsSource="{Binding PropRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:PropRow">
+                        <Border Classes="mediarow" Classes.on="{Binding IsOn}">
+                          <Grid ColumnDefinitions="Auto,8,*,Auto">
+                            <Button Classes="ghost" Padding="0" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).TogglePropCommand}" CommandParameter="{Binding}">
+                              <Border Width="64" Height="36" CornerRadius="5" ClipToBounds="True" Background="{StaticResource Surface3}">
+                                <Panel>
+                                  <c:Icon Kind="image" Width="15" Height="15" Foreground="{StaticResource Text3}" />
+                                  <Image Source="{Binding Thumb}" Stretch="Uniform" />
+                                </Panel>
+                              </Border>
+                            </Button>
+                            <Button Grid.Column="2" Classes="ghost" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).TogglePropCommand}" CommandParameter="{Binding}">
+                              <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Where}" Classes="faint small" />
+                              </StackPanel>
+                            </Button>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                              <Border Classes="chip live" IsVisible="{Binding IsOn}"><TextBlock Text="ON" /></Border>
+                              <Button Classes="ghost small" Padding="5" ToolTip.Tip="Change" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).EditPropCommand}" CommandParameter="{Binding}">
+                                <c:Icon Kind="edit" Width="12" Height="12" />
+                              </Button>
+                            </StackPanel>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <Border Classes="well" Padding="10" IsVisible="{Binding IsEditingProp}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="h3" Text="Prop" />
+                    <TextBlock Classes="flabel" Text="Name" />
+                    <TextBox Text="{Binding PropName}" Watermark="e.g. Church logo" MaxLength="80" />
+                    <TextBlock Classes="flabel" Text="Picture (from the media bin)" />
+                    <ComboBox ItemsSource="{Binding PropPictureNames}" SelectedIndex="{Binding PropPictureIndex}" HorizontalAlignment="Stretch" />
+                    <TextBlock Classes="flabel" Text="Where" />
+                    <ComboBox ItemsSource="{x:Static vm:LiveOutputViewModel.PropPlaces}" SelectedIndex="{Binding PropPlaceIndex}" HorizontalAlignment="Stretch" />
+                    <Grid ColumnDefinitions="Auto,10,*,10,Auto">
+                      <TextBlock Classes="flabel" Text="Size" VerticalAlignment="Center" />
+                      <Slider Grid.Column="2" Minimum="3" Maximum="100" Value="{Binding PropSize}" />
+                      <TextBlock Grid.Column="4" Classes="mono small" Text="{Binding PropSize, StringFormat='{}{0:0} %'}" VerticalAlignment="Center" Width="40" />
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,10,*,10,Auto">
+                      <TextBlock Classes="flabel" Text="See-through" VerticalAlignment="Center" />
+                      <Slider Grid.Column="2" Minimum="5" Maximum="100" Value="{Binding PropOpacity}" />
+                      <TextBlock Grid.Column="4" Classes="mono small" Text="{Binding PropOpacity, StringFormat='{}{0:0} %'}" VerticalAlignment="Center" Width="40" />
+                    </Grid>
+                    <TextBlock Classes="small" Foreground="{StaticResource Warn}" TextWrapping="Wrap" Text="{Binding PropProblem}" IsVisible="{Binding PropProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <Grid ColumnDefinitions="*,6,*,6,Auto">
+                      <Button Classes="small primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Save" Command="{Binding SavePropCommand}" />
+                      <Button Grid.Column="2" Classes="small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Cancel" Command="{Binding CancelPropCommand}" />
+                      <Button Grid.Column="4" Classes="ghost small" Padding="6" ToolTip.Tip="Delete this prop" Command="{Binding DeletePropCommand}">
+                        <c:Icon Kind="trash" Width="13" Height="13" />
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- Messages -->
+              <StackPanel Spacing="10" IsVisible="{Binding TabMessages}">
+                <StackPanel Spacing="10" IsVisible="{Binding !IsEditingMessage}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding MessageNow}" Margin="0,0,8,0" />
+                    <Button Grid.Column="1" Classes="small" Command="{Binding NewMessageCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="plus" Width="12" Height="12" /><TextBlock Text="New" /></StackPanel>
+                    </Button>
+                  </Grid>
+                  <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding NoMessages}"
+                             Text="No messages yet. Write one once and use it every week, for example: Parent of child {Number}, please come to the nursery." />
+                  <ItemsControl ItemsSource="{Binding MessageRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:MessageRow">
+                        <Border Classes="mediarow" Classes.on="{Binding IsSelected}">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <Button Classes="ghost" Padding="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).PickMessageCommand}" CommandParameter="{Binding}">
+                              <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Text}" Classes="muted small" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Details}" Classes="faint small" />
+                              </StackPanel>
+                            </Button>
+                            <Button Grid.Column="1" Classes="ghost small" Padding="5" VerticalAlignment="Top" ToolTip.Tip="Change"
+                                    Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).EditMessageCommand}" CommandParameter="{Binding}">
+                              <c:Icon Kind="edit" Width="12" Height="12" />
+                            </Button>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Border Classes="well" Padding="10" IsVisible="{Binding HasSelectedMessage}">
+                    <StackPanel Spacing="8">
+                      <TextBlock Classes="flabel" Text="{Binding SelectedMessage.Name, FallbackValue=''}" />
+                      <ItemsControl ItemsSource="{Binding MessageFields}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:MessageField">
+                            <StackPanel Spacing="3" Margin="0,0,0,6">
+                              <TextBlock Classes="faint small" Text="{Binding Name}" />
+                              <TextBox Text="{Binding Value}" MaxLength="80" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Grid ColumnDefinitions="*,6,*">
+                        <Button Classes="small onair" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ShowMessageCommand}">
+                          <TextBlock Text="{Binding TargetText, StringFormat='Show on {0}'}" TextTrimming="CharacterEllipsis" />
+                        </Button>
+                        <Button Grid.Column="2" Classes="small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Take off" Command="{Binding ClearMessageCommand}" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+                <Border Classes="well" Padding="10" IsVisible="{Binding IsEditingMessage}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="h3" Text="Message" />
+                    <TextBlock Classes="flabel" Text="Name" />
+                    <TextBox Text="{Binding MessageName}" Watermark="e.g. Nursery call" MaxLength="80" />
+                    <TextBlock Classes="flabel" Text="Words" />
+                    <TextBox Text="{Binding MessageText}" AcceptsReturn="False" TextWrapping="Wrap" MaxLength="300" MinHeight="60"
+                             Watermark="Parent of child {Number}, please come to the nursery" />
+                    <TextBlock Classes="faint small" TextWrapping="Wrap"
+                               Text="Words in braces are filled in when you show it. {clock} shows the time now, {left} the time until it hides." />
+                    <Grid ColumnDefinitions="*,10,*">
+                      <StackPanel Spacing="3">
+                        <TextBlock Classes="flabel" Text="Hide after (min, 0 = never)" />
+                        <NumericUpDown Value="{Binding MessageMinutes}" Minimum="0" Maximum="240" Increment="1" FormatString="0" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Spacing="3">
+                        <TextBlock Classes="flabel" Text="Where" />
+                        <ComboBox ItemsSource="{x:Static vm:LiveOutputViewModel.MessagePlaces}" SelectedIndex="{Binding MessagePlaceIndex}" HorizontalAlignment="Stretch" />
+                      </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,6,*,6,Auto">
+                      <Button Classes="small primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Save" Command="{Binding SaveMessageCommand}" />
+                      <Button Grid.Column="2" Classes="small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Cancel" Command="{Binding CancelMessageCommand}" />
+                      <Button Grid.Column="4" Classes="ghost small" Padding="6" ToolTip.Tip="Delete this message" Command="{Binding DeleteMessageCommand}">
+                        <c:Icon Kind="trash" Width="13" Height="13" />
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- Looks -->
+              <StackPanel Spacing="10" IsVisible="{Binding TabLooks}">
+                <StackPanel Spacing="8" IsVisible="{Binding !IsEditingLook}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"
+                               Text="A Look sets which layers each screen shows, and how its words look. Switch Looks under Live." />
+                    <Button Grid.Column="1" Classes="small" Command="{Binding NewLookCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="plus" Width="12" Height="12" /><TextBlock Text="New" /></StackPanel>
+                    </Button>
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding LookChips}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:LookChip">
+                        <Border Classes="mediarow" Classes.on="{Binding IsActive}">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="4,0">
+                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" />
+                              <Border Classes="chip live" IsVisible="{Binding IsActive}"><TextBlock Text="IN USE" /></Border>
+                            </StackPanel>
+                            <Button Grid.Column="1" Classes="ghost small" Padding="5" ToolTip.Tip="Change" IsVisible="{Binding CanEdit}"
+                                    Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).EditLookCommand}" CommandParameter="{Binding}">
+                              <c:Icon Kind="edit" Width="12" Height="12" />
+                            </Button>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <StackPanel Spacing="8" IsVisible="{Binding IsEditingLook}">
+                  <TextBlock Classes="flabel" Text="Name" />
+                  <TextBox Text="{Binding LookEditName}" Watermark="e.g. Worship" MaxLength="60" />
+                  <ItemsControl ItemsSource="{Binding LookScreens}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:LookScreenEdit">
+                        <Border Classes="well" Padding="10" Margin="0,0,0,8">
+                          <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding ScreenName}" FontWeight="Bold" />
+                            <ItemsControl ItemsSource="{Binding Layers}">
+                              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:LayerToggle">
+                                  <CheckBox Content="{Binding Name}" IsChecked="{Binding On}" Margin="0,0,10,0" FontSize="12" />
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Grid ColumnDefinitions="Auto,10,*">
+                              <TextBlock Classes="flabel" Text="Words" VerticalAlignment="Center" />
+                              <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:LiveOutputViewModel.TextLooks}" SelectedIndex="{Binding TextIndex}" HorizontalAlignment="Stretch" />
+                            </Grid>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Grid ColumnDefinitions="*,6,*,6,Auto">
+                    <Button Classes="small primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Save" Command="{Binding SaveLookCommand}" />
+                    <Button Grid.Column="2" Classes="small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Cancel" Command="{Binding CancelLookCommand}" />
+                    <Button Grid.Column="4" Classes="ghost small" Padding="6" ToolTip.Tip="Delete this Look" Command="{Binding DeleteLookCommand}">
+                      <c:Icon Kind="trash" Width="13" Height="13" />
+                    </Button>
+                  </Grid>
+                </StackPanel>
               </StackPanel>
             </Panel>
           </ScrollViewer>

@@ -323,6 +323,9 @@ public sealed partial class LiveModel : ObservableObject
     public IReadOnlyList<CountdownPreset> CountdownPresets => Library?.CountdownPresets ?? [];
     public StageLayout StageLayout => Library?.Stage ?? StageLayout.Default;
     public IReadOnlyList<MinisterEntry> Ministers => Library?.Ministers ?? [];
+    public IReadOnlyList<PropInfo> Props => Library?.Props ?? [];
+    public IReadOnlyList<MessageTemplate> MessageTemplates => Library?.Messages ?? [];
+    public IReadOnlyList<Look> Looks => Library?.Looks ?? [];
     public IReadOnlyList<string> SermonPoints => Library?.SermonPoints ?? [];
     public SongList SongList => Library?.SongList is { } l && l.Date == SongList.Today ? l : new SongList(SongList.Today, []);
     public LiveModes Modes => Snapshot.CurrentModes;

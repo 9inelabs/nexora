@@ -377,6 +377,24 @@ public sealed class LibraryStore : IDisposable
         set => Set("mediaPlaylist", value);
     }
 
+    public IReadOnlyList<PropInfo> Props
+    {
+        get => Get<List<PropInfo>>("props") ?? [];
+        set => Set("props", value);
+    }
+
+    public IReadOnlyList<MessageTemplate> Messages
+    {
+        get => Get<List<MessageTemplate>>("messages") ?? [];
+        set => Set("messages", value);
+    }
+
+    public IReadOnlyList<Look> Looks
+    {
+        get => Get<List<Look>>("looks") ?? [];
+        set => Set("looks", value);
+    }
+
     public IReadOnlyList<MinisterEntry> Ministers
     {
         get => Get<List<MinisterEntry>>("ministers") ?? [];

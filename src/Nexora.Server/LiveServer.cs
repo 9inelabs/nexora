@@ -302,7 +302,7 @@ public sealed partial class LiveServer : IAsyncDisposable
             _store.Themes(ThemeKind.Announcements), _store.Announcements, _store.People, _store.TodayPeople,
             _store.LowerThirdDefaults, _store.CountdownPresets, _store.StageLayout, _store.SermonPoints,
             OfferedVersion(), !string.IsNullOrWhiteSpace(_store.Broadcast.StreamUrl), _store.Ministers,
-            _store.MediaBin, _store.MediaPlaylist);
+            _store.MediaBin, _store.MediaPlaylist, _store.Props, _store.Messages, _store.Looks);
         _libraryCache = lib;
         return lib;
     }
@@ -608,6 +608,8 @@ public sealed partial class LiveServer : IAsyncDisposable
                 case ScreenAction.ClearMedia: _live.ClearLayer(c.ScreenId, Layer.Media); break;
                 case ScreenAction.ClearCamera: _live.ClearLayer(c.ScreenId, Layer.Camera); break;
                 case ScreenAction.ClearOverlays: _live.ClearLayer(c.ScreenId, Layer.Overlays); break;
+                case ScreenAction.ClearProps: _live.ClearProps(c.ScreenId); break;
+                case ScreenAction.ClearMessages: _live.SetMessage(c.ScreenId, null); break;
             }
             // Media taken off its last screen stops (so it does not carry on playing unseen, or come back by surprise).
             if (c.Action is ScreenAction.ClearAll or ScreenAction.ClearMedia)

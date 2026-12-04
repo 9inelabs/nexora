@@ -50,6 +50,60 @@ public sealed class LiveState
     {
         public MasterMode Master { get; set; }
         public List<LayerItem> Items { get; } = [];
+        public List<PropInfo> Props { get; } = [];
+        public MessageShow? Message { get; set; }
+    }
+
+    // ---------- Looks, props and messages ----------
+
+    /// <summary>The Look every screen is in.</summary>
+    public Look Look { get; private set; } = Look.Normal;
+
+    public void SetLook(Look? look)
+    {
+        look ??= Look.Normal;
+        if (look == Look) return;
+        Look = look;
+        Touch();
+    }
+
+    /// <summary>Puts a prop up on a screen (again: moves it to the top), or takes it down.</summary>
+    public void SetProp(string screenId, PropInfo prop, bool on)
+    {
+        if (!_frames.TryGetValue(screenId, out var f)) return;
+        f.Props.RemoveAll(p => p.Id == prop.Id);
+        if (on) f.Props.Add(prop);
+        Touch();
+    }
+
+    /// <summary>The props library changed: props on screen follow their new settings, deleted ones come down.</summary>
+    public void UpdateProps(IReadOnlyList<PropInfo> library)
+    {
+        var changed = false;
+        foreach (var f in _frames.Values)
+            for (var i = f.Props.Count - 1; i >= 0; i--)
+            {
+                var now = library.FirstOrDefault(p => p.Id == f.Props[i].Id);
+                if (now == f.Props[i]) continue;
+                if (now is null) f.Props.RemoveAt(i);
+                else f.Props[i] = now;
+                changed = true;
+            }
+        if (changed) Touch();
+    }
+
+    public void SetMessage(string screenId, MessageShow? show)
+    {
+        if (!_frames.TryGetValue(screenId, out var f)) return;
+        f.Message = show;
+        Touch();
+    }
+
+    public void ClearProps(string screenId)
+    {
+        if (!_frames.TryGetValue(screenId, out var f) || f.Props.Count == 0) return;
+        f.Props.Clear();
+        Touch();
     }
 
     // ---------- Screens ----------
@@ -216,20 +270,36 @@ public sealed class LiveState
     /// <summary>True when any screen still shows something from this source.</summary>
     public bool OnAnyScreen(string sourceKey) => _frames.Values.Any(f => f.Items.Any(i => i.SourceKey == sourceKey));
 
+    /// <summary>Everything off this screen: every layer, props and the message. Pins stay.</summary>
     public void ClearAll(string screenId)
     {
         if (!_frames.TryGetValue(screenId, out var f)) return;
         f.Items.Clear();
+        f.Props.Clear();
+        f.Message = null;
         Touch();
     }
 
     // ---------- Output ----------
 
+    /// <summary>What a screen shows: its layers, minus the ones the current Look leaves out on it.</summary>
     public ScreenFrame Frame(string screenId)
     {
         var f = _frames.GetValueOrDefault(screenId) ?? new FrameState();
+        var look = Look.For(screenId);
         return new ScreenFrame(screenId, f.Master,
-            f.Items.OrderBy(i => i.Layer).ThenBy(i => i.Sequence).ToList(), Modes.Booth, Modes.Rehearsal);
+            f.Items.Where(i => look.Shows(i.Layer)).OrderBy(i => i.Layer).ThenBy(i => i.Sequence).ToList(), Modes.Booth, Modes.Rehearsal,
+            f.Props.Count > 0 && look.Shows(Layer.Props) ? f.Props.ToList() : null,
+            look.Shows(Layer.Messages) ? f.Message : null,
+            look.Text);
+    }
+
+    /// <summary>Everything on a screen, whatever the Look (for the operator's "On air now").</summary>
+    public ScreenFrame FullFrame(string screenId)
+    {
+        var f = _frames.GetValueOrDefault(screenId) ?? new FrameState();
+        return new ScreenFrame(screenId, f.Master, f.Items.OrderBy(i => i.Layer).ThenBy(i => i.Sequence).ToList(), Modes.Booth, Modes.Rehearsal,
+            f.Props.Count > 0 ? f.Props.ToList() : null, f.Message);
     }
 
     public LiveSnapshot Snapshot(IReadOnlyList<ClientInfo> clients) => new(
@@ -242,23 +312,25 @@ public sealed class LiveState
         _screens.Select(s => Frame(s.Id)).ToList(),
         clients,
         Version,
-        Modes);
+        Modes,
+        Look: Look.Id == Look.NormalId ? null : Look.Id);
 
     // ---------- Persistence ----------
 
     public sealed record SavedSource(string Key, string PcId, string PcName, SectionKind Section, string? UserName,
         SlideContent? Current, Dictionary<string, RouteState> Routes);
 
-    public sealed record SavedFrame(string ScreenId, MasterMode Master, List<LayerItem> Items);
+    public sealed record SavedFrame(string ScreenId, MasterMode Master, List<LayerItem> Items, List<PropInfo>? Props = null, MessageShow? Message = null);
 
-    public sealed record Saved(List<SavedSource> Sources, List<SavedFrame> Frames, long Sequence, LiveModes? Modes = null);
+    public sealed record Saved(List<SavedSource> Sources, List<SavedFrame> Frames, long Sequence, LiveModes? Modes = null, Look? Look = null);
 
     public Saved Export() => new(
         _sources.Values.Select(s => new SavedSource(s.Key, s.PcId, s.PcName, s.Section, s.UserName, s.Current,
             new Dictionary<string, RouteState>(s.Routes))).ToList(),
-        _frames.Select(kv => new SavedFrame(kv.Key, kv.Value.Master, kv.Value.Items.ToList())).ToList(),
+        _frames.Select(kv => new SavedFrame(kv.Key, kv.Value.Master, kv.Value.Items.ToList(), kv.Value.Props.ToList(), kv.Value.Message)).ToList(),
         _sequence,
-        Modes);
+        Modes,
+        Look.Id == Look.NormalId ? null : Look);
 
     /// <summary>Restores routing and on-screen content after a restart. Every source starts offline.</summary>
     public void Import(Saved saved)
@@ -277,8 +349,12 @@ public sealed class LiveState
             frame.Master = f.Master;
             frame.Items.Clear();
             frame.Items.AddRange(f.Items);
+            frame.Props.Clear();
+            if (f.Props is { } props) frame.Props.AddRange(props);
+            frame.Message = f.Message;
         }
         _sequence = saved.Sequence;
+        Look = saved.Look ?? Look.Normal;
         // Rehearsal mode never survives a restart: a fresh start always reaches the screens.
         Modes = (saved.Modes ?? new LiveModes()) with { Rehearsal = false };
         Touch();
@@ -313,6 +389,11 @@ public sealed class LiveState
         foreach (var f in _frames.Values)
         {
             var removed = f.Items.RemoveAll(i => !i.Follows && (i.Content.LowerThird?.Expired(utcNow) == true || i.Content.Media?.Finished(utcNow) == true));
+            if (f.Message?.Expired(utcNow) == true)
+            {
+                f.Message = null;
+                removed++;
+            }
             if (removed > 0) Touch();
         }
         return actions;

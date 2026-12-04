@@ -43,6 +43,9 @@ public sealed partial class LiveOutputViewModel
     public bool TabCameras => ExtrasTab == 1;
     public bool TabBroadcast => ExtrasTab == 2;
     public bool TabService => ExtrasTab == 3;
+    public bool TabProps => ExtrasTab == 4;
+    public bool TabMessages => ExtrasTab == 5;
+    public bool TabLooks => ExtrasTab == 6;
 
     partial void OnExtrasTabChanged(int value)
     {
@@ -50,6 +53,9 @@ public sealed partial class LiveOutputViewModel
         OnPropertyChanged(nameof(TabCameras));
         OnPropertyChanged(nameof(TabBroadcast));
         OnPropertyChanged(nameof(TabService));
+        OnPropertyChanged(nameof(TabProps));
+        OnPropertyChanged(nameof(TabMessages));
+        OnPropertyChanged(nameof(TabLooks));
     }
 
     [RelayCommand] private void ShowTab(string i) => ExtrasTab = int.Parse(i);

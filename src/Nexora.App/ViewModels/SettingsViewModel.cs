@@ -237,7 +237,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public ObservableCollection<ScreenEdit> ScreenEdits { get; } = [];
     public ObservableCollection<string> DisplayOptions { get; } = [];
-    public IReadOnlyList<string> KindOptions { get; } = ["Audience (full themes)", "Stage Monitor (plain, high contrast)"];
+    public IReadOnlyList<string> KindOptions { get; } = ["Audience (full themes)", "Stage Monitor (plain, high contrast)", "Stream (recording and live stream)"];
     [ObservableProperty] private string? _screensMessage;
 
     public void LoadDisplays()
@@ -253,6 +253,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         ScreenEdits.Clear();
         foreach (var s in Live.Snapshot.Screens) ScreenEdits.Add(new ScreenEdit(s));
+        foreach (var e in ScreenEdits) e.SetMaskChoices(Live.Library?.MediaBin ?? []);
     }
 
     [RelayCommand]
@@ -260,6 +261,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         if (ScreenEdits.Count >= 6) { ScreensMessage = "Up to 6 screens are supported."; return; }
         ScreenEdits.Add(new ScreenEdit(new ScreenInfo("s" + Guid.NewGuid().ToString("N")[..6], $"Screen {ScreenEdits.Count + 1}", ScreenKind.Audience, 0, true, ScreenEdits.Count)));
+        ScreenEdits[^1].SetMaskChoices(Live.Library?.MediaBin ?? []);
     }
 
     [RelayCommand]
@@ -564,7 +566,9 @@ public sealed partial class ScreenEdit : ObservableObject
     {
         Id = s.Id;
         _name = s.Name;
-        _kindIndex = s.Kind == ScreenKind.Stage ? 1 : 0;
+        _kindIndex = s.Kind switch { ScreenKind.Stage => 1, ScreenKind.Broadcast => 2, _ => 0 };
+        _maskIndex = 0;
+        _maskFile = s.MaskFile;
         _displayIndex = s.Display;
         _oneTextSource = s.OneTextSource;
         _pixelWidth = s.PixelWidth > 0 ? s.PixelWidth : 1920;
@@ -604,6 +608,35 @@ public sealed partial class ScreenEdit : ObservableObject
 
     public bool IsCustomShape => ShapeIndex == Presets.Length - 1;
 
+    // ---------- Mask ----------
+
+    private string? _maskFile;
+    [ObservableProperty] private int _maskIndex;
+
+    /// <summary>"No mask" and every picture in the media bin.</summary>
+    public IReadOnlyList<MediaInfo> MaskChoices { get; private set; } = [];
+    public IReadOnlyList<string> MaskNames { get; private set; } = ["No mask"];
+    public string? MaskFile => _maskFile;
+
+    /// <summary>Fills the mask list from the bin's pictures (called when the screens page opens).</summary>
+    public void SetMaskChoices(IReadOnlyList<MediaInfo> bin)
+    {
+        var dirty = Dirty;
+        MaskChoices = bin.Where(m => m.Kind == MediaKind.Image).ToList();
+        MaskNames = ["No mask", .. MaskChoices.Select(m => m.Title)];
+        var i = MaskChoices.ToList().FindIndex(m => m.File == _maskFile);
+        if (_maskFile is not null && i < 0) { MaskNames = [.. MaskNames, "(missing picture)"]; i = MaskNames.Count - 2; }
+        OnPropertyChanged(nameof(MaskNames));
+        MaskIndex = _maskFile is null ? 0 : i + 1;
+        Dirty = dirty;
+    }
+
+    partial void OnMaskIndexChanged(int value)
+    {
+        if (value <= 0) _maskFile = null;
+        else if (value - 1 < MaskChoices.Count) _maskFile = MaskChoices[value - 1].File;
+    }
+
     partial void OnShapeIndexChanged(int value)
     {
         OnPropertyChanged(nameof(IsCustomShape));
@@ -630,7 +663,7 @@ public sealed partial class ScreenEdit : ObservableObject
 
     public string Id { get; }
     public bool IsNewScreen { get; init; }
-    public bool Dirty { get; private set; }
+    public bool Dirty { get; set; }
     [ObservableProperty] private string _name;
     [ObservableProperty] private int _kindIndex;
     [ObservableProperty] private int _displayIndex;
@@ -646,11 +679,12 @@ public sealed partial class ScreenEdit : ObservableObject
     {
         int pw = (int)Math.Clamp(PixelWidth, 16, 16384), ph = (int)Math.Clamp(PixelHeight, 16, 16384);
         var wide = pw * 1080 == ph * 1920;
-        return new(Id, Name.Trim(), KindIndex == 1 ? ScreenKind.Stage : ScreenKind.Audience, Math.Max(0, DisplayIndex), OneTextSource, order,
+        var kind = KindIndex switch { 1 => ScreenKind.Stage, 2 => ScreenKind.Broadcast, _ => ScreenKind.Audience };
+        return new(Id, Name.Trim(), kind, Math.Max(0, DisplayIndex), OneTextSource, order,
             PixelWidth: wide ? 0 : pw, PixelHeight: wide ? 0 : ph,
             AreaX: UseArea ? (int)AreaX : 0, AreaY: UseArea ? (int)AreaY : 0,
             AreaWidth: UseArea ? (int)Math.Max(16, AreaWidth) : 0, AreaHeight: UseArea ? (int)Math.Max(16, AreaHeight) : 0,
-            TestPattern: TestPattern, StretchToFill: StretchToFill);
+            TestPattern: TestPattern, StretchToFill: StretchToFill, MaskFile: MaskFile);
     }
 }
 
