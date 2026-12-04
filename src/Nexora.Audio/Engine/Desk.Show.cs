@@ -334,6 +334,7 @@ public sealed partial class Desk
     public void SaveShow(string file, string name, string by)
     {
         if (string.IsNullOrWhiteSpace(file)) throw new InvalidOperationException("Pick where to save the project.");
+        file = Path.GetFullPath(file);
         if (file.EndsWith(ShowFiles.OldExtension, StringComparison.OrdinalIgnoreCase)) file = file[..^ShowFiles.OldExtension.Length];
         if (!file.EndsWith(ShowFiles.Extension, StringComparison.OrdinalIgnoreCase)) file += ShowFiles.Extension;
         Flush();
@@ -376,6 +377,7 @@ public sealed partial class Desk
     public ShowContents OpenShow(string file, bool takeMix, string by, bool remember = true)
     {
         if (_tape.Recording && takeMix) throw new InvalidOperationException("Stop recording before opening a project with its mix.");
+        file = Path.GetFullPath(file);
         var contents = ShowFiles.Inspect(file);
         Flush();
         BackupNow("before opening", by);
@@ -392,13 +394,14 @@ public sealed partial class Desk
                 s.Controls = mix.Controls; s.Speech = mix.Speech;
                 return true;
             }, $"open the project \"{contents.Manifest.Name}\"");
-            if (contents.Console is { } c)
-                SaveSettings(Settings with
-                {
-                    ShadowMix = c.ShadowMix, FollowDesk = c.FollowDesk, DeskScene = c.DeskScene, ConsoleScene = c.ConsoleScene,
-                    TimeoutMs = c.TimeoutMs, X32Surface = c.X32Surface,
-                });
         }
+        // The failsafe and X32 link settings go with the mix: opening without it keeps this desk's.
+        if (takeMix && contents.Console is { } c)
+            SaveSettings(Settings with
+            {
+                ShadowMix = c.ShadowMix, FollowDesk = c.FollowDesk, DeskScene = c.DeskScene, ConsoleScene = c.ConsoleScene,
+                TimeoutMs = c.TimeoutMs, X32Surface = c.X32Surface,
+            });
         lock (_gate) _missing = ProjectAssets.Missing(_dir, contents.Assets.Count > 0 ? contents.Assets : ProjectAssets.Find(_dir));
         if (remember)
         {
@@ -417,6 +420,7 @@ public sealed partial class Desk
     public int CollectRecordings()
     {
         var f = Settings.ShowFile ?? throw new InvalidOperationException("Save the project first, so the recordings have somewhere to go beside it.");
+        Flush();
         var n = ProjectAssets.Collect(_dir, f, ProjectAssets.Find(_dir));
         Notice?.Invoke(n == 0 ? "There are no recordings to collect." : $"Copied {n} recording{(n == 1 ? "" : "s")} to {ProjectAssets.CollectFolder(f)}.", false);
         return n;
@@ -428,6 +432,7 @@ public sealed partial class Desk
         IReadOnlyList<Show.MissingAsset> missing;
         lock (_gate) missing = _missing;
         var found = ProjectAssets.Relink(_dir, folder, missing.Select(m => m.Asset));
+        _tape.Refresh();
         lock (_gate) _missing = ProjectAssets.Missing(_dir, missing.Select(m => m.Asset));
         Notice?.Invoke(found.Count == 0 ? "None of the missing recordings were in that folder." : $"Found {string.Join(", ", found)}.", found.Count == 0);
         Changed?.Invoke();
@@ -437,6 +442,8 @@ public sealed partial class Desk
     /// <summary>Looks again for the project's outside files (after installing a plugin, say).</summary>
     public void CheckProjectFiles()
     {
+        Flush();
+        _tape.Refresh();
         var all = ProjectAssets.Find(_dir);
         IReadOnlyList<Show.MissingAsset> old;
         lock (_gate) old = _missing;
