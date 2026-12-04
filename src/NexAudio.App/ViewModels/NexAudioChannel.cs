@@ -196,9 +196,11 @@ public sealed class ChannelControls
         Phantom = new ToggleParam($"{id}.phantom", "+48 V", m => S(m)?.Phantom ?? false, q);
         var froms = new List<Choice> { new("0", "Its card input") };
         froms.AddRange(mix.Channels.Where(c => c.Number != s.Number).Select(c => new Choice(c.Number.ToString(CultureInfo.InvariantCulture), $"Channel {c.Number} · {owner.NameOf(c)}")));
-        Source = new ChoiceParam($"{id}.sourceChannel", "Input source", froms, m => S(m)?.SourceChannel.ToString(CultureInfo.InvariantCulture), q, asInt: true);
+        // Only a channel has a source; on a bus page the hidden pickers must never send a change.
+        Action<string, object> sq = IsChannel ? q : (_, _) => { };
+        Source = new ChoiceParam($"{id}.sourceChannel", "Input source", froms, m => S(m)?.SourceChannel.ToString(CultureInfo.InvariantCulture), sq, asInt: true);
         SourceTap = new ChoiceParam($"{id}.sourceTap", "Taken from", ChannelSources.Taps.Select(t => new Choice(t.ToString(), ChannelSources.TapShort(t))).ToList(),
-            m => S(m)?.SourceTap.ToString(), q);
+            m => S(m)?.SourceTap.ToString(), sq);
         Trim = new SliderParam($"{id}.trim", "Trim", -24, IsChannel ? 24 : MixParams.MaxBusTrim, "dB", m => S(m)?.Trim, q, step: 0.5, def: 0);
         Invert = new ToggleParam($"{id}.invert", "Polarity flip", m => S(m)?.Invert ?? false, q);
         Delay = new SliderParam($"{id}.delayMs", "Delay", 0, MixParams.MaxDelayMs, "ms", m => S(m)?.DelayMs, q, step: 0.1, def: 0);

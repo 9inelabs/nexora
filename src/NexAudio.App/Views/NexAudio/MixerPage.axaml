@@ -638,6 +638,7 @@
               <ComboBox ItemsSource="{Binding Effects}" SelectedItem="{Binding Effect}" MinWidth="200" HorizontalAlignment="Left">
                 <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:Choice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
               </ComboBox>
+              <TextBlock Classes="faint small" Text="{Binding BudgetText}" TextWrapping="Wrap" MaxWidth="340" HorizontalAlignment="Left" />
             </StackPanel>
           </Grid>
 
