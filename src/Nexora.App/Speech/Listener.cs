@@ -31,6 +31,8 @@ public sealed class ListenSettings
     public bool ReduceNoise { get; set; }
     public string? Model { get; set; }
     public bool UseGraphicsCard { get; set; } = true;
+    /// <summary>Use the fast engine (words as they are spoken) with Whisper checking finished sentences behind it.</summary>
+    public bool Fast { get; set; } = true;
     /// <summary>Exact references and spoken navigation go to the screen by themselves after a short hold.</summary>
     public bool AutoLive { get; set; }
     public double HoldSeconds { get; set; } = 1.0;
@@ -82,6 +84,10 @@ public sealed class Listener
     private Task? _meaningBuild;
     private readonly DispatcherTimer _timer;
     private ReportWriter? _report;
+    private FastRecognizer? _fast;
+    private FastLane? _lane;
+    private readonly Dictionary<string, DateTime> _recent = [];
+    private const long FastIds = 1_000_000_000;
 
     private Listener()
     {
@@ -99,7 +105,16 @@ public sealed class Listener
     public string? Problem { get; private set; }
     public string SourceStatus => _source?.Status ?? "";
     public bool SourceOk => _source?.Ok == true;
-    public string EngineName => _whisper?.Name ?? "";
+    public string EngineName => _fast is { Ready: true } f ? f.Name + " + " + (_whisper?.Name ?? "") : _whisper?.Name ?? "";
+    /// <summary>The fast engine is running (words as they are spoken).</summary>
+    public bool FastOn => _fast is { Ready: true };
+    /// <summary>Why the fast engine is not in use, when it was wanted.</summary>
+    public string? FastProblem { get; private set; }
+    /// <summary>About how long after the pastor says a word it appears (seconds): the engine's backlog plus its look-ahead.</summary>
+    public double WordsDelay => _fast is { Ready: true } f ? f.WordsBehind + 0.35 : DelaySeconds;
+    /// <summary>How long the last card waited for the reference to finish (ms).</summary>
+    public long LastCardWaitMs { get; private set; }
+    public double FastStepMs => _fast?.StepMs ?? 0;
     public double Level { get; private set; } = -90;
     public bool Speaking => _session?.Speaking == true;
     public double DelaySeconds => (_session?.AverageDecodeMs ?? 0) / 1000.0;
@@ -155,23 +170,32 @@ public sealed class Listener
                 _whisper = await Task.Run(() => WhisperTranscriber.Open(model, Settings.UseGraphicsCard));
             }
             EnsureMeaning();
+            FastProblem = null;
+            if (Settings.Fast && !scan)
+            {
+                _fast = FastRecognizer.TryStart(out var why);
+                FastProblem = why;
+                if (why is not null) AppLog.Write("Listening without the fast engine: " + why);
+            }
             var options = new ListenOptions
             {
                 CustomWords = Settings.CustomWords,
                 Scan = scan,
                 // A slower PC writes down less often while the pastor speaks, so it never falls behind.
-                PartialEvery = _whisper.UsesGraphicsCard ? TimeSpan.FromSeconds(0.8) : model.Id == "base.en" ? TimeSpan.FromSeconds(1.2) : TimeSpan.FromSeconds(1.8),
+                // With the fast engine, Whisper only checks finished sentences (more accurate, and it feeds the meaning search).
+                PartialEvery = _fast is not null ? TimeSpan.Zero : _whisper.UsesGraphicsCard ? TimeSpan.FromSeconds(0.8) : model.Id == "base.en" ? TimeSpan.FromSeconds(1.2) : TimeSpan.FromSeconds(1.8),
             };
             var session = new ListenSession(new Shared(_whisper), options);
             session.Transcript += l =>
             {
                 _report?.Line(l);
-                Dispatcher.UIThread.Post(() => Transcript?.Invoke(l));
+                // With the fast engine on, the words on screen are the fast ones; Whisper's go to the report only.
+                if (_fast is null) Dispatcher.UIThread.Post(() => Transcript?.Invoke(l));
             };
             session.Heard += (h, id) =>
             {
                 _report?.Heard(h, session.Position);
-                Dispatcher.UIThread.Post(() => Heard?.Invoke(h, id));
+                Dispatcher.UIThread.Post(() => Offer(h, id, fast: false));
             };
             session.Sentence += (id, text) => FindMeaning(id, text, session);
             session.Problem += p => Dispatcher.UIThread.Post(() =>
@@ -191,7 +215,12 @@ public sealed class Listener
                 };
             if (replay is not null && scan) _report = new ReportWriter(replay);
             _source = source;
-            source.Start(samples => session.Push(samples));
+            if (_fast is { } fast) StartFastLane(fast);
+            source.Start(samples =>
+            {
+                session.Push(samples);
+                _fast?.Push(samples);
+            });
             Status = replay is not null ? (scan ? "Scanning the recording" : "Replaying a recording") : "Listening";
             _timer.Start();
         }
@@ -221,6 +250,10 @@ public sealed class Listener
         _timer.Stop();
         _source?.Dispose();
         _source = null;
+        _fast?.Dispose();
+        _fast = null;
+        _lane = null;
+        _recent.Clear();
         var s = _session;
         _session = null;
         if (s is not null) Task.Run(s.Dispose);
@@ -244,6 +277,7 @@ public sealed class Listener
     {
         if (_session is not { } s) return;
         Level = s.TakeLevel();
+        _lane?.Tick();
         if (_source is FileSource { Finished: true } f && s.Behind < 0.1 && !s.Speaking)
         {
             // The recording is done: finish the last sentence, then stop.
@@ -263,6 +297,53 @@ public sealed class Listener
 
     /// <summary>A scan of a recording finished; the report is at this path.</summary>
     public event Action<string>? ReportReady;
+
+    // ---------- The fast engine ----------
+
+    private void StartFastLane(FastRecognizer fast)
+    {
+        var lane = _lane = new FastLane();
+        lane.Heard += (h, sentence) =>
+        {
+            LastCardWaitMs = lane.LastWaitMs;
+            Offer(h, FastIds + sentence, fast: true);
+        };
+        fast.Words += (text, final, at) => Dispatcher.UIThread.Post(() =>
+        {
+            if (_lane != lane || Paused) return;
+            var id = FastIds + lane.Sentence;
+            if (final) lane.Final(text);
+            else lane.Partial(text);
+            Transcript?.Invoke(new TranscriptLine(id, text, final, TimeSpan.FromSeconds(at)));
+        });
+        fast.Failed += why => Dispatcher.UIThread.Post(() =>
+        {
+            if (_fast != fast) return;
+            // Whisper carries on alone (slower), and says so.
+            _fast = null;
+            _lane = null;
+            fast.Dispose();
+            FastProblem = "The fast engine stopped (" + why + "). Listening carries on with Whisper alone, a few seconds slower.";
+            Changed?.Invoke();
+        });
+    }
+
+    /// <summary>
+    /// A reference or command from either engine. The same thing heard by both (the fast engine first, Whisper's check a
+    /// few seconds later) is one card; Whisper's check only adds what the fast engine missed.
+    /// </summary>
+    private void Offer(Heard h, long sentence, bool fast)
+    {
+        var now = DateTime.UtcNow;
+        foreach (var old in _recent.Where(kv => now - kv.Value > TimeSpan.FromSeconds(20)).Select(kv => kv.Key).ToList()) _recent.Remove(old);
+        // Commands ("next verse") count each time they are said, but not twice for one saying.
+        var key = h.Kind + "|" + h.Label;
+        if (_recent.TryGetValue(key, out var when) && (h.Kind == HeardKind.Reference || h.Kind == HeardKind.Translation || now - when < TimeSpan.FromSeconds(6)) && (!fast || h.Kind == HeardKind.Reference))
+            return;
+        _recent[key] = now;
+        if (fast) AppLog.Write($"Listening: {h.Label} as a card, {WordsDelay:0.00} s after the words, waited {LastCardWaitMs} ms for the end");
+        Heard?.Invoke(h, sentence);
+    }
 
     // ---------- Meaning search ----------
 

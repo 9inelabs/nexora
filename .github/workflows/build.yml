@@ -85,6 +85,45 @@ jobs:
           Get-FileHash "publish/Speech/Models/$file" -Algorithm SHA256 | Format-List
           Get-ChildItem publish/Speech/Models
 
+      - name: Keep the fast listening model between builds
+        uses: actions/cache@v4
+        with:
+          path: .fastcache
+          key: fast-listen-sherpa-onnx-streaming-zipformer-en-2023-06-26
+
+      - name: Add the fast listening model (streaming, words in under a second)
+        shell: pwsh
+        run: |
+          $name = "sherpa-onnx-streaming-zipformer-en-2023-06-26"
+          New-Item -ItemType Directory -Force .fastcache | Out-Null
+          $dir = ".fastcache/$name"
+          if (-not (Test-Path "$dir/tokens.txt")) {
+            $tar = "$env:RUNNER_TEMP/$name.tar.bz2"
+            for ($i = 1; $i -le 4; $i++) {
+              try {
+                Invoke-WebRequest -Uri "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$name.tar.bz2" -OutFile $tar
+                break
+              } catch {
+                Write-Warning "Download try $i failed: $_"
+                if ($i -eq 4) { throw "Could not download the fast listening model" }
+                Start-Sleep -Seconds (10 * $i)
+              }
+            }
+            tar -xjf $tar -C .fastcache
+            if ($LASTEXITCODE -ne 0) { throw "The fast listening model download is damaged" }
+          }
+          # Only the small (int8) files and the word list go into the installer.
+          $out = "publish/Speech/Models/streaming-en"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item "$dir/tokens.txt" $out
+          foreach ($part in "encoder", "decoder", "joiner") {
+            $f = Get-ChildItem $dir -Filter "$part-*.int8.onnx" | Select-Object -First 1
+            if (-not $f) { throw "The fast listening model has no $part" }
+            Copy-Item $f.FullName $out
+          }
+          Get-ChildItem $out
+          if (-not (Test-Path publish/Listen/sherpa-onnx-c-api.dll)) { throw "The fast listening engine is missing from the publish folder" }
+
       - name: Publish NEX-Audio for Windows (its own app)
         run: >
           dotnet publish src/NexAudio.App/NexAudio.App.csproj -c Release -r win-x64 --self-contained true

@@ -52,7 +52,31 @@ public static partial class SpokenText
         s = Junk().Replace(s, " ");
         s = LetterDigit().Replace(s, " ");
         var raw = s.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return JoinNumbers(raw);
+        return Misheard(JoinNumbers(raw));
+    }
+
+    private static bool IsNumber(List<string> t, int i) => i >= 0 && i < t.Count && t[i].Length > 0 && char.IsDigit(t[i][0]);
+
+    /// <summary>
+    /// Words the fast recogniser often mishears in a reference, put right where the numbers around them show what was
+    /// meant: "vers sixteen", "chaps are eight", "palm twenty three", and "eight first twenty eight" (verse said fast).
+    /// </summary>
+    private static List<string> Misheard(List<string> t)
+    {
+        for (var i = 0; i < t.Count; i++)
+        {
+            var w = t[i];
+            if (w is "vers" or "versus" or "verge" or "vurs" && IsNumber(t, i + 1)) t[i] = "verse";
+            else if (w is "chap" or "chaps" or "chapt" && i + 1 < t.Count && t[i + 1] is "are" or "her" or "ter" or "to" && IsNumber(t, i + 2))
+            {
+                t[i] = "chapter";
+                t.RemoveAt(i + 1);
+            }
+            else if (w is "chap" or "chaps" or "chapters" or "chapta" && IsNumber(t, i + 1)) t[i] = "chapter";
+            else if (w is "palm" or "palms" or "sam" or "salm" or "psalms" && IsNumber(t, i + 1)) t[i] = "psalm";
+            else if (w is "first" or "for" && IsNumber(t, i - 1) && IsNumber(t, i + 1) && i >= 2 && t[i - 2] is not ("verse" or "to")) t[i] = "verse";
+        }
+        return t;
     }
 
     /// <summary>The tokens as one string again (for searching and for tests).</summary>

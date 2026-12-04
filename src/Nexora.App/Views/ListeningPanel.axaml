@@ -1,0 +1,223 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Nexora.App.ViewModels"
+             xmlns:c="using:Nexora.App.Controls"
+             x:Class="Nexora.App.Views.ListeningPanel"
+             x:DataType="vm:ScriptureSectionViewModel">
+  <!-- Listening: what the pastor says, and the verses heard as big cards, newest on top.
+       Lives in the right panel of Scripture, or in its own window (popped out). -->
+  <UserControl.Styles>
+    <Style Selector="Border.heard">
+      <Setter Property="Background" Value="{StaticResource Surface2}" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="MinHeight" Value="84" />
+    </Style>
+    <Style Selector="Border.heard.previewed">
+      <Setter Property="BorderBrush" Value="{StaticResource PreviewBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Background" Value="{StaticResource TintPreview}" />
+    </Style>
+    <Style Selector="Border.heard.pending">
+      <Setter Property="BorderBrush" Value="{StaticResource Live}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Border.heard.used">
+      <Setter Property="Opacity" Value="0.6" />
+    </Style>
+    <Style Selector="Button.cardtap">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="14,10,8,10" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="CornerRadius" Value="12" />
+    </Style>
+    <Style Selector="Button.cardtap:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Surface3}" />
+    </Style>
+    <Style Selector="Ellipse.sure">
+      <Setter Property="Width" Value="9" />
+      <Setter Property="Height" Value="9" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*">
+    <StackPanel Spacing="10">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+          <Panel Width="18" Height="18" x:Name="TitleIcon" IsVisible="False">
+            <c:Icon Kind="mic" Width="18" Height="18" Foreground="{StaticResource Text2}" IsVisible="{Binding !Listening}" />
+            <c:Icon Kind="mic" Width="18" Height="18" Foreground="{StaticResource Accent}" IsVisible="{Binding Listening}" />
+          </Panel>
+          <TextBlock Classes="h3" Text="Listening" VerticalAlignment="Center" x:Name="TitleText" IsVisible="False" />
+          <Ellipse Width="8" Height="8" Fill="{StaticResource Live}" VerticalAlignment="Center" IsVisible="{Binding ListenSpeaking}" ToolTip.Tip="The pastor is speaking" />
+          <TextBlock Classes="faint small" Text="{Binding ListenStatus}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+          <Button Classes="ghost small" Padding="7,5" Command="{Binding OpenListenSetupCommand}" ToolTip.Tip="Set up: sound, speech model, fast engine, auto-go-live">
+            <c:Icon Kind="settings" Width="13" Height="13" />
+          </Button>
+          <Button x:Name="PopButton" Classes="ghost small" Padding="7,5" ToolTip.Tip="Open listening in its own window (or bring it back)">
+            <c:Icon Kind="external" Width="13" Height="13" />
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <!-- Start, pause, stop: big and easy to hit -->
+      <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,10"
+              Command="{Binding StartListeningCommand}" IsVisible="{Binding ListenOff}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <c:Icon Kind="mic" Width="15" Height="15" />
+          <TextBlock Text="Start listening" FontWeight="SemiBold" />
+        </StackPanel>
+      </Button>
+      <Grid ColumnDefinitions="*,6,*,6,Auto" IsVisible="{Binding Listening}">
+        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding TogglePauseCommand}"
+                ToolTip.Tip="Stop acting on what is heard (prayer, a song), without stopping">
+          <Panel>
+            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !ListenPaused}">
+              <c:Icon Kind="pause" Width="12" Height="12" />
+              <TextBlock Text="Pause" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding ListenPaused}">
+              <c:Icon Kind="play" Width="12" Height="12" />
+              <TextBlock Text="Resume" />
+            </StackPanel>
+          </Panel>
+        </Button>
+        <Button Grid.Column="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding StopListeningCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <c:Icon Kind="stop" Width="12" Height="12" />
+            <TextBlock Text="Stop" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="4" Classes="ghost" Command="{Binding ClearHeardCommand}" Content="Clear" ToolTip.Tip="Clear the cards and the words" />
+      </Grid>
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+      <StackPanel Spacing="10">
+        <Border Background="{StaticResource TintWarn}" CornerRadius="8" Padding="10,8" IsVisible="{Binding HasListenProblem}">
+          <TextBlock Classes="small" Foreground="{StaticResource Warn}" Text="{Binding ListenProblem}" TextWrapping="Wrap" />
+        </Border>
+        <Border Background="{StaticResource TintWarn}" CornerRadius="8" Padding="10,8" IsVisible="{Binding HasFastProblem}">
+          <TextBlock Classes="small" Foreground="{StaticResource Warn}" TextWrapping="Wrap"
+                     Text="{Binding FastProblem, StringFormat='Listening the slower way. {0}'}" />
+        </Border>
+        <TextBlock Classes="faint small" TextWrapping="Wrap" IsVisible="{Binding ListenOff}"
+                   Text="NEXORA can listen to the pastor and offer the verses they say as cards, on this PC with no internet. Start listening when the sermon begins." />
+
+        <StackPanel Spacing="10" IsVisible="{Binding Listening}">
+          <Grid ColumnDefinitions="Auto,*">
+            <Border Width="70" Height="6" CornerRadius="3" Background="{StaticResource Surface3}" Margin="0,0,10,0"
+                    VerticalAlignment="Center" ToolTip.Tip="The pastor's level as NEXORA hears it">
+              <Border Width="{Binding ListenLevelWidth}" MaxWidth="70" CornerRadius="3" Background="{StaticResource Accent}" HorizontalAlignment="Left" />
+            </Border>
+            <TextBlock Grid.Column="1" Classes="faint small" Text="{Binding ListenSource}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          </Grid>
+          <TextBlock Classes="faint small mono" Text="{Binding ListenDelay}" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="Words: how long after the pastor speaks the words appear. Card: how long a reference waited for more numbers. Engine: work per step." />
+
+          <!-- About to go live by itself -->
+          <Border Background="{StaticResource TintLive}" CornerRadius="10" Padding="12,8" IsVisible="{Binding HasPending}">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="small" FontWeight="SemiBold" Foreground="{StaticResource Live}" Text="{Binding PendingText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="small" Margin="10,0,0,0" Command="{Binding StopPendingCommand}" Content="Stop (Esc)" />
+            </Grid>
+          </Border>
+
+          <!-- References and commands heard: newest on top -->
+          <TextBlock Classes="faint small" TextWrapping="Wrap" IsVisible="{Binding !HasHeard}"
+                     Text="Verses the pastor says appear here as cards, newest on top." />
+          <ItemsControl ItemsSource="{Binding HeardCards}" IsVisible="{Binding HasHeard}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:HeardCard">
+                <Border Classes="heard" Classes.pending="{Binding IsPending}" Classes.used="{Binding Used}" Classes.previewed="{Binding Previewed}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <Button Classes="cardtap" ToolTip.Tip="Tap to preview, tap again to go live"
+                            Command="{Binding $parent[UserControl].((vm:ScriptureSectionViewModel)DataContext).UseHeardCommand}" CommandParameter="{Binding}">
+                      <StackPanel Spacing="2">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                          <Panel ToolTip.Tip="{Binding SureText}">
+                            <Ellipse Classes="sure" Fill="{StaticResource PreviewBrush}" IsVisible="{Binding SureHigh}" />
+                            <Ellipse Classes="sure" Fill="{StaticResource Warn}" IsVisible="{Binding SureMid}" />
+                            <Ellipse Classes="sure" Fill="{StaticResource Text3}" IsVisible="{Binding SureLow}" />
+                          </Panel>
+                          <TextBlock Classes="eyebrow" Text="{Binding Kindly}" VerticalAlignment="Center" />
+                          <TextBlock Classes="faint small mono" Text="{Binding Time}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="20" Classes="mono" TextWrapping="Wrap" />
+                        <TextBlock Classes="small" Foreground="{StaticResource PreviewBrush}" Text="{Binding TargetText, StringFormat='→ {0}'}" IsVisible="{Binding ShowTarget}" />
+                        <TextBlock Classes="faint small" Text="{Binding Said}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="small" Foreground="{StaticResource Text2}" Text="{Binding TapHint}" Margin="0,2,0,0" />
+                      </StackPanel>
+                    </Button>
+                    <StackPanel Grid.Column="1" Spacing="6" Margin="0,8,8,8" VerticalAlignment="Center">
+                      <Button Classes="primary" Padding="12,9" ToolTip.Tip="Put it on the screen now"
+                              Command="{Binding $parent[UserControl].((vm:ScriptureSectionViewModel)DataContext).SendHeardCommand}" CommandParameter="{Binding}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <c:Icon Kind="send" Width="13" Height="13" />
+                          <TextBlock Text="Go live" FontWeight="SemiBold" />
+                        </StackPanel>
+                      </Button>
+                      <Button Classes="ghost small" HorizontalAlignment="Right" Padding="8,5" ToolTip.Tip="Dismiss"
+                              Command="{Binding $parent[UserControl].((vm:ScriptureSectionViewModel)DataContext).DismissHeardCommand}" CommandParameter="{Binding}">
+                        <c:Icon Kind="x" Width="11" Height="11" />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Suggestions by meaning: never automatic -->
+          <StackPanel Spacing="6" IsVisible="{Binding HasMeaning}">
+            <TextBlock Classes="eyebrow" Text="MAYBE (WHAT THE PASTOR IS TALKING ABOUT)" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding MeaningCards}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:MeaningCard">
+                  <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                    <Button Classes="row" ToolTip.Tip="Load it in the preview"
+                            Command="{Binding $parent[UserControl].((vm:ScriptureSectionViewModel)DataContext).UseMeaningCommand}" CommandParameter="{Binding}">
+                      <StackPanel Spacing="1">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="{Binding Reference}" FontWeight="Bold" Classes="mono" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Text="{Binding Sure}" Classes="faint small mono" Margin="8,0,0,0" />
+                        </Grid>
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" IsVisible="{Binding HasTitle}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Why}" Classes="faint small" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="1" Classes="ghost small" Padding="8,5" Margin="4,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Send to the screen now"
+                            Command="{Binding $parent[UserControl].((vm:ScriptureSectionViewModel)DataContext).SendMeaningCommand}" CommandParameter="{Binding}">
+                      <c:Icon Kind="send" Width="12" Height="12" />
+                    </Button>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- The words, as they are written down -->
+          <TextBlock Classes="eyebrow" Text="WHAT NEXORA HEARS" />
+          <Border Background="{StaticResource Surface2}" CornerRadius="10" Padding="12,9" MinHeight="44">
+            <TextBlock TextWrapping="Wrap" FontSize="13.5" LineHeight="19">
+              <Run Text="{Binding TranscriptDone}" Foreground="{StaticResource Text2}" />
+              <Run Text=" " />
+              <Run Text="{Binding TranscriptNow}" Foreground="{StaticResource Text1}" FontStyle="Italic" />
+            </TextBlock>
+          </Border>
+          <TextBlock Classes="faint small" Text="{Binding AutoLiveText}" TextWrapping="Wrap" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

@@ -22,6 +22,9 @@ public partial class ScriptureSectionView : UserControl
         ImportModel.Click += async (_, _) => await PickAsync("Import a speech model", "Whisper model", ["ggml-*.bin"], p => Vm?.ImportModel(p));
         ReplayRecording.Click += async (_, _) => await PickAsync("Replay a recorded sermon", "Recordings", Recordings, p => _ = Vm?.ReplayAsync(p));
         ScanRecording.Click += async (_, _) => await PickAsync("Scan a recorded sermon", "Recordings", Recordings, p => _ = Vm?.ScanAsync(p));
+        ListenPanel.PopRequested += PopOutListening;
+        BringBackListening.Click += (_, _) => _listenWindow?.Close();
+        DetachedFromVisualTree += (_, _) => _listenWindow?.Close();
         DataContextChanged += (_, _) =>
         {
             if (_hooked is not null) _hooked.ScrollToRow -= OnScrollToRow;
@@ -31,6 +34,43 @@ public partial class ScriptureSectionView : UserControl
     }
 
     private ScriptureSectionViewModel? _hooked;
+
+    private Window? _listenWindow;
+
+    /// <summary>Listening in its own window (a second screen, or beside the main window); closing it brings it back.</summary>
+    private void PopOutListening()
+    {
+        if (Vm is not { } vm) return;
+        if (_listenWindow is not null)
+        {
+            _listenWindow.Activate();
+            return;
+        }
+        var panel = new ListeningPanel { Margin = new Thickness(16), DataContext = vm, ShowTitle = true };
+        var w = new Window
+        {
+            Title = "NEXORA · Listening",
+            Width = 440,
+            Height = 760,
+            MinWidth = 320,
+            MinHeight = 400,
+            Content = panel,
+            Background = this.FindResource("Surface1") as Avalonia.Media.IBrush,
+            Icon = (TopLevel.GetTopLevel(this) as Window)?.Icon,
+        };
+        panel.PopRequested += () => w.Close();
+        w.KeyDown += (_, e) => { if (vm.HandleListenWindowKey(e.Key)) e.Handled = true; };
+        w.Closed += (_, _) =>
+        {
+            _listenWindow = null;
+            vm.ListenPoppedOut = false;
+            vm.RightTab = "listen";
+        };
+        _listenWindow = w;
+        vm.ListenPoppedOut = true;
+        if (TopLevel.GetTopLevel(this) is Window owner) w.Show(owner);
+        else w.Show();
+    }
 
     private void OnScrollToRow(int index) => Dispatcher.UIThread.Post(() =>
     {
