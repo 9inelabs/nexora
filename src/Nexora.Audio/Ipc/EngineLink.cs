@@ -733,6 +733,18 @@ public sealed class EngineServer : IDisposable
             case "show.save":
                 desk.SaveShow(m.Arg("file") ?? "", m.Arg("name") ?? "", by);
                 return true;
+            case "project.save":
+                if (!desk.SaveProject(by)) throw new InvalidOperationException("This project has not been saved yet. Use Save as.");
+                return true;
+            case "project.collect":
+                desk.CollectRecordings();
+                return true;
+            case "project.relink":
+                desk.RelinkRecordings(m.Arg("folder") ?? "");
+                return true;
+            case "project.check":
+                desk.CheckProjectFiles();
+                return true;
             case "show.inspect":
             {
                 var f = m.Arg("file") ?? "";

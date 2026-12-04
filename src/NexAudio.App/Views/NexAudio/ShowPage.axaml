@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NexAudio.App.ViewModels"
              xmlns:c="using:Nexora.App.Controls"
+             xmlns:show="using:Nexora.Audio.Show"
              x:Class="NexAudio.App.Views.NexAudio.ShowPage"
              x:DataType="vm:NexAudioViewModel">
   <UserControl.Styles>
@@ -175,24 +176,55 @@
         </Grid>
       </Border>
 
-      <!-- SHOW FILE -->
+      <!-- PROJECT (.nexa) -->
       <Border Grid.Row="2" Classes="card" Padding="16">
         <StackPanel Spacing="10">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="2">
-              <TextBlock Classes="eyebrow" Text="SHOW FILE" />
-              <TextBlock Classes="h3" Text="{Binding ShowNameText}" />
-              <TextBlock Classes="faint small" Text="{Binding ShowFileText}" TextWrapping="Wrap" />
+          <StackPanel Spacing="2">
+            <TextBlock Classes="eyebrow" Text="PROJECT" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Classes="h3" Text="{Binding ProjectTitle}" />
+              <Border Classes="chip warn" IsVisible="{Binding ProjectUnsaved}" VerticalAlignment="Center" ToolTip.Tip="Changed since it was saved. Ctrl+S saves.">
+                <TextBlock Text="UNSAVED" />
+              </Border>
             </StackPanel>
-          </Grid>
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <Button Classes="primary small" x:Name="SaveShowButton" ToolTip.Tip="Save the mix, scenes, snapshots, presets, cues and macros in one file">
-              <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="download" Width="12" Height="12" /><TextBlock Text="Save show…" /></StackPanel>
+            <TextBlock Classes="faint small" Text="{Binding ProjectStateText}" TextWrapping="Wrap" />
+            <TextBlock Classes="faint small mono" Text="{Binding ShowFileText}" TextWrapping="Wrap" IsVisible="{Binding HasProjectFile}" />
+          </StackPanel>
+          <WrapPanel Orientation="Horizontal">
+            <Button Classes="primary small" Margin="0,0,6,6" Command="{Binding SaveProjectCommand}" ToolTip.Tip="Save the whole desk into the project file (Ctrl+S)">
+              <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="download" Width="12" Height="12" /><TextBlock Text="Save" /></StackPanel>
             </Button>
-            <Button Classes="ghost small" x:Name="OpenShowButton" ToolTip.Tip="Open a show file saved here or on another NEX-Audio">
-              <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="upload" Width="12" Height="12" /><TextBlock Text="Open show…" /></StackPanel>
+            <Button Classes="ghost small" Margin="0,0,6,6" x:Name="SaveShowButton" ToolTip.Tip="Save the mix, routing, scenes, snapshots, presets, cues, macros and drum samples in a new .nexa project file">
+              <TextBlock Text="Save as…" />
             </Button>
-            <Button Classes="ghost small" Content="New cue list">
+            <Button Classes="ghost small" Margin="0,0,6,6" x:Name="OpenShowButton" ToolTip.Tip="Open a project (.nexa), or a show file (.nexshow) from an older NEX-Audio">
+              <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="upload" Width="12" Height="12" /><TextBlock Text="Open…" /></StackPanel>
+            </Button>
+            <Button Classes="ghost small" Margin="0,0,6,6" Content="Recent" IsEnabled="{Binding HasRecentProjects}">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                  <StackPanel Width="380" Spacing="4" Margin="4">
+                    <TextBlock Classes="eyebrow" Text="OPENED OR SAVED LATELY" />
+                    <ItemsControl ItemsSource="{Binding RecentProjects}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RecentProjectRow">
+                          <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding OpenCommand}" Margin="0,0,0,2">
+                            <StackPanel Spacing="0">
+                              <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock FontWeight="SemiBold" FontSize="12.5" Text="{Binding Name}" />
+                                <TextBlock Classes="faint small" Text="(older show file)" IsVisible="{Binding IsOld}" />
+                              </StackPanel>
+                              <TextBlock Classes="faint small" Text="{Binding Folder}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Button Classes="ghost small" Margin="0,0,6,6" Content="New cue list">
               <Button.Flyout>
                 <Flyout Placement="TopEdgeAlignedLeft">
                   <StackPanel Width="280" Spacing="8" Margin="4">
@@ -203,7 +235,36 @@
                 </Flyout>
               </Button.Flyout>
             </Button>
-          </StackPanel>
+          </WrapPanel>
+          <!-- What the project uses from outside it -->
+          <Border Background="{StaticResource TintWarn}" BorderBrush="{StaticResource Warn}" BorderThickness="1" CornerRadius="8" Padding="10,8" IsVisible="{Binding HasProjectMissing}">
+            <StackPanel Spacing="6">
+              <TextBlock FontWeight="SemiBold" FontSize="12.5" Foreground="{StaticResource Warn}" Text="{Binding ProjectMissingText}" />
+              <ItemsControl ItemsSource="{Binding ProjectMissing}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="show:MissingAsset">
+                    <TextBlock Classes="small" Margin="0,0,0,3" TextWrapping="Wrap" Text="{Binding Problem, StringFormat=• {0}}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Classes="small" x:Name="RelinkButton" Content="Find recordings in a folder…" ToolTip.Tip="A USB stick or the project's recordings folder: they are found by their recording id and copied into this PC's recordings folder">
+                  <Button.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding Path="CanRelink" />
+                      <Binding Path="MissingRecordings" />
+                    </MultiBinding>
+                  </Button.IsVisible>
+                </Button>
+                <Button Classes="ghost small" Command="{Binding CheckProjectFilesCommand}" Content="Check again" ToolTip.Tip="Look again, after installing a plugin or copying recordings" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasProjectFile}">
+            <TextBlock Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center"
+                       Text="Recordings stay outside the project (they are large). To take the project to another PC, collect them into a folder beside it and copy both." />
+            <Button Grid.Column="1" Classes="ghost small" Margin="8,0,0,0" Command="{Binding CollectRecordingsCommand}" Content="Collect recordings" VerticalAlignment="Center" />
+          </Grid>
           <Border Background="{StaticResource Surface2}" CornerRadius="8" Padding="10,8">
             <Grid ColumnDefinitions="*,10,Auto">
               <StackPanel Spacing="1">

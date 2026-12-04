@@ -46,6 +46,7 @@ public sealed partial class Desk
         }
         catch (Exception ex) { _log("Could not save the cue list: " + ex.Message); }
         _backupDirty = true;
+        Edited();
         Changed?.Invoke();
     }
 
@@ -314,28 +315,67 @@ public sealed partial class Desk
         if (_mixDirty) SaveMix();
     }
 
+    /// <summary>The NEX-Audio version written into projects.</summary>
+    public static string AppVersion { get; } =
+        (System.Reflection.Assembly.GetEntryAssembly()?.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "").Split('+')[0];
+
+    private ConsoleSettings CurrentConsole()
+    {
+        var d = Settings;
+        return new ConsoleSettings
+        {
+            ShadowMix = d.ShadowMix, FollowDesk = d.FollowDesk, DeskScene = d.DeskScene, ConsoleScene = d.ConsoleScene,
+            TimeoutMs = d.TimeoutMs, X32Surface = d.X32Surface,
+        };
+    }
+
+    /// <summary>Saves the whole desk as a project (.nexa). An older .nexshow name is saved as .nexa beside it.</summary>
     public void SaveShow(string file, string name, string by)
     {
-        if (string.IsNullOrWhiteSpace(file)) throw new InvalidOperationException("Pick where to save the show.");
+        if (string.IsNullOrWhiteSpace(file)) throw new InvalidOperationException("Pick where to save the project.");
+        if (file.EndsWith(ShowFiles.OldExtension, StringComparison.OrdinalIgnoreCase)) file = file[..^ShowFiles.OldExtension.Length];
         if (!file.EndsWith(ShowFiles.Extension, StringComparison.OrdinalIgnoreCase)) file += ShowFiles.Extension;
         Flush();
         var title = string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(file) : name.Trim();
         ChangeShow(s => s.Name = title);
-        ShowFiles.Export(_dir, file, title, by);
-        SaveSettings(Settings with { ShowFile = file });
-        Notice?.Invoke($"Saved the show to {file}.", false);
+        var seq = Interlocked.Read(ref _editSeq);
+        var assets = ProjectAssets.Find(_dir);
+        ShowFiles.Export(_dir, file, title, by, CurrentConsole(), assets, AppVersion);
+        Interlocked.Exchange(ref _savedSeq, seq);
+        _missing = ProjectAssets.Missing(_dir, assets);
+        SaveSettings(Settings with { ShowFile = file, RecentProjects = Recent(file), ProjectUnsaved = Interlocked.Read(ref _editSeq) != seq });
+        _log($"Saved the project \"{title}\" to {file}.");
+        Notice?.Invoke($"Saved {Path.GetFileName(file)}.", false);
         Changed?.Invoke();
+    }
+
+    /// <summary>Saves over the project last opened or saved. False when there is none yet (use Save As).</summary>
+    public bool SaveProject(string by)
+    {
+        var f = Settings.ShowFile;
+        if (string.IsNullOrWhiteSpace(f) || !f.EndsWith(ShowFiles.Extension, StringComparison.OrdinalIgnoreCase)) return false;
+        SaveShow(f, ShowCopy.Name, by);
+        return true;
+    }
+
+    private List<string> Recent(string file)
+    {
+        var list = Settings.RecentProjects.Where(r => !string.Equals(r, file, StringComparison.OrdinalIgnoreCase)).ToList();
+        list.Insert(0, file);
+        return list.Take(8).ToList();
     }
 
     public ShowContents InspectShow(string file) => ShowFiles.Inspect(file);
 
     /// <summary>
-    /// Opens a show file: its scenes, snapshots, presets, cue list and macros replace this desk's, and its mix
-    /// replaces the live mix when takeMix is set. A backup of the desk as it was is saved first.
+    /// Opens a project (or an older show file): its scenes, snapshots, presets, routing layouts, cue list and macros
+    /// replace this desk's, and its mix replaces the live mix when takeMix is set. A backup of the desk as it was is
+    /// saved first, and the file is checked completely before anything changes.
     /// </summary>
     public ShowContents OpenShow(string file, bool takeMix, string by, bool remember = true)
     {
-        if (_tape.Recording && takeMix) throw new InvalidOperationException("Stop recording before opening a show with its mix.");
+        if (_tape.Recording && takeMix) throw new InvalidOperationException("Stop recording before opening a project with its mix.");
         var contents = ShowFiles.Inspect(file);
         Flush();
         BackupNow("before opening", by);
@@ -344,17 +384,65 @@ public sealed partial class Desk
         if (contents.Samples > 0) RefreshDrums();
         if (takeMix && contents.HasMix && MixState.FromJson(File.ReadAllText(_mixFile)) is { } mix)
         {
+            // The whole mix: channels, buses, routing, control and mute groups, the main's layout, solo and headphones.
             Change(s =>
             {
-                s.Channels = mix.Channels; s.Buses = mix.Buses; s.Main = mix.Main; s.Mono = mix.Mono; s.Stream = mix.Stream;
-                s.StreamSettings = mix.StreamSettings; s.Solo = mix.Solo; s.Outputs = mix.Outputs;
+                s.Channels = mix.Channels; s.Buses = mix.Buses; s.Main = mix.Main; s.Mono = mix.Mono; s.Stream = mix.Stream; s.Centre = mix.Centre;
+                s.MainSettings = mix.MainSettings; s.StreamSettings = mix.StreamSettings; s.Solo = mix.Solo; s.Cue = mix.Cue; s.Outputs = mix.Outputs;
+                s.Controls = mix.Controls; s.Speech = mix.Speech;
                 return true;
-            }, $"open the show \"{contents.Manifest.Name}\"");
+            }, $"open the project \"{contents.Manifest.Name}\"");
+            if (contents.Console is { } c)
+                SaveSettings(Settings with
+                {
+                    ShadowMix = c.ShadowMix, FollowDesk = c.FollowDesk, DeskScene = c.DeskScene, ConsoleScene = c.ConsoleScene,
+                    TimeoutMs = c.TimeoutMs, X32Surface = c.X32Surface,
+                });
         }
-        if (remember) SaveSettings(Settings with { ShowFile = file, CurrentSceneId = null });
-        _log($"Opened the show \"{contents.Manifest.Name}\"{(takeMix ? " with its mix" : "")}.");
+        lock (_gate) _missing = ProjectAssets.Missing(_dir, contents.Assets.Count > 0 ? contents.Assets : ProjectAssets.Find(_dir));
+        if (remember)
+        {
+            // Saving an older .nexshow writes a .nexa beside it, so Save never overwrites the old file.
+            var asProject = file.EndsWith(ShowFiles.Extension, StringComparison.OrdinalIgnoreCase) ? file : null;
+            Interlocked.Exchange(ref _savedSeq, Interlocked.Read(ref _editSeq));
+            SaveSettings(Settings with { ShowFile = asProject, CurrentSceneId = null, RecentProjects = Recent(file), ProjectUnsaved = false });
+        }
+        _log($"Opened the project \"{contents.Manifest.Name}\"{(takeMix ? " with its mix" : "")}.");
+        if (_missing.Count > 0) Notice?.Invoke($"{_missing.Count} thing{(_missing.Count == 1 ? " the project uses is" : "s the project uses are")} not on this PC. See Show > Project.", true);
         Changed?.Invoke();
         return contents;
+    }
+
+    /// <summary>Copies the project's recordings next to the project file, so the two can be carried to another PC together.</summary>
+    public int CollectRecordings()
+    {
+        var f = Settings.ShowFile ?? throw new InvalidOperationException("Save the project first, so the recordings have somewhere to go beside it.");
+        var n = ProjectAssets.Collect(_dir, f, ProjectAssets.Find(_dir));
+        Notice?.Invoke(n == 0 ? "There are no recordings to collect." : $"Copied {n} recording{(n == 1 ? "" : "s")} to {ProjectAssets.CollectFolder(f)}.", false);
+        return n;
+    }
+
+    /// <summary>Finds the open project's missing recordings in a folder (a USB stick, the collected folder) and brings them in.</summary>
+    public IReadOnlyList<string> RelinkRecordings(string folder)
+    {
+        IReadOnlyList<Show.MissingAsset> missing;
+        lock (_gate) missing = _missing;
+        var found = ProjectAssets.Relink(_dir, folder, missing.Select(m => m.Asset));
+        lock (_gate) _missing = ProjectAssets.Missing(_dir, missing.Select(m => m.Asset));
+        Notice?.Invoke(found.Count == 0 ? "None of the missing recordings were in that folder." : $"Found {string.Join(", ", found)}.", found.Count == 0);
+        Changed?.Invoke();
+        return found;
+    }
+
+    /// <summary>Looks again for the project's outside files (after installing a plugin, say).</summary>
+    public void CheckProjectFiles()
+    {
+        var all = ProjectAssets.Find(_dir);
+        IReadOnlyList<Show.MissingAsset> old;
+        lock (_gate) old = _missing;
+        var missing = ProjectAssets.Missing(_dir, all.Concat(old.Select(m => m.Asset)).DistinctBy(a => (a.Kind, a.Id)));
+        lock (_gate) _missing = missing;
+        Changed?.Invoke();
     }
 
     public ShowContents RestoreBackup(string name, bool takeMix, string by)

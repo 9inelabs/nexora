@@ -332,6 +332,7 @@ public sealed partial class NexAudioViewModel
         ("Page Up  ·  Page Down", "The previous or next fader bank"),
         ("Ctrl+1 to Ctrl+8", "Your own fader banks"),
         ("Ctrl+Z  ·  Ctrl+Y", "Undo  ·  redo"),
+        ("Ctrl+S", "Save the project (asks for a name the first time)"),
         ("Ctrl+M", "The Mixer"),
         ("Ctrl+B", "The meter bridge"),
         ("Ctrl+E", "The selected strip's Channel page"),
@@ -366,6 +367,7 @@ public sealed partial class NexAudioViewModel
                 case Key.Z when !shift: _ = Undo(); return true;
                 case Key.Y:
                 case Key.Z when shift: _ = Redo(); return true;
+                case Key.S when !shift: SaveProject(); return true;
                 case Key.M: Tab = NexAudioTab.Mixer; return true;
                 case Key.B: Tab = NexAudioTab.Bridge; return true;
                 case Key.E when SelectedId is not null: Tab = NexAudioTab.Channel; return true;
