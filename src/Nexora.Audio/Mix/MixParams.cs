@@ -97,7 +97,7 @@ public static class MixParams
     // ---- Stereo link ------------------------------------------------------------------------------
 
     /// <summary>Settings that belong to each side of a stereo pair on its own: the mic, its name, where it comes from.</summary>
-    private static readonly HashSet<string> OwnSide = ["name", "input", "altInput", "useAlt", "preamp", "phantom", "linked", "directTap", "rack"];
+    private static readonly HashSet<string> OwnSide = ["name", "icon", "sourceChannel", "sourceTap", "input", "altInput", "useAlt", "preamp", "phantom", "linked", "directTap", "rack"];
 
     private static bool Mirrors(string[] seg) => !OwnSide.Contains(seg[1]);
 
@@ -350,6 +350,29 @@ public static class MixParams
         if (strip is null) return false;
         var field = seg[1];
 
+        if (field == "sourceChannel" && seg.Length == 2)
+        {
+            // Another channel as this channel's source, never itself and never in a ring.
+            if (strip.Kind != StripKind.Channel) return false;
+            var src = value!.GetValue<int>();
+            if (ChannelSources.Problem(s, strip.Number, src) is not null) return false;
+            strip.SourceChannel = src;
+            return true;
+        }
+        if (field == "sourceTap" && seg.Length == 2)
+        {
+            if (strip.Kind != StripKind.Channel) return false;
+            if (!Enum.TryParse<SendTap>(value?.GetValue<string>(), true, out var st) || !ChannelSources.Taps.Contains(st)) return false;
+            strip.SourceTap = st;
+            return true;
+        }
+        if (field == "icon" && seg.Length == 2)
+        {
+            var key = value?.GetValue<string>() ?? "";
+            if (key.Length > 0 && ChannelIcons.Find(key) is null) return false;
+            strip.Icon = key;
+            return true;
+        }
         if (field == "send" && seg.Length >= 4)
         {
             var bus = s.Find(seg[2]);

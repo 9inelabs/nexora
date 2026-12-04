@@ -194,6 +194,11 @@ public sealed class ChannelControls
 
         Preamp = new SliderParam($"{id}.preamp", "X32 gain", -12, 60, "dB", m => S(m)?.Preamp ?? 0, q, step: 0.5, def: 0);
         Phantom = new ToggleParam($"{id}.phantom", "+48 V", m => S(m)?.Phantom ?? false, q);
+        var froms = new List<Choice> { new("0", "Its card input") };
+        froms.AddRange(mix.Channels.Where(c => c.Number != s.Number).Select(c => new Choice(c.Number.ToString(CultureInfo.InvariantCulture), $"Channel {c.Number} · {owner.NameOf(c)}")));
+        Source = new ChoiceParam($"{id}.sourceChannel", "Input source", froms, m => S(m)?.SourceChannel.ToString(CultureInfo.InvariantCulture), q, asInt: true);
+        SourceTap = new ChoiceParam($"{id}.sourceTap", "Taken from", ChannelSources.Taps.Select(t => new Choice(t.ToString(), ChannelSources.TapShort(t))).ToList(),
+            m => S(m)?.SourceTap.ToString(), q);
         Trim = new SliderParam($"{id}.trim", "Trim", -24, IsChannel ? 24 : MixParams.MaxBusTrim, "dB", m => S(m)?.Trim, q, step: 0.5, def: 0);
         Invert = new ToggleParam($"{id}.invert", "Polarity flip", m => S(m)?.Invert ?? false, q);
         Delay = new SliderParam($"{id}.delayMs", "Delay", 0, MixParams.MaxDelayMs, "ms", m => S(m)?.DelayMs, q, step: 0.1, def: 0);
@@ -268,6 +273,9 @@ public sealed class ChannelControls
 
     public SliderParam Preamp { get; }
     public ToggleParam Phantom { get; }
+    /// <summary>Channels: a card input, or another channel's signal.</summary>
+    public ChoiceParam Source { get; }
+    public ChoiceParam SourceTap { get; }
     public SliderParam Trim { get; }
     public ToggleParam Invert { get; }
     public SliderParam Delay { get; }
@@ -340,7 +348,7 @@ public sealed class ChannelControls
 
     private IEnumerable<MixParam> All()
     {
-        yield return Preamp; yield return Phantom; yield return Trim; yield return Invert; yield return Delay;
+        yield return Preamp; yield return Phantom; yield return Source; yield return SourceTap; yield return Trim; yield return Invert; yield return Delay;
         yield return HpfOn; yield return HpfFreq; yield return HpfSlope; yield return LpfOn; yield return LpfFreq;
         yield return GateOn; yield return GateThreshold; yield return GateRange; yield return GateAttack; yield return GateHold; yield return GateRelease; yield return GateKey;
         yield return CompOn; yield return CompStyle; yield return CompThreshold; yield return CompRatio; yield return CompAttack; yield return CompRelease;

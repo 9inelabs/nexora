@@ -106,6 +106,9 @@ internal sealed class StripRt
 
     // Targets, written by the control thread (single floats and ints, so always whole).
     public volatile int Input = -1;            // channels: which driver input feeds this strip
+    /// <summary>Channels: another channel this one takes its signal from (instead of <see cref="Input"/>), or null.</summary>
+    public volatile StripRt? From;
+    public volatile SendTap FromTap = SendTap.Input;
     public volatile float Trim = 1;            // includes polarity
     public volatile float FaderL = 1, FaderR = 1; // fader, mute and pan for the main mix
     public volatile float Fader = 1;           // fader and mute only (for sends to mono buses)
@@ -189,6 +192,8 @@ internal sealed class OutputRt
 internal sealed class Topology
 {
     public StripRt[] Channels = [];
+    /// <summary>The channels in the order to run them: a channel taking another channel's signal runs after it.</summary>
+    public StripRt[] ChannelOrder = [];
     /// <summary>Every strip that is not a channel, in the routing map's order, each with the feeds it sends on.</summary>
     public StripRt[] Steps = [];
     public Feed[][] StepFeeds = [];
@@ -318,6 +323,14 @@ public sealed class MixEngine
                 var n = c.UseAlt && c.AltInput > 0 ? c.AltInput : c.Input;
                 topo.Channels[i].Input = n >= 1 && n <= _inputs ? n - 1 : -1;
             }
+            for (var i = 0; i < topo.Channels.Length; i++)
+            {
+                var c = s.Channels[i];
+                var from = c.SourceChannel >= 1 && c.SourceChannel <= topo.Channels.Length && c.SourceChannel - 1 != i ? topo.Channels[c.SourceChannel - 1] : null;
+                topo.Channels[i].FromTap = c.SourceTap;
+                topo.Channels[i].From = from;
+            }
+            topo.ChannelOrder = ChannelSources.Order(s.Channels).Select(i => topo.Channels[i]).ToArray();
             var order = Routing.Order(s) ?? s.AllStrips().OrderBy(x => Routing.Stage(x.Kind)).ToList();
             var steps = order.Where(x => x.Kind != StripKind.Channel).ToList();
             topo.Steps = steps.Select(Get).ToArray();
@@ -495,7 +508,8 @@ public sealed class MixEngine
             // Only strips with a send or direct out at an early tap point copy their sound there.
             var live = bySource.Values.SelectMany(l => l).ToList();
             bool Wants(StripRt rt, SendTap tap) =>
-                live.Any(f => f.From == rt && f.Tap == tap) || _outs.Any(x => x.Kind == OutSource.ChannelDirect && x.Strip == rt && x.Tap == tap);
+                live.Any(f => f.From == rt && f.Tap == tap) || _outs.Any(x => x.Kind == OutSource.ChannelDirect && x.Strip == rt && x.Tap == tap) ||
+                topo.Channels.Any(c => c.From == rt && c.FromTap == tap);
             foreach (var rt in _strips.Values)
             {
                 rt.NeedTapIn = Wants(rt, SendTap.Input);
@@ -775,6 +789,7 @@ public sealed class MixEngine
         foreach (var ch in t.Channels)
         {
             var src = ch.Input;
+            if (ch.From is not null) continue; // filled when its source channel has run, below
             if (src >= 0 && src < input.Length)
             {
                 var a = input[src];
@@ -783,11 +798,29 @@ public sealed class MixEngine
             }
             else Array.Clear(ch.Raw, 0, frames);
         }
-        foreach (var ch in t.Channels)
+        foreach (var ch in t.ChannelOrder)
         {
-            var src = ch.Input;
-            if (src >= 0 && src < input.Length) Array.Copy(input[src], ch.L, frames);
-            else Array.Clear(ch.L, 0, frames);
+            if (ch.From is { } from)
+            {
+                // Another channel's signal, from its chosen tap point. That channel has already run (see ChannelOrder).
+                if (from.HardMuted || (from.Muted && ch.FromTap == SendTap.Post)) Array.Clear(ch.L, 0, frames);
+                else Array.Copy(ch.FromTap switch
+                {
+                    SendTap.Input => from.TapInL,
+                    SendTap.PreEq => from.TapPreEqL,
+                    SendTap.PostEq => from.TapPostEqL,
+                    SendTap.Pre => from.PreL,
+                    _ => from.PostL,
+                }, ch.L, frames);
+                var g = ch.Trim;
+                for (var n = 0; n < frames; n++) ch.Raw[n] = ch.L[n] * g;
+            }
+            else
+            {
+                var src = ch.Input;
+                if (src >= 0 && src < input.Length) Array.Copy(input[src], ch.L, frames);
+                else Array.Clear(ch.L, 0, frames);
+            }
             RunStrip(ch, frames, isChannel: true);
         }
 

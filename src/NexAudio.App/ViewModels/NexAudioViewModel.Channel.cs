@@ -74,6 +74,7 @@ public sealed partial class NexAudioViewModel : IEqEditor, IGraphicEqEditor
     private void BuildWorkspace(Strip s)
     {
         Ch = new ChannelControls(this, _mix, s);
+        UpdateSourceInfo();
         GateHistory.Clear();
         CompHistory.Clear();
         SelectedStripView = AllStripViews().FirstOrDefault(v => v.Id == s.Id);
@@ -135,6 +136,7 @@ public sealed partial class NexAudioViewModel : IEqEditor, IGraphicEqEditor
     private static string InputSummary(Strip s)
     {
         var parts = new List<string>();
+        if (s.SourceChannel > 0) parts.Add($"from ch {s.SourceChannel}");
         if (s.Preamp is { } p) parts.Add($"{p:+0;-0;0} dB");
         else if (Math.Abs(s.Trim) > 0.01) parts.Add($"trim {s.Trim:+0.#;-0.#}");
         if (s.Phantom) parts.Add("48 V");

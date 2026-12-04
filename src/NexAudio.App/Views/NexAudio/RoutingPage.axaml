@@ -97,44 +97,56 @@
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="3">
             <TextBlock Classes="h3" Text="What each channel hears" />
-            <TextBlock Classes="faint small" TextWrapping="Wrap" Text="Pick the X32 card input for each channel and a second one to switch to (a spare mic, or a playback track). Switching keeps the channel's EQ, dynamics and effects. The direct out sends the channel straight to an X32 output, for recording or a feed, from the point you choose." />
+            <TextBlock Classes="faint small" TextWrapping="Wrap" Text="Input source: where a channel's sound comes from. Usually an X32 card input, with a second one to switch to (a spare mic, or a playback track). Or another channel: one kick mic on channel 1 can feed channel 2 too, taken from the point you choose, and channel 1 keeps its sound. Direct out: the channel sent straight to an X32 output. Sends to buses are on each channel's Sends page." />
+            <TextBlock Classes="faint small" TextWrapping="Wrap" Text="Changing a channel's source on the X32 itself does not reach NEX-Audio: the X32's USB card always sends its sockets (input 2 is socket 2), whatever its channels are set to. Choose the source here instead." />
             <TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="{Binding AltSummary}" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+            <Button Classes="ghost" Command="{Binding SuggestIconsCommand}" Content="Suggest icons" ToolTip.Tip="Give each channel without an icon one that fits its name (Kick, Snare, Vox...)" />
             <Button Command="{Binding AllAlternateCommand}" Content="All to alternate" ToolTip.Tip="Every channel that has an alternate input switches to it" />
             <Button Classes="ghost" Command="{Binding AllMainCommand}" Content="All back to main" />
           </StackPanel>
         </Grid>
-        <Grid Grid.Row="2" ColumnDefinitions="44,8,150,8,110,8,110,8,74,8,*,8,110,8,170" Margin="10,0">
+        <Grid Grid.Row="2" ColumnDefinitions="52,8,140,8,118,8,96,8,96,8,96,8,60,8,*,8,100,8,150" Margin="10,0">
           <TextBlock Classes="eyebrow" Text="CH" />
           <TextBlock Grid.Column="2" Classes="eyebrow" Text="NAME" />
-          <TextBlock Grid.Column="4" Classes="eyebrow" Text="INPUT" />
-          <TextBlock Grid.Column="6" Classes="eyebrow" Text="ALTERNATE" />
-          <TextBlock Grid.Column="8" Classes="eyebrow" Text="USE ALT" />
-          <TextBlock Grid.Column="10" Classes="eyebrow" Text="DELAY (UP TO 1.3 S)" />
-          <TextBlock Grid.Column="12" Classes="eyebrow" Text="DIRECT FROM" />
-          <TextBlock Grid.Column="14" Classes="eyebrow" Text="DIRECT OUT TO" />
+          <TextBlock Grid.Column="4" Classes="eyebrow" Text="INPUT SOURCE" />
+          <TextBlock Grid.Column="6" Classes="eyebrow" Text="TAKEN FROM" />
+          <TextBlock Grid.Column="8" Classes="eyebrow" Text="CARD INPUT" />
+          <TextBlock Grid.Column="10" Classes="eyebrow" Text="ALTERNATE" />
+          <TextBlock Grid.Column="12" Classes="eyebrow" Text="USE ALT" />
+          <TextBlock Grid.Column="14" Classes="eyebrow" Text="DELAY (UP TO 1.3 S)" />
+          <TextBlock Grid.Column="16" Classes="eyebrow" Text="DIRECT FROM" />
+          <TextBlock Grid.Column="18" Classes="eyebrow" Text="DIRECT OUT TO" />
         </Grid>
         <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto">
           <ItemsControl ItemsSource="{Binding InputRows}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:InputRow">
                 <Border Background="{StaticResource Surface2}" CornerRadius="8" Padding="10,4" Margin="0,0,0,5">
-                  <Grid ColumnDefinitions="44,8,150,8,110,8,110,8,74,8,*,8,110,8,170">
-                    <Border Background="{Binding Colour}" CornerRadius="5" Padding="6,2" VerticalAlignment="Center" HorizontalAlignment="Left" MinWidth="30">
-                      <TextBlock Text="{Binding NumberText}" Classes="mono" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" />
-                    </Border>
+                  <StackPanel Spacing="2">
+                  <Grid ColumnDefinitions="52,8,140,8,118,8,96,8,96,8,96,8,60,8,*,8,100,8,150">
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                      <Border Background="{Binding Colour}" CornerRadius="5" Padding="6,2" MinWidth="30">
+                        <TextBlock Text="{Binding NumberText}" Classes="mono" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" />
+                      </Border>
+                      <Path Data="{Binding IconGeometry}" IsVisible="{Binding HasIcon}" Stroke="{StaticResource Text2}" StrokeThickness="1.6" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" />
+                    </StackPanel>
                     <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" FontSize="12.5" TextTrimming="CharacterEllipsis" />
-                    <ComboBox Grid.Column="4" ItemsSource="{Binding Main.Options}" SelectedItem="{Binding Main.Selected}" HorizontalAlignment="Stretch" VerticalAlignment="Center" FontSize="12.5" />
-                    <ComboBox Grid.Column="6" ItemsSource="{Binding Alt.Options}" SelectedItem="{Binding Alt.Selected}" HorizontalAlignment="Stretch" VerticalAlignment="Center" FontSize="12.5" />
-                    <ToggleSwitch Grid.Column="8" IsChecked="{Binding UseAlt.Value}" IsEnabled="{Binding HasAlt}" OnContent="" OffContent="" Margin="0,-6" />
-                    <Grid Grid.Column="10" ColumnDefinitions="*,6,64">
+                    <ComboBox Grid.Column="4" ItemsSource="{Binding FromChannel.Options}" SelectedItem="{Binding FromChannel.Selected}" HorizontalAlignment="Stretch" VerticalAlignment="Center" FontSize="12.5" ToolTip.Tip="A card input, or another channel's signal" />
+                    <ComboBox Grid.Column="6" ItemsSource="{Binding FromTap.Options}" SelectedItem="{Binding FromTap.Selected}" IsEnabled="{Binding TakesChannel}" HorizontalAlignment="Stretch" VerticalAlignment="Center" FontSize="12.5" ToolTip.Tip="Where in the other channel the signal is taken from" />
+                    <ComboBox Grid.Column="8" ItemsSource="{Binding Main.Options}" SelectedItem="{Binding Main.Selected}" IsEnabled="{Binding UsesCard}" HorizontalAlignment="Stretch" VerticalAlignment="Center" FontSize="12.5" />
+                    <ComboBox Grid.Column="10" ItemsSource="{Binding Alt.Options}" SelectedItem="{Binding Alt.Selected}" IsEnabled="{Binding UsesCard}" HorizontalAlignment="Stretch" VerticalAlignment="Center" FontSize="12.5" />
+                    <ToggleSwitch Grid.Column="12" IsChecked="{Binding UseAlt.Value}" IsEnabled="{Binding HasAlt}" OnContent="" OffContent="" Margin="0,-6" />
+                    <Grid Grid.Column="14" ColumnDefinitions="*,6,64">
                       <Slider Classes="param" Minimum="0" Maximum="1000" Value="{Binding Delay.Position}" />
                       <TextBlock Grid.Column="2" Classes="mono small" Text="{Binding Delay.Text}" VerticalAlignment="Center" HorizontalAlignment="Right" />
                     </Grid>
-                    <ComboBox Grid.Column="12" ItemsSource="{Binding DirectTap.Options}" SelectedItem="{Binding DirectTap.Selected}" HorizontalAlignment="Stretch" VerticalAlignment="Center" FontSize="12.5" />
-                    <ComboBox Grid.Column="14" ItemsSource="{Binding Outs}" SelectedItem="{Binding DirectOut}" HorizontalAlignment="Stretch" VerticalAlignment="Center" FontSize="12.5" />
+                    <ComboBox Grid.Column="16" ItemsSource="{Binding DirectTap.Options}" SelectedItem="{Binding DirectTap.Selected}" HorizontalAlignment="Stretch" VerticalAlignment="Center" FontSize="12.5" />
+                    <ComboBox Grid.Column="18" ItemsSource="{Binding Outs}" SelectedItem="{Binding DirectOut}" HorizontalAlignment="Stretch" VerticalAlignment="Center" FontSize="12.5" />
                   </Grid>
+                  <TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="{Binding SourceNote}" IsVisible="{Binding HasNote}" Margin="60,0,0,3" />
+                  </StackPanel>
                 </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>

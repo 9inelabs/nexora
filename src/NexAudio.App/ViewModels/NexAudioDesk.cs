@@ -212,6 +212,11 @@ public sealed partial class StripView : ObservableObject
     [ObservableProperty] private string _name = "";
     [ObservableProperty] private string _number = "";
     [ObservableProperty] private IBrush? _colour;
+    /// <summary>The strip's icon (a kick drum, a mic), or null.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasIcon))] private Geometry? _icon;
+    public bool HasIcon => Icon is not null;
+    /// <summary>"from ch 1" when the channel takes another channel's signal.</summary>
+    [ObservableProperty] private string _sourceText = "";
     [ObservableProperty] private bool _mute;
     /// <summary>Completely silent, direct out too; only the hard mute button brings it back.</summary>
     [ObservableProperty] private bool _hardMute;
@@ -257,6 +262,7 @@ public sealed partial class StripView : ObservableObject
     [ObservableProperty] private double _compGr;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(FaderText))] private double _fader;
     private bool _refreshing;
+    private string? _iconKey;
 
     public string FaderText => Fader <= Db.Floor ? "-∞" : $"{Fader:+0.0;-0.0;0.0}";
     /// <summary>The pan as a knob position, 0 (left) to 1000 (right).</summary>
@@ -282,6 +288,12 @@ public sealed partial class StripView : ObservableObject
             _ => $"{MixState.KindLabel(s.Kind).ToUpperInvariant()} {s.Number}",
         };
         Colour = s.Colour is { Length: > 0 } c && Color.TryParse(c, out var col) ? new SolidColorBrush(col) : null;
+        if (s.Icon != _iconKey)
+        {
+            _iconKey = s.Icon;
+            Icon = ChannelIcons.Find(s.Icon) is { } ic ? Geometry.Parse(ic.Path) : null;
+        }
+        SourceText = s.Kind == StripKind.Channel && s.SourceChannel > 0 ? $"← {s.SourceChannel}" : "";
         var sc = _owner.StripColour(s);
         Scribble = new SolidColorBrush(sc);
         // Dark writing on light colours, white on dark ones, so the name always reads.

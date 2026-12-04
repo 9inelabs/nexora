@@ -404,6 +404,8 @@ public sealed class Strip
     public string Name { get; set; } = "";
     /// <summary>A colour like "#E0574F", or empty to use the X32's colour.</summary>
     public string Colour { get; set; } = "";
+    /// <summary>A built-in icon name like "kick" or "vocal" (see <see cref="ChannelIcons"/>), or empty for none.</summary>
+    public string Icon { get; set; } = "";
     public bool Stereo { get; set; }
 
     public double Trim { get; set; }
@@ -417,6 +419,14 @@ public sealed class Strip
     public int AltInput { get; set; }
     /// <summary>Channels: listening to the alternate input. The channel's processing stays as it is.</summary>
     public bool UseAlt { get; set; }
+    /// <summary>
+    /// Channels: another channel to take this channel's signal from (1 to 32), 0 to use the card input. For one mic
+    /// feeding two channels (a kick on channel 1 and a differently processed copy on channel 2), without touching the X32.
+    /// The source channel keeps its own signal. Wins over <see cref="Input"/> and the alternate input while set.
+    /// </summary>
+    public int SourceChannel { get; set; }
+    /// <summary>Channels: where in <see cref="SourceChannel"/> the signal is taken from (its input, after its EQ, before or after its fader).</summary>
+    public SendTap SourceTap { get; set; } = SendTap.Input;
     /// <summary>Channels: where the direct out ("ch:5" on an output) is taken from.</summary>
     public SendTap DirectTap { get; set; } = SendTap.Post;
 
@@ -513,10 +523,10 @@ public sealed class Strip
 
     public Strip Clone() => new()
     {
-        Id = Id, Kind = Kind, Name = Name, Colour = Colour, Stereo = Stereo, Trim = Trim, Invert = Invert, DelayMs = DelayMs,
+        Id = Id, Kind = Kind, Name = Name, Colour = Colour, Icon = Icon, Stereo = Stereo, Trim = Trim, Invert = Invert, DelayMs = DelayMs,
         Input = Input, AltInput = AltInput, UseAlt = UseAlt, DirectTap = DirectTap,
         Hpf = Hpf.Clone(), Lpf = Lpf.Clone(), Drive = Drive.Clone(), Eq = Eq.Clone(), DynEq = DynEq.Clone(), Trigger = Trigger.Clone(), Gate = Gate.Clone(), Comp = Comp.Clone(),
-        Order = Order, Rack = Rack.Select(r => r.Clone()).ToList(), Pan = Pan, Fader = Fader, Mute = Mute, HardMute = HardMute, Solo = Solo, SoloSafe = SoloSafe, Linked = Linked, ToMain = ToMain, ToCentre = ToCentre, SendsFrom = SendsFrom,
+        Order = Order, Rack = Rack.Select(r => r.Clone()).ToList(), SourceChannel = SourceChannel, SourceTap = SourceTap, Pan = Pan, Fader = Fader, Mute = Mute, HardMute = HardMute, Solo = Solo, SoloSafe = SoloSafe, Linked = Linked, ToMain = ToMain, ToCentre = ToCentre, SendsFrom = SendsFrom,
         Groups = [.. Groups], Sends = Sends.Select(s => s.Clone()).ToList(), StreamLevel = StreamLevel, StreamOn = StreamOn,
         Preamp = Preamp, Phantom = Phantom, RecallSafe = RecallSafe, Safe = Safe,
     };
@@ -946,7 +956,10 @@ public sealed class MixState
             c.Input = Math.Clamp(c.Input, 0, ChannelCount);
             c.AltInput = Math.Clamp(c.AltInput, 0, ChannelCount);
             if (c.AltInput == 0) c.UseAlt = false;
+            c.Icon ??= "";
+            if (c.Icon.Length > 0 && ChannelIcons.Find(c.Icon) is null) c.Icon = "";
         }
+        ChannelSources.Repair(this);
         Version = 3;
         Tone ??= new ToneSettings();
         Tone.Bus ??= "";

@@ -65,6 +65,14 @@ public sealed partial class NexAudioViewModel
             Dispatcher.UIThread.Post(() => ApplyMix(_mix, _mixRev));
             return;
         }
+        if (path.EndsWith(".sourceChannel", StringComparison.Ordinal) && _mix.Find(path.Split('.')[0]) is { Kind: StripKind.Channel } dest &&
+            ChannelSources.Problem(_mix, dest.Number, Convert.ToInt32(value, CultureInfo.InvariantCulture)) is { } problem)
+        {
+            // A channel taking itself, or a ring of channels: say why and put the picker back.
+            Notice = problem;
+            Dispatcher.UIThread.Post(() => ApplyMix(_mix, _mixRev));
+            return;
+        }
         _pending[path] = value;
         // Show it here at once.
         if (MixParams.Apply(_mix, path, value)) RefreshFor(path);
@@ -220,7 +228,7 @@ public sealed partial class NexAudioViewModel
             OnPropertyChanged(nameof(StreamOwnMix));
             return;
         }
-        if (path == id + ".colour")
+        if (path == id + ".colour" || path == id + ".icon")
         {
             // Every place that shows the strip takes its new colour.
             RebuildAll();
@@ -252,6 +260,7 @@ public sealed partial class NexAudioViewModel
         path.Contains(".send.", StringComparison.Ordinal) || path.Contains(".group.", StringComparison.Ordinal) ||
         path.EndsWith(".toMain", StringComparison.Ordinal) || path.EndsWith(".toCentre", StringComparison.Ordinal) || path.EndsWith(".input", StringComparison.Ordinal) ||
         path.EndsWith(".altInput", StringComparison.Ordinal) || path.EndsWith(".useAlt", StringComparison.Ordinal) ||
+        path.EndsWith(".sourceChannel", StringComparison.Ordinal) || path.EndsWith(".sourceTap", StringComparison.Ordinal) || path.EndsWith(".icon", StringComparison.Ordinal) ||
         path.EndsWith(".directTap", StringComparison.Ordinal) || path.EndsWith(".delayMs", StringComparison.Ordinal) ||
         path.EndsWith(".name", StringComparison.Ordinal);
 
@@ -402,6 +411,9 @@ public sealed partial class NexAudioViewModel
                 SelectedRack = m.Rack[i];
                 SelectedDynEq = m.DynEq is { } dq && i < dq.Length ? dq[i] : 0;
                 SelectedIn = m.In[i] <= 0 ? -60 : Math.Max(-60, 20 * Math.Log10(m.In[i]));
+                // A channel taking another channel's signal: that channel's level too, so both ends can be seen.
+                var src = _mix.Find(id) is { Kind: StripKind.Channel, SourceChannel: > 0 } sc ? sc.SourceChannel - 1 : -1;
+                SourceIn = src >= 0 && src < n ? (m.In[src] <= 0 ? -60 : Math.Max(-60, 20 * Math.Log10(m.In[src]))) : -60;
                 PushHistory(m.In[i] <= 0 ? -90 : 20 * Math.Log10(m.In[i]), m.Gate[i], m.Comp[i]);
                 ApplyTriggerLive(m, i);
             }
@@ -498,6 +510,8 @@ public sealed partial class NexAudioViewModel
     [ObservableProperty] private double _selectedComp;
     [ObservableProperty] private double _selectedRack;
     [ObservableProperty] private double _selectedIn = -60;
+    /// <summary>The input level of the channel the open channel takes its signal from.</summary>
+    [ObservableProperty] private double _sourceIn = -60;
     public ObservableCollection<StripView> SelectBar { get; } = [];
 
     public void SelectStrip(string id, bool open)
@@ -565,6 +579,7 @@ public sealed partial class NexAudioViewModel
             new("", s.Kind == StripKind.Channel ? "As on the X32" : "Its usual colour"), new("#E5484D", "Red"), new("#F59E5B", "Orange"), new("#F2D06B", "Yellow"),
             new("#9BD66B", "Green"), new("#4FD1C5", "Cyan"), new("#6CB4F5", "Blue"), new("#A78BFA", "Purple"), new("#F472B6", "Pink"), new("#C9CDD4", "White"),
         ], m => S(m)?.Colour ?? "", q));
+        route.Items.Add(new ChoiceParam($"{id}.icon", "Icon", [new("", "No icon"), .. ChannelIcons.All.Select(i => new Choice(i.Key, i.Label))], m => S(m)?.Icon ?? "", q));
         route.Items.Add(new ToggleParam($"{id}.recallSafe", "Scenes leave this strip alone", m => S(m)?.RecallSafe ?? false, q));
         route.Items.Add(new ChoiceParam($"{id}.safe", "Or keep safe only",
         [
@@ -641,8 +656,25 @@ public sealed partial class NexAudioViewModel
         }
         foreach (var r in Rack) r.Refresh(_mix);
         OnPropertyChanged(nameof(SelectedFilters));
+        UpdateSourceInfo();
         UpdateWorkspace();
     }
+
+    /// <summary>The open channel's input source note and whether it takes another channel's signal.</summary>
+    internal void UpdateSourceInfo()
+    {
+        var sel = SelectedId is { } sid ? _mix.Find(sid) : null;
+        SelectedTakesChannel = sel is { Kind: StripKind.Channel, SourceChannel: > 0 };
+        SelectedSourceNote = sel is not { Kind: StripKind.Channel } ? "" :
+            sel.SourceChannel > 0 && _mix.Find($"ch{sel.SourceChannel}") is { } src
+                ? $"This channel hears channel {sel.SourceChannel} ({NameOf(src)}), {ChannelSources.TapName(sel.SourceTap)}. Channel {sel.SourceChannel} keeps its own sound; this channel's trim, EQ, dynamics and fader are its own."
+                : ChannelSources.TakenBy(_mix, sel.Number).Select(x => $"channel {x.Number}").ToList() is { Count: > 0 } feeds
+                    ? $"Hears card input {(sel.Input > 0 ? sel.Input.ToString(CultureInfo.InvariantCulture) : "none")}, and also feeds {string.Join(", ", feeds)}."
+                    : $"Hears card input {(sel.Input > 0 ? sel.Input.ToString(CultureInfo.InvariantCulture) : "none")}{(sel.UseAlt && sel.AltInput > 0 ? $" (switched to its alternate, {sel.AltInput})" : "")}.";
+    }
+
+    [ObservableProperty] private bool _selectedTakesChannel;
+    [ObservableProperty] private string _selectedSourceNote = "";
 
     [RelayCommand]
     private Task CopyProcessing()

@@ -529,6 +529,27 @@
         <!-- INPUT -->
         <ScrollViewer IsVisible="{Binding OnChInput}" a:Paint.Tint="{StaticResource InputTone}" VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="12">
+            <Border Classes="card" Padding="18,14" IsVisible="{Binding Ch.IsChannel}">
+              <Grid ColumnDefinitions="*,24,Auto" RowDefinitions="Auto,8,Auto,6,Auto">
+                <TextBlock Classes="sectitle" Text="Input source" />
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10">
+                  <ComboBox MinWidth="230" ItemsSource="{Binding Ch.Source.Options}" SelectedItem="{Binding Ch.Source.Selected}" ToolTip.Tip="Its card input, or another channel's signal" />
+                  <ComboBox MinWidth="130" ItemsSource="{Binding Ch.SourceTap.Options}" SelectedItem="{Binding Ch.SourceTap.Selected}" IsEnabled="{Binding SelectedTakesChannel}" ToolTip.Tip="Where in the other channel it is taken from" />
+                </StackPanel>
+                <TextBlock Grid.Row="4" Classes="faint small" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" Text="{Binding SelectedSourceNote}" />
+                <StackPanel Grid.Column="2" Grid.RowSpan="5" Spacing="4" IsVisible="{Binding SelectedTakesChannel}" VerticalAlignment="Center">
+                  <TextBlock Classes="eyebrow" Text="SIGNAL" />
+                  <Grid ColumnDefinitions="70,8,120,8,52" RowDefinitions="Auto,4,Auto">
+                    <TextBlock Classes="small" Text="Source" VerticalAlignment="Center" />
+                    <a:BarMeter Grid.Column="2" Height="8" Minimum="-60" Maximum="0" Value="{Binding SourceIn}" Fill="{StaticResource PreviewBrush}" />
+                    <TextBlock Grid.Column="4" Classes="mono small" Text="{Binding SourceIn, StringFormat='{}{0:0} dB'}" />
+                    <TextBlock Grid.Row="2" Classes="small" Text="This channel" VerticalAlignment="Center" />
+                    <a:BarMeter Grid.Row="2" Grid.Column="2" Height="8" Minimum="-60" Maximum="0" Value="{Binding SelectedIn}" Fill="{StaticResource PreviewBrush}" />
+                    <TextBlock Grid.Row="2" Grid.Column="4" Classes="mono small" Text="{Binding SelectedIn, StringFormat='{}{0:0} dB'}" />
+                  </Grid>
+                </StackPanel>
+              </Grid>
+            </Border>
             <Border Classes="card" Padding="18,14">
               <Grid ColumnDefinitions="Auto,24,*">
                 <StackPanel Spacing="10">

@@ -218,6 +218,7 @@ public sealed partial class NexAudioViewModel
 
     private static string InputText(Strip c)
     {
+        if (c.SourceChannel > 0) return $"Takes channel {c.SourceChannel}'s signal, {ChannelSources.TapName(c.SourceTap)}";
         var main = c.Input > 0 ? $"input {c.Input}" : "no input";
         if (c.AltInput <= 0) return "Hears " + main;
         return c.UseAlt ? $"Hears its alternate, input {c.AltInput} (main is {main})" : $"Hears {main} (alternate: input {c.AltInput})";
@@ -241,10 +242,13 @@ public sealed partial class NexAudioViewModel
         var outs = new List<Choice> { new("0", "Not on an output") };
         for (var o = 1; o <= _mix.Outputs.Count; o++)
             outs.Add(new(o.ToString(CultureInfo.InvariantCulture), _mix.Outputs[o - 1].Name is { Length: > 0 } n ? $"Out {o} · {n}" : $"Out {o}"));
+        var fromChannels = new List<Choice> { new("0", "Card input") };
+        for (var c = 1; c <= _mix.Channels.Count; c++) fromChannels.Add(new(c.ToString(CultureInfo.InvariantCulture), $"Channel {c}"));
+        var fromTaps = ChannelSources.Taps.Select(t => new Choice(t.ToString(), ChannelSources.TapShort(t))).ToList();
         if (InputRows.Count != _mix.Channels.Count || _inputOuts.Count != outs.Count)
         {
             InputRows.Clear();
-            foreach (var c in _mix.Channels) InputRows.Add(new InputRow(this, c.Number, inputs, taps, outs));
+            foreach (var c in _mix.Channels) InputRows.Add(new InputRow(this, c.Number, inputs, taps, outs, fromChannels, fromTaps));
         }
         _inputOuts = outs;
         foreach (var r in InputRows) r.Refresh(_mix, this);
@@ -260,6 +264,22 @@ public sealed partial class NexAudioViewModel
             Queue($"out.{o.Number}.source", "off");
         if (output >= 1 && output <= _mix.Outputs.Count) Queue($"out.{output}.source", src);
         BuildOutputs();
+    }
+
+    /// <summary>Gives every channel without an icon one guessed from its name ("Kick In" gets the kick drum).</summary>
+    [RelayCommand]
+    private void SuggestIcons()
+    {
+        var n = 0;
+        foreach (var c in _mix.Channels.Where(c => c.Icon.Length == 0).ToList())
+        {
+            var key = ChannelIcons.Guess(NameOf(c));
+            if (key.Length == 0) continue;
+            Queue($"{c.Id}.icon", key);
+            n++;
+        }
+        Notice = n == 0 ? "No icons to suggest: name the channels first, or every named channel already has one." : $"Gave {n} channel{(n == 1 ? "" : "s")} an icon from {(n == 1 ? "its" : "their")} name. Change any on the channel's Home page.";
+        RebuildAll();
     }
 
     [RelayCommand] private Task AllAlternate() => Command("inputs.alt", new() { ["on"] = "true" });
@@ -422,7 +442,8 @@ public sealed partial class NexAudioViewModel
 /// <summary>One channel on the input patch: its input, alternate, delay and direct out.</summary>
 public sealed partial class InputRow : ObservableObject
 {
-    public InputRow(NexAudioViewModel owner, int number, IReadOnlyList<Choice> inputs, IReadOnlyList<Choice> taps, IReadOnlyList<Choice> outs)
+    public InputRow(NexAudioViewModel owner, int number, IReadOnlyList<Choice> inputs, IReadOnlyList<Choice> taps, IReadOnlyList<Choice> outs,
+        IReadOnlyList<Choice> fromChannels, IReadOnlyList<Choice> fromTaps)
     {
         _owner = owner;
         Number = number;
@@ -433,6 +454,8 @@ public sealed partial class InputRow : ObservableObject
         UseAlt = new ToggleParam($"{id}.useAlt", "Use alternate", m => S(m)?.UseAlt ?? false, owner.Queue);
         Delay = new SliderParam($"{id}.delayMs", "Delay", 0, MixParams.MaxDelayMs, "ms", m => S(m)?.DelayMs, owner.Queue, step: 0.1, def: 0);
         DirectTap = new ChoiceParam($"{id}.directTap", "Direct out from", taps, m => S(m)?.DirectTap.ToString(), owner.Queue);
+        FromChannel = new ChoiceParam($"{id}.sourceChannel", "Source", fromChannels, m => S(m)?.SourceChannel.ToString(CultureInfo.InvariantCulture), owner.Queue, asInt: true);
+        FromTap = new ChoiceParam($"{id}.sourceTap", "Taken from", fromTaps, m => S(m)?.SourceTap.ToString(), owner.Queue);
         Outs = outs;
     }
 
@@ -442,6 +465,17 @@ public sealed partial class InputRow : ObservableObject
     [ObservableProperty] private string _name = "";
     [ObservableProperty] private IBrush _colour = Brushes.Gray;
     [ObservableProperty] private bool _hasAlt;
+    /// <summary>Takes another channel's signal: the card input pickers are not used.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(UsesCard))] private bool _takesChannel;
+    public bool UsesCard => !TakesChannel;
+    /// <summary>"Hears channel 1 (Kick), before its fader" or "Also feeds channel 2".</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNote))] private string _sourceNote = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IconGeometry), nameof(HasIcon))] private string _iconPath = "";
+    public Geometry? IconGeometry => IconPath.Length == 0 ? null : Geometry.Parse(IconPath);
+    public bool HasIcon => IconPath.Length > 0;
+    public bool HasNote => SourceNote.Length > 0;
+    public ChoiceParam FromChannel { get; }
+    public ChoiceParam FromTap { get; }
     public ChoiceParam Main { get; }
     public ChoiceParam Alt { get; }
     public ToggleParam UseAlt { get; }
@@ -459,10 +493,16 @@ public sealed partial class InputRow : ObservableObject
 
     public void Refresh(MixState m, NexAudioViewModel owner)
     {
-        foreach (var p in new MixParam[] { Main, Alt, UseAlt, Delay, DirectTap }) p.Refresh(m);
+        foreach (var p in new MixParam[] { Main, Alt, UseAlt, Delay, DirectTap, FromChannel, FromTap }) p.Refresh(m);
         if (m.Find($"ch{Number}") is not { } s) return;
         _refreshing = true;
         Name = owner.NameOf(s);
+        IconPath = ChannelIcons.Find(s.Icon)?.Path ?? "";
+        TakesChannel = s.SourceChannel > 0;
+        var feeds = ChannelSources.TakenBy(m, Number).Select(x => $"channel {x.Number}").ToList();
+        SourceNote = TakesChannel && m.Find($"ch{s.SourceChannel}") is { } src
+            ? $"Hears channel {s.SourceChannel} ({owner.NameOf(src)}), {ChannelSources.TapName(s.SourceTap)}. Its own card input is not used."
+            : feeds.Count > 0 ? "Also feeds " + string.Join(", ", feeds) + "." : "";
         var c = owner.StripColour(s);
         Colour = new SolidColorBrush(Color.FromArgb(0x66, c.R, c.G, c.B));
         HasAlt = s.AltInput > 0;
