@@ -205,6 +205,17 @@ public sealed class LiveState
         Touch();
     }
 
+    /// <summary>Clear one layer (media, camera, lower thirds and notices) from a screen.</summary>
+    public void ClearLayer(string screenId, Layer layer)
+    {
+        if (!_frames.TryGetValue(screenId, out var f)) return;
+        f.Items.RemoveAll(i => i.Layer == layer);
+        Touch();
+    }
+
+    /// <summary>True when any screen still shows something from this source.</summary>
+    public bool OnAnyScreen(string sourceKey) => _frames.Values.Any(f => f.Items.Any(i => i.SourceKey == sourceKey));
+
     public void ClearAll(string screenId)
     {
         if (!_frames.TryGetValue(screenId, out var f)) return;

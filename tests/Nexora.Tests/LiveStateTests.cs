@@ -189,4 +189,25 @@ public class LiveStateTests
         live.SetScreens([Main]);
         Assert.False(live.Source(s)!.Routes.ContainsKey("stage"));
     }
+
+    [Fact]
+    public void Clear_layer_takes_off_only_that_layer_and_keeps_pins()
+    {
+        var (live, s, _) = Setup();
+        var lt = live.RegisterSource("pc3", "TERMINAL-03", SectionKind.LowerThirds, "Ruth").Key;
+        live.Pin(s, "main");
+        live.Pin(lt, "main");
+        live.SetContent(s, new SlideContent("John 3:16"));
+        live.SetContent(lt, new SlideContent("Pastor James"));
+        Assert.True(live.OnAnyScreen(lt));
+
+        live.ClearLayer("main", Layer.Overlays);
+        Assert.Null(Showing(live, "main", Layer.Overlays));
+        Assert.Equal("John 3:16", Showing(live, "main", Layer.Scripture));
+        Assert.False(live.OnAnyScreen(lt));
+        Assert.Equal(RouteState.Live, live.Source(lt)!.Routes["main"]);
+
+        live.SetContent(lt, new SlideContent("Deacon Paul")); // the pin stays: the next change shows again
+        Assert.Equal("Deacon Paul", Showing(live, "main", Layer.Overlays));
+    }
 }

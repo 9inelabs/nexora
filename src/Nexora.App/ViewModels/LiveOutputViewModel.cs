@@ -11,9 +11,11 @@ using Nexora.Core.Protocol;
 namespace Nexora.App.ViewModels;
 
 /// <summary>
-/// The Live Output control screen: named screens across the top, the terminal routing
-/// panel on the left (pin live / take down / bring back), preview and program in the middle,
-/// quick screens and the other screens on the right.
+/// The Live Output control screen. Across the top, one compact chip per screen (small live picture, type, status);
+/// pick one to work on, or "All screens" to work on every screen at once. On the left, one row per terminal with a
+/// dot per screen to put it on or take it off in one click. In the middle, Preview and Live side by side with Go live
+/// and Clear, and a clear bar that is always there. Tools (media, cameras, recording, service) sit on the right.
+/// Screen setup lives in Settings.
 /// </summary>
 public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
 {
@@ -35,7 +37,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
 
     public ObservableCollection<ScreenTab> Screens { get; } = [];
     public ObservableCollection<SourceCard> Sources { get; } = [];
-    public ObservableCollection<MiniScreen> OtherScreens { get; } = [];
+    public ObservableCollection<LiveItemChip> OnAir { get; } = [];
 
     [ObservableProperty] private ScreenTab? _selectedScreen;
     [ObservableProperty] private SourceCard? _previewSource;
@@ -47,12 +49,26 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
     [ObservableProperty] private bool _logoActive;
     [ObservableProperty] private bool _blackActive;
     [ObservableProperty] private bool _programIsLive;
+    [ObservableProperty] private bool _allScreens;
+
+    /// <summary>The screens a button works on: the picked one, or every screen when "All screens" is on.</summary>
+    private IReadOnlyList<ScreenTab> Targets => AllScreens ? Screens.ToList() : SelectedScreen is { } s ? [s] : [];
+
+    public string TargetText => AllScreens ? "All screens" : SelectedScreen?.Name ?? "";
+    public bool HasOnAir => OnAir.Count > 0;
+
+    partial void OnAllScreensChanged(bool value)
+    {
+        foreach (var t in Screens) t.IsTarget = value || t == SelectedScreen;
+        OnPropertyChanged(nameof(TargetText));
+    }
 
     public Branding Branding => Live.Branding;
     public string Clock => DateTime.Now.ToString("hh:mm tt");
     public bool HasSources => Sources.Count > 0;
     public bool NoSources => Sources.Count == 0;
     public bool CanTake => PreviewSource?.HasContent == true && SelectedScreen is not null;
+    public bool CanClear => ProgramFrame is { Items.Count: > 0 } || Screens.Any(s => s.IsLive && (AllScreens || s == SelectedScreen));
 
     public string ConnectedText
     {
@@ -82,19 +98,40 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
         Sync();
     }
 
+    /// <summary>Pin live, or take down, on the screen being worked on (or on every screen).</summary>
     [RelayCommand]
     private async Task Primary(SourceCard card)
     {
         if (SelectedScreen is null || Live.Client is not { } c) return;
         var action = card.State == RouteState.Live ? RouteAction.TakeDown : RouteAction.Pin;
-        await c.RouteAsync(card.Key, SelectedScreen.Id, action);
+        foreach (var t in Targets)
+        {
+            var now = card.Info?.RouteOn(t.Id) ?? RouteState.NotRouted;
+            if (action == RouteAction.TakeDown ? now == RouteState.Live : now != RouteState.Live) await c.RouteAsync(card.Key, t.Id, action);
+        }
+    }
+
+    /// <summary>One screen dot on a terminal's row: on that screen, or off it.</summary>
+    [RelayCommand]
+    private async Task ToggleRoute(RouteDot dot)
+    {
+        if (Live.Client is not { } c) return;
+        await c.RouteAsync(dot.SourceKey, dot.ScreenId, dot.IsLive ? RouteAction.TakeDown : RouteAction.Pin);
+    }
+
+    /// <summary>Takes one thing off the air (a chip under Live).</summary>
+    [RelayCommand]
+    private async Task TakeOff(LiveItemChip chip)
+    {
+        if (Live.Client is not { } c) return;
+        foreach (var t in Targets) await c.RouteAsync(chip.SourceKey, t.Id, RouteAction.TakeDown);
     }
 
     [RelayCommand]
     private async Task Unroute(SourceCard card)
     {
         if (SelectedScreen is null || Live.Client is not { } c) return;
-        await c.RouteAsync(card.Key, SelectedScreen.Id, RouteAction.Unroute);
+        foreach (var t in Targets) await c.RouteAsync(card.Key, t.Id, RouteAction.Unroute);
     }
 
     [RelayCommand]
@@ -116,13 +153,29 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
     private async Task Take()
     {
         if (PreviewSource is null || SelectedScreen is null || Live.Client is not { } c) return;
-        await c.RouteAsync(PreviewSource.Key, SelectedScreen.Id, RouteAction.Take);
+        foreach (var t in Targets) await c.RouteAsync(PreviewSource.Key, t.Id, RouteAction.Take);
     }
 
-    [RelayCommand] private Task Logo() => Screen(ScreenAction.Logo);
-    [RelayCommand] private Task Black() => Screen(ScreenAction.Black);
+    [RelayCommand] private Task Logo() => Master(MasterMode.Logo);
+    [RelayCommand] private Task Black() => Master(MasterMode.Black);
     [RelayCommand] private Task ClearText() => Screen(ScreenAction.ClearText);
     [RelayCommand] private Task ClearAll() => Screen(ScreenAction.ClearAll);
+    [RelayCommand] private Task ClearMedia() => Screen(ScreenAction.ClearMedia);
+    [RelayCommand] private Task ClearCameraLayer() => Screen(ScreenAction.ClearCamera);
+    [RelayCommand] private Task ClearOverlays() => Screen(ScreenAction.ClearOverlays);
+
+    /// <summary>Logo and Black: on every target if the one being looked at is off, else off everywhere (so all screens stay in step).</summary>
+    private async Task Master(MasterMode mode)
+    {
+        if (SelectedScreen is null || Live.Client is not { } c) return;
+        var on = Live.Snapshot.FrameFor(SelectedScreen.Id)?.Master == mode;
+        foreach (var t in Targets)
+        {
+            var now = Live.Snapshot.FrameFor(t.Id)?.Master;
+            if (on) { if (now == mode) await c.ScreenAsync(t.Id, ScreenAction.Normal); }
+            else if (now != mode) await c.ScreenAsync(t.Id, mode == MasterMode.Logo ? ScreenAction.Logo : ScreenAction.Black);
+        }
+    }
 
     [RelayCommand]
     private void RestartOutput() => S.Output?.Restart();
@@ -130,16 +183,21 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
     private async Task Screen(ScreenAction a)
     {
         if (SelectedScreen is null || Live.Client is not { } c) return;
-        await c.ScreenAsync(SelectedScreen.Id, a);
+        foreach (var t in Targets) await c.ScreenAsync(t.Id, a);
     }
 
-    /// <summary>F1–F8: pin / take down terminal 1–8 on the selected screen. Tab: next screen.</summary>
+    /// <summary>F1–F8: pin / take down terminal 1–8 on the selected screen (or all). Tab: next screen. A: all screens.</summary>
     public bool HandleKey(Key key, KeyModifiers mods)
     {
         if (key is >= Key.F1 and <= Key.F8)
         {
             var i = key - Key.F1;
             if (i < Sources.Count) _ = Primary(Sources[i]);
+            return true;
+        }
+        if (key == Key.A && mods == KeyModifiers.None)
+        {
+            AllScreens = !AllScreens;
             return true;
         }
         if (key == Key.Tab && mods == KeyModifiers.None && Screens.Count > 1)
@@ -192,7 +250,12 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
             tab.Update(info, frame);
         }
         SelectedScreen = Screens.FirstOrDefault(s => s.Id == selectedId) ?? Screens.FirstOrDefault();
-        foreach (var t in Screens) t.IsSelected = t == SelectedScreen;
+        foreach (var t in Screens)
+        {
+            t.IsSelected = t == SelectedScreen;
+            t.IsTarget = AllScreens || t.IsSelected;
+        }
+        OnPropertyChanged(nameof(TargetText));
 
         // Terminals (sources)
         var screenId = SelectedScreen?.Id ?? "";
@@ -204,7 +267,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
         for (var i = 0; i < Sources.Count; i++)
         {
             var info = snap.Sources.First(s => s.Key == Sources[i].Key);
-            Sources[i].Update(info, screenId, i);
+            Sources[i].Update(info, screenId, i, snap.Screens);
         }
         PreviewSource = Sources.FirstOrDefault(s => s.Key == PreviewSource?.Key);
         foreach (var s in Sources) s.IsPreviewed = s == PreviewSource;
@@ -226,14 +289,14 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
                 { Master: MasterMode.Black } => "Black on screen",
                 { Master: MasterMode.Logo } => "Logo on screen",
                 { Items.Count: 0 } => Branding.LogoWhenIdle ? "Nothing live · showing the logo screen" : "Nothing live",
-                _ => string.Join("  ·  ", frame!.Items.Select(i => $"{(i.Follows ? "Pinned" : "Taken")} · {i.SourceLabel}")),
+                _ => "",
             };
+            OnAir.Clear();
+            if (frame is { Master: MasterMode.None })
+                foreach (var i in frame.Items) OnAir.Add(new LiveItemChip(i));
+            OnPropertyChanged(nameof(HasOnAir));
         }
-
-        // Other screens
-        OtherScreens.Clear();
-        foreach (var s in snap.Screens.Where(s => s.Id != SelectedScreen?.Id))
-            OtherScreens.Add(new MiniScreen(s, snap.FrameFor(s.Id)));
+        OnPropertyChanged(nameof(CanClear));
 
         UpdatePreview();
         SyncExtras();
@@ -265,6 +328,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
     }
 }
 
+/// <summary>A screen chip across the top: name, type, status and a small live picture.</summary>
 public sealed partial class ScreenTab(string id) : ObservableObject
 {
     public string Id => id;
@@ -273,18 +337,69 @@ public sealed partial class ScreenTab(string id) : ObservableObject
     [ObservableProperty] private ScreenKind _kind;
     [ObservableProperty] private bool _isLive;
     [ObservableProperty] private bool _isSelected;
-    public string Icon => Kind == ScreenKind.Stage ? "stage" : "monitor";
+    [ObservableProperty] private bool _isTarget;
+    [ObservableProperty] private ScreenFrame? _frame;
+    [ObservableProperty] private string _status = "";
+    [ObservableProperty] private bool _isCovered;
+    public string Icon => Kind == ScreenKind.Stage ? "stage" : Kind == ScreenKind.Broadcast ? "broadcast" : "monitor";
+    public string KindText => Kind switch { ScreenKind.Stage => "Stage", ScreenKind.Broadcast => "Stream", _ => "Audience" };
+    public bool IsIdle => !IsLive && !IsCovered;
+
+    /// <summary>A short name for the dots on each terminal's row ("Main", "Stage", "Broadcast").</summary>
+    public static string Short(string name)
+    {
+        var first = name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? name;
+        return first.Length > 9 ? first[..9] : first;
+    }
 
     public void Update(ScreenInfo info, ScreenFrame? frame)
     {
         Name = info.Name;
         Kind = info.Kind;
+        Frame = frame;
         Sub = $"{(info.Kind == ScreenKind.Stage ? "Stage look" : "Full themes")} · {(info.Display == 0 ? "window" : $"display {info.Display}")}";
         IsLive = frame is { Master: MasterMode.None, Items.Count: > 0 };
+        IsCovered = frame?.Master is MasterMode.Logo or MasterMode.Black;
+        Status = frame switch
+        {
+            { Master: MasterMode.Black } => "Black",
+            { Master: MasterMode.Logo } => "Logo",
+            { Items.Count: > 0 } f => "Live · " + f.Items.Count switch { 1 => f.Items[0].SourceLabel.Split(" · ")[0], var n => n + " things" },
+            _ => "Ready",
+        };
         OnPropertyChanged(nameof(Icon));
+        OnPropertyChanged(nameof(KindText));
+        OnPropertyChanged(nameof(IsIdle));
     }
 }
 
+/// <summary>One screen's dot on a terminal's row: live there, held back (standby), or not on it.</summary>
+public sealed class RouteDot(string sourceKey, string screenId, string label, string screenName, RouteState state)
+{
+    public string SourceKey => sourceKey;
+    public string ScreenId => screenId;
+    public string Label => label;
+    public bool IsLive => state == RouteState.Live;
+    public bool IsStandby => state == RouteState.Standby;
+    public string Tip => state switch
+    {
+        RouteState.Live => $"On {screenName}: click to take it down",
+        RouteState.Standby => $"Taken down from {screenName}: click to bring it back",
+        _ => $"Not on {screenName}: click to put it live there",
+    };
+}
+
+/// <summary>One thing on the air on the screen being looked at, with a button to take it off.</summary>
+public sealed class LiveItemChip(LayerItem item)
+{
+    public string SourceKey => item.SourceKey;
+    public string Label => item.SourceLabel.Split(" · ")[0];
+    public string What => item.Content.Label ?? item.Content.Text;
+    public string Icon => Icons.ForSection(item.Section);
+    public string How => item.Follows ? "Pinned" : "Taken";
+}
+
+/// <summary>A terminal's row: what it is sending, which screens it is on, and its pin button.</summary>
 public sealed partial class SourceCard(string key) : ObservableObject
 {
     public string Key => key;
@@ -299,6 +414,7 @@ public sealed partial class SourceCard(string key) : ObservableObject
     [ObservableProperty] private bool _isPreviewed;
     [ObservableProperty] private string _shortcut = "";
     [ObservableProperty] private bool _hasContent;
+    [ObservableProperty] private IReadOnlyList<RouteDot> _dots = [];
 
     public bool IsLive => State == RouteState.Live;
     public bool IsStandby => State == RouteState.Standby;
@@ -334,7 +450,7 @@ public sealed partial class SourceCard(string key) : ObservableObject
         OnPropertyChanged(nameof(StateText));
     }
 
-    public void Update(SourceInfo info, string screenId, int index)
+    public void Update(SourceInfo info, string screenId, int index, IReadOnlyList<ScreenInfo> screens)
     {
         Info = info;
         Title = Sections.Get(info.Section).Title;
@@ -345,20 +461,8 @@ public sealed partial class SourceCard(string key) : ObservableObject
         Online = info.Online;
         State = info.RouteOn(screenId);
         Shortcut = index < 8 ? $"F{index + 1}" : "";
+        var dots = screens.Select(s => new RouteDot(info.Key, s.Id, ScreenTab.Short(s.Name), s.Name, info.RouteOn(s.Id))).ToList();
+        if (Dots.Count != dots.Count || Dots.Zip(dots).Any(p => p.First.IsLive != p.Second.IsLive || p.First.IsStandby != p.Second.IsStandby || p.First.Label != p.Second.Label))
+            Dots = dots;
     }
-}
-
-public sealed class MiniScreen(ScreenInfo info, ScreenFrame? frame)
-{
-    public string Name => info.Name;
-    public ScreenKind Kind => info.Kind;
-    public ScreenFrame? Frame => frame;
-    public string Info => frame switch
-    {
-        { Master: MasterMode.Black } => "Black",
-        { Master: MasterMode.Logo } => "Logo",
-        { Items.Count: 0 } => "Idle",
-        _ => string.Join(" · ", frame!.Items.Select(i => i.SourceLabel)),
-    };
-    public string Display => info.Display == 0 ? "Window" : $"Display {info.Display}";
 }

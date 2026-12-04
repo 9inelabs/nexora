@@ -5,26 +5,53 @@
              x:Class="Nexora.App.Views.LiveOutputView"
              x:DataType="vm:LiveOutputViewModel">
   <UserControl.Styles>
-    <Style Selector="Button.screentab">
+    <!-- Screen chips across the top -->
+    <Style Selector="Button.screenchip">
       <Setter Property="Background" Value="{StaticResource Surface1}" />
       <Setter Property="BorderBrush" Value="{StaticResource Line}" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Padding" Value="14,9" />
-      <Setter Property="Margin" Value="0,0,10,0" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="6,6,12,6" />
+      <Setter Property="Margin" Value="0,0,8,0" />
     </Style>
-    <Style Selector="Button.screentab.selected">
-      <Setter Property="BorderBrush" Value="{StaticResource Text1}" />
+    <Style Selector="Button.screenchip.target">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
     </Style>
-    <Style Selector="Button.screentab.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="BorderBrush" Value="{StaticResource Text1}" />
+    <Style Selector="Button.screenchip.target:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
     </Style>
+    <Style Selector="Button.screenchip.selected">
+      <Setter Property="Background" Value="{StaticResource TintAccent}" />
+    </Style>
+    <Style Selector="ToggleButton.allscreens">
+      <Setter Property="Background" Value="{StaticResource Surface1}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="Foreground" Value="{StaticResource Text2}" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.allscreens:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource TintAccent}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="ToggleButton.allscreens:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource TintAccent}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
+
+    <!-- Terminal rows -->
     <Style Selector="Border.source">
       <Setter Property="Background" Value="{StaticResource Surface2}" />
       <Setter Property="BorderBrush" Value="{StaticResource Line}" />
       <Setter Property="BorderThickness" Value="1.5" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Padding" Value="12" />
-      <Setter Property="Margin" Value="0,0,0,10" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="10" />
+      <Setter Property="Margin" Value="0,0,0,8" />
     </Style>
     <Style Selector="Border.source.live">
       <Setter Property="BorderBrush" Value="{StaticResource Pinned}" />
@@ -35,23 +62,73 @@
     <Style Selector="Border.source.offline">
       <Setter Property="Opacity" Value="0.6" />
     </Style>
-    <Style Selector="Button.quick">
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="Padding" Value="6,10" />
-      <Setter Property="Background" Value="{StaticResource Surface2}" />
+    <Style Selector="Button.routedot">
+      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Background" Value="{StaticResource Surface3}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+      <Setter Property="Foreground" Value="{StaticResource Text3}" />
+      <Setter Property="Margin" Value="0,0,3,3" />
     </Style>
-    <Style Selector="Button.quick.active">
+    <Style Selector="Button.routedot.live">
+      <Setter Property="Background" Value="{StaticResource TintLive}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Live}" />
+      <Setter Property="Foreground" Value="{StaticResource Live}" />
+    </Style>
+    <Style Selector="Button.routedot.live:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{StaticResource Live}" />
+      <Setter Property="Foreground" Value="{StaticResource Live}" />
+    </Style>
+    <Style Selector="Button.routedot.standby">
+      <Setter Property="BorderBrush" Value="{StaticResource Warn}" />
+      <Setter Property="Foreground" Value="{StaticResource Warn}" />
+    </Style>
+    <Style Selector="Button.routedot.standby:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{StaticResource Warn}" />
+      <Setter Property="Foreground" Value="{StaticResource Warn}" />
+    </Style>
+
+    <!-- On-air chips and the clear bar -->
+    <Style Selector="Border.onairchip">
+      <Setter Property="Background" Value="{StaticResource TintLive}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Live}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="8,3,3,3" />
+      <Setter Property="Margin" Value="0,0,6,6" />
+    </Style>
+    <Style Selector="Button.clear">
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Background" Value="{StaticResource Surface2}" />
+      <Setter Property="Margin" Value="0,0,6,6" />
+    </Style>
+    <Style Selector="Button.clear.active">
       <Setter Property="Background" Value="{StaticResource TintAccent}" />
       <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
       <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="Button.clear.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
+
+    <!-- Tools column -->
+    <Style Selector="Button.quick">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="6,8" />
+      <Setter Property="Background" Value="{StaticResource Surface2}" />
     </Style>
     <Style Selector="Border.mediarow">
       <Setter Property="Background" Value="{StaticResource Surface2}" />
       <Setter Property="BorderBrush" Value="{StaticResource Line}" />
       <Setter Property="BorderThickness" Value="1.5" />
-      <Setter Property="CornerRadius" Value="10" />
-      <Setter Property="Padding" Value="8" />
-      <Setter Property="Margin" Value="0,0,0,8" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="6" />
+      <Setter Property="Margin" Value="0,0,0,6" />
     </Style>
     <Style Selector="Border.mediarow.on">
       <Setter Property="BorderBrush" Value="{StaticResource Live}" />
@@ -70,53 +147,90 @@
   </UserControl.Styles>
 
   <Grid RowDefinitions="Auto,*" Margin="{DynamicResource PadPage}">
-    <!-- Screens -->
-    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14">
-      <ItemsControl ItemsSource="{Binding Screens}">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:ScreenTab">
-            <Button Classes="screentab" Classes.selected="{Binding IsSelected}"
-                    Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).SelectScreenCommand}" CommandParameter="{Binding}">
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <c:Icon Kind="{Binding Icon}" Width="19" Height="19" Foreground="{StaticResource Text2}" VerticalAlignment="Center" />
-                <StackPanel HorizontalAlignment="Left">
-                  <TextBlock Text="{Binding Name}" FontWeight="Bold" HorizontalAlignment="Left" />
-                  <TextBlock Text="{Binding Sub}" Classes="faint small" HorizontalAlignment="Left" />
-                </StackPanel>
-                <Border Classes="chip live" IsVisible="{Binding IsLive}" Margin="6,0,0,0">
-                  <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="LIVE" /></StackPanel>
-                </Border>
-              </StackPanel>
-            </Button>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+    <!-- Screens: one compact chip each, with its live picture and state -->
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <StackPanel Orientation="Horizontal">
+          <ItemsControl ItemsSource="{Binding Screens}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ScreenTab">
+                <Button Classes="screenchip" Classes.target="{Binding IsTarget}" Classes.selected="{Binding IsSelected}"
+                        ToolTip.Tip="{Binding Sub}"
+                        Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).SelectScreenCommand}" CommandParameter="{Binding}">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Border Width="88" Height="50" CornerRadius="6" ClipToBounds="True" Background="#000000">
+                      <c:ScreenView Frame="{Binding Frame}" Kind="{Binding Kind}" Animate="False"
+                                    Branding="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).Branding}" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center" Spacing="3" MinWidth="96">
+                      <TextBlock Text="{Binding Name}" FontWeight="Bold" HorizontalAlignment="Left" MaxWidth="150" TextTrimming="CharacterEllipsis" />
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Panel Width="7" Height="7" VerticalAlignment="Center">
+                          <Ellipse Fill="{StaticResource Live}" IsVisible="{Binding IsLive}" />
+                          <Ellipse Fill="{StaticResource Warn}" IsVisible="{Binding IsCovered}" />
+                          <Ellipse Fill="{StaticResource Text3}" IsVisible="{Binding IsIdle}" />
+                        </Panel>
+                        <TextBlock Text="{Binding Status}" Classes="small muted" MaxWidth="140" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding KindText}" Classes="eyebrow" FontSize="10" HorizontalAlignment="Left" />
+                    </StackPanel>
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ToggleButton Classes="allscreens" IsChecked="{Binding AllScreens}" ToolTip.Tip="Pin, take, clear, Logo and Black on every screen at once (key A)">
+            <StackPanel Spacing="4" HorizontalAlignment="Center">
+              <c:Icon Kind="monitor" Width="16" Height="16" HorizontalAlignment="Center" />
+              <TextBlock Text="All screens" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+        </StackPanel>
+      </ScrollViewer>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
         <Border Classes="chip">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <c:Icon Kind="network" Width="13" Height="13" Foreground="{StaticResource Text2}" />
             <TextBlock Text="{Binding ConnectedText}" />
           </StackPanel>
         </Border>
-        <Border Classes="chip ok" Classes.bad="{Binding !OutputOk}" IsVisible="{Binding IsLocal}">
-          <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="{Binding OutputStatus}" /></StackPanel>
-        </Border>
-        <TextBlock Text="{Binding Clock}" Classes="mono muted" VerticalAlignment="Center" Margin="6,0,0,0" />
+        <Button Classes="ghost" Padding="0" IsVisible="{Binding IsLocal}" ToolTip.Tip="Output windows">
+          <Border Classes="chip ok" Classes.bad="{Binding !OutputOk}">
+            <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="{Binding OutputStatus}" /></StackPanel>
+          </Border>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <StackPanel Spacing="10" Width="280">
+                <TextBlock Classes="h3" Text="Output windows" />
+                <TextBlock Classes="faint small" TextWrapping="Wrap"
+                           Text="The screens run as their own program, so they keep their picture even if this control screen closes or freezes. Which display each screen uses is in Settings › Screens &amp; outputs." />
+                <Button Classes="small" HorizontalAlignment="Left" Command="{Binding RestartOutputCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <c:Icon Kind="refresh" Width="13" Height="13" />
+                    <TextBlock Text="Restart output windows" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <TextBlock Text="{Binding Clock}" Classes="mono muted" VerticalAlignment="Center" Margin="4,0,0,0" />
       </StackPanel>
     </Grid>
 
-    <Grid Grid.Row="1" c:Panels.Name="liveoutput" ColumnDefinitions="260,10,*,10,260">
+    <Grid Grid.Row="1" c:Panels.Name="liveoutput2" ColumnDefinitions="292,10,*,10,330">
       <GridSplitter Grid.Column="1" />
       <GridSplitter Grid.Column="3" />
+
       <!-- Terminals -->
-      <Border Classes="card" Padding="14">
+      <Border Classes="card" Padding="12">
         <Grid RowDefinitions="Auto,*">
-          <Grid ColumnDefinitions="*,Auto" Margin="2,0,2,12">
+          <Grid ColumnDefinitions="*,Auto" Margin="2,0,2,10">
             <TextBlock Classes="h3" Text="Terminals" />
-            <TextBlock Grid.Column="1" Classes="eyebrow" Text="F1–F8" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Classes="eyebrow" Text="F1–F8 PIN" VerticalAlignment="Center" />
           </Grid>
           <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel>
@@ -126,43 +240,39 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SourceCard">
                     <Border Classes="source" Classes.live="{Binding IsLive}" Classes.previewed="{Binding IsPreviewed}" Classes.offline="{Binding IsOffline}">
-                      <StackPanel Spacing="10">
-                        <Grid ColumnDefinitions="Auto,10,*,Auto">
-                          <Border Width="32" Height="32" CornerRadius="8" Background="{StaticResource Surface3}">
-                            <c:Icon Kind="{Binding Icon}" Width="16" Height="16" Foreground="{StaticResource Text2}" />
-                          </Border>
-                          <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Title}" FontWeight="Bold" />
-                            <TextBlock Text="{Binding Sub}" Classes="faint small" TextWrapping="Wrap" />
-                          </StackPanel>
-                          <StackPanel Grid.Column="3" Spacing="4" HorizontalAlignment="Right">
-                            <Border Classes="chip pinned" IsVisible="{Binding IsLive}">
-                              <StackPanel Orientation="Horizontal" Spacing="4">
-                                <c:Icon Kind="pin" Width="11" Height="11" Foreground="{StaticResource Pinned}" />
-                                <TextBlock Text="Pinned" />
-                              </StackPanel>
+                      <StackPanel Spacing="8">
+                        <Button Classes="ghost" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" ToolTip.Tip="Show in Preview"
+                                Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).PreviewCommand}" CommandParameter="{Binding}">
+                          <Grid ColumnDefinitions="Auto,8,*,Auto" RowDefinitions="Auto,Auto">
+                            <Border Grid.RowSpan="2" Width="28" Height="28" CornerRadius="7" Background="{StaticResource Surface3}" VerticalAlignment="Top">
+                              <c:Icon Kind="{Binding Icon}" Width="14" Height="14" Foreground="{StaticResource Text2}" />
                             </Border>
-                            <Border Classes="chip warn" IsVisible="{Binding IsStandby}"><TextBlock Text="Standby" /></Border>
-                            <Border Classes="chip bad" IsVisible="{Binding IsOffline}"><TextBlock Text="Offline" /></Border>
-                            <TextBlock Text="{Binding Shortcut}" Classes="mono faint small" HorizontalAlignment="Right" />
-                          </StackPanel>
-                        </Grid>
-                        <Border Classes="well">
-                          <TextBlock Text="{Binding Current}" Classes="muted small" TextTrimming="CharacterEllipsis" />
-                        </Border>
-                        <Grid ColumnDefinitions="*,8,*">
-                          <Button Classes="small pin" Classes.takedown="{Binding IsLive}" Classes.warn="{Binding IsStandby}" HorizontalAlignment="Stretch"
+                            <TextBlock Grid.Column="2" Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="3" Text="{Binding Shortcut}" Classes="mono faint small" VerticalAlignment="Center" Margin="6,0,0,0" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Text="{Binding Current}" Classes="muted small" TextTrimming="CharacterEllipsis" />
+                          </Grid>
+                        </Button>
+                        <Grid ColumnDefinitions="*,Auto">
+                          <ItemsControl ItemsSource="{Binding Dots}" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:RouteDot">
+                                <Button Classes="routedot" Classes.live="{Binding IsLive}" Classes.standby="{Binding IsStandby}"
+                                        Content="{Binding Label}" ToolTip.Tip="{Binding Tip}"
+                                        Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).ToggleRouteCommand}" CommandParameter="{Binding}" />
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <Button Grid.Column="1" Classes="small pin" Classes.takedown="{Binding IsLive}" Classes.warn="{Binding IsStandby}" VerticalAlignment="Top"
                                   Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).PrimaryCommand}" CommandParameter="{Binding}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                              <c:Icon Kind="{Binding PrimaryIcon}" Width="13" Height="13" />
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <c:Icon Kind="{Binding PrimaryIcon}" Width="12" Height="12" />
                               <TextBlock Text="{Binding PrimaryLabel}" />
                             </StackPanel>
                           </Button>
-                          <Button Grid.Column="2" Classes="small" HorizontalAlignment="Stretch" Content="Preview"
-                                  Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).PreviewCommand}" CommandParameter="{Binding}" />
                         </Grid>
-                        <StackPanel Orientation="Horizontal" Spacing="14" IsVisible="{Binding !IsNotRouted}">
-                          <Button Classes="link small" Content="Stop routing to this screen"
+                        <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding !IsNotRouted}">
+                          <Button Classes="link small" Content="Stop routing here"
                                   Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).UnrouteCommand}" CommandParameter="{Binding}" />
                         </StackPanel>
                         <Button Classes="link small" Content="Remove from list" IsVisible="{Binding IsOffline}"
@@ -177,210 +287,282 @@
         </Grid>
       </Border>
 
-      <!-- Preview / Program -->
+      <!-- Preview | Live, GO LIVE / CLEAR, what is on air, and the clear bar -->
       <Border Grid.Column="2" Classes="card" Padding="{DynamicResource PadCard}">
-        <Grid RowDefinitions="Auto,Auto,Auto,*">
-          <Grid ColumnDefinitions="*,16,*">
-            <StackPanel Spacing="10">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Ellipse Width="7" Height="7" Fill="{StaticResource PreviewBrush}" VerticalAlignment="Center" />
-                <TextBlock Classes="eyebrow" Foreground="{StaticResource PreviewBrush}" Text="PREVIEW" />
-              </StackPanel>
-              <Border CornerRadius="10" ClipToBounds="True" BorderBrush="{StaticResource PreviewBrush}" BorderThickness="1.5">
-                <c:ScreenView Frame="{Binding PreviewFrame}" Kind="{Binding ProgramKind}" Branding="{Binding Branding}" />
-              </Border>
-              <TextBlock Text="{Binding PreviewInfo}" Classes="faint small" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <StackPanel Grid.Column="2" Spacing="10">
-              <Grid ColumnDefinitions="Auto,*,Auto">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="*,14,*">
+              <StackPanel Spacing="8">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Ellipse Width="7" Height="7" Fill="{StaticResource Live}" VerticalAlignment="Center" />
-                  <TextBlock Classes="eyebrow" Foreground="{StaticResource Live}" Text="PROGRAM" />
-                  <TextBlock Classes="eyebrow" Foreground="{StaticResource Live}" Text="{Binding SelectedScreen.Name, FallbackValue=''}" />
+                  <Ellipse Width="7" Height="7" Fill="{StaticResource PreviewBrush}" VerticalAlignment="Center" />
+                  <TextBlock Classes="eyebrow" Foreground="{StaticResource PreviewBrush}" Text="PREVIEW" />
                 </StackPanel>
-                <Border Grid.Column="2" Classes="chip live" IsVisible="{Binding ProgramIsLive}">
-                  <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="ON AIR" /></StackPanel>
+                <Border CornerRadius="10" ClipToBounds="True" BorderBrush="{StaticResource PreviewBrush}" BorderThickness="1.5">
+                  <c:ScreenView Frame="{Binding PreviewFrame}" Kind="{Binding ProgramKind}" Branding="{Binding Branding}" />
                 </Border>
-              </Grid>
-              <Border CornerRadius="10" ClipToBounds="True" BorderBrush="{StaticResource Live}" BorderThickness="1.5">
-                <c:ScreenView Frame="{Binding ProgramFrame}" Kind="{Binding ProgramKind}" Branding="{Binding Branding}"
-                              ScreenName="{Binding SelectedScreen.Name, FallbackValue=''}" />
-              </Border>
-              <TextBlock Text="{Binding ProgramInfo}" Classes="faint small" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-          </Grid>
-
-          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,16,0,0">
-            <TextBlock Classes="muted small" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0"
-                       Text="Pin a terminal live and its changes go straight to this screen. Or preview it and press Take to program for a one-off." />
-            <Button Grid.Column="1" Classes="onair big" Content="Take to program" Command="{Binding TakeCommand}" IsEnabled="{Binding CanTake}" />
-          </Grid>
-
-          <Border Grid.Row="2" Classes="hairline" Margin="0,18" />
-
-          <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Margin="0,0,-8,0" Padding="0,0,8,0">
-          <Grid RowDefinitions="Auto,*">
-            <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="4" Margin="0,0,0,12">
-              <Button Classes="tab" Classes.selected="{Binding TabMedia}" Command="{Binding ShowTabCommand}" CommandParameter="0">
-                <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="film" Width="13" Height="13" /><TextBlock Text="Video &amp; pictures" /></StackPanel>
-              </Button>
-              <Button Classes="tab" Classes.selected="{Binding TabCameras}" Command="{Binding ShowTabCommand}" CommandParameter="1">
-                <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="camera" Width="13" Height="13" /><TextBlock Text="Cameras" /></StackPanel>
-              </Button>
-              <Button Classes="tab" Classes.selected="{Binding TabBroadcast}" Command="{Binding ShowTabCommand}" CommandParameter="2">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <c:Icon Kind="broadcast" Width="13" Height="13" /><TextBlock Text="Record &amp; stream" />
-                  <Ellipse Width="7" Height="7" Fill="{StaticResource Live}" VerticalAlignment="Center" IsVisible="{Binding Recording}" />
-                  <Ellipse Width="7" Height="7" Fill="{StaticResource Live}" VerticalAlignment="Center" IsVisible="{Binding Streaming}" />
-                </StackPanel>
-              </Button>
-              <Button Classes="tab" Classes.selected="{Binding TabService}" Command="{Binding ShowTabCommand}" CommandParameter="3">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <c:Icon Kind="shield" Width="13" Height="13" /><TextBlock Text="Service" />
-                  <Border Classes="chip warn" IsVisible="{Binding Rehearsal}"><TextBlock Text="REHEARSAL" /></Border>
-                </StackPanel>
-              </Button>
-            </WrapPanel>
-
-            <!-- Video & pictures -->
-            <Grid Grid.Row="1" ColumnDefinitions="*,12,Auto" IsVisible="{Binding TabMedia}">
-              <Grid RowDefinitions="Auto,*">
-                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-                  <TextBlock Classes="faint small" VerticalAlignment="Center" TextWrapping="Wrap"
-                             Text="{Binding AddStatus}" />
-                  <Button Grid.Column="1" x:Name="AddMediaButton" Classes="small" IsEnabled="{Binding !Adding}">
-                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="plus" Width="12" Height="12" /><TextBlock Text="Add videos or pictures" /></StackPanel>
-                  </Button>
-                </Grid>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MinHeight="120">
-                  <StackPanel>
-                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding NoMedia}"
-                               Text="No videos yet. Add the day's videos and pictures here. They are copied onto this PC and checked, so a network drop cannot stop them." />
-                    <ItemsControl ItemsSource="{Binding Media}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:MediaItem">
-                          <Border Classes="mediarow" Classes.on="{Binding IsOn}">
-                            <Grid ColumnDefinitions="Auto,12,*,Auto">
-                              <Button Classes="ghost" Padding="0" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).PickMediaCommand}" CommandParameter="{Binding}">
-                                <Border Width="96" Height="54" CornerRadius="6" ClipToBounds="True" Background="{StaticResource Surface3}">
-                                  <Panel>
-                                    <c:Icon Kind="{Binding Icon}" Width="18" Height="18" Foreground="{StaticResource Text3}" />
-                                    <Image Source="{Binding Thumb}" Stretch="UniformToFill" />
-                                  </Panel>
-                                </Border>
-                              </Button>
-                              <Button Grid.Column="2" Classes="ghost" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                      Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).PickMediaCommand}" CommandParameter="{Binding}">
-                                <StackPanel Spacing="3">
-                                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                  <TextBlock Text="{Binding Details}" Classes="faint small mono" />
-                                  <TextBlock Text="{Binding Problem}" Classes="small" Foreground="{StaticResource Warn}" TextWrapping="Wrap" IsVisible="{Binding HasProblem}" />
-                                </StackPanel>
-                              </Button>
-                              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <Border Classes="chip live" IsVisible="{Binding IsOn}"><TextBlock Text="ON" /></Border>
-                                <Button Classes="ghost small" Padding="6" ToolTip.Tip="Move up" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).MoveMediaUpCommand}" CommandParameter="{Binding}">
-                                  <c:Icon Kind="arrowup" Width="13" Height="13" />
-                                </Button>
-                                <Button Classes="ghost small" Padding="6" ToolTip.Tip="Remove" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).RemoveMediaCommand}" CommandParameter="{Binding}">
-                                  <c:Icon Kind="trash" Width="13" Height="13" />
-                                </Button>
-                              </StackPanel>
-                            </Grid>
-                          </Border>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                <TextBlock Text="{Binding PreviewInfo}" Classes="faint small" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="8">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Width="7" Height="7" Fill="{StaticResource Live}" VerticalAlignment="Center" />
+                    <TextBlock Classes="eyebrow" Foreground="{StaticResource Live}" Text="LIVE" />
+                    <TextBlock Classes="eyebrow" Foreground="{StaticResource Live}" Text="{Binding SelectedScreen.Name, FallbackValue=''}" />
                   </StackPanel>
-                </ScrollViewer>
-              </Grid>
+                  <Border Grid.Column="2" Classes="chip live" IsVisible="{Binding ProgramIsLive}">
+                    <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="ON AIR" /></StackPanel>
+                  </Border>
+                </Grid>
+                <Border CornerRadius="10" ClipToBounds="True" BorderBrush="{StaticResource Live}" BorderThickness="1.5">
+                  <c:ScreenView Frame="{Binding ProgramFrame}" Kind="{Binding ProgramKind}" Branding="{Binding Branding}"
+                                ScreenName="{Binding SelectedScreen.Name, FallbackValue=''}" />
+                </Border>
+                <TextBlock Text="{Binding ProgramInfo}" Classes="faint small" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Grid>
 
-              <StackPanel Grid.Column="2" Spacing="10" Width="270">
-                <Border Classes="well" Padding="12">
+            <Grid ColumnDefinitions="*,14,*">
+              <Button Classes="onair big" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding TakeCommand}" IsEnabled="{Binding CanTake}"
+                      ToolTip.Tip="Put what is in Preview on the screen (a one-off take; pin a terminal to follow it live)">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <c:Icon Kind="play" Width="15" Height="15" />
+                  <TextBlock Text="GO LIVE" FontWeight="Bold" />
+                  <TextBlock Text="{Binding TargetText, StringFormat='· {0}'}" Opacity="0.8" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="2" Classes="takedown big" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ClearAllCommand}" IsEnabled="{Binding CanClear}"
+                      ToolTip.Tip="Take everything off (words, media, camera, lower thirds); pins stay ready">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <c:Icon Kind="clear" Width="15" Height="15" />
+                  <TextBlock Text="CLEAR" FontWeight="Bold" />
+                  <TextBlock Text="{Binding TargetText, StringFormat='· {0}'}" Opacity="0.8" />
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <!-- On air now -->
+            <StackPanel Spacing="6">
+              <TextBlock Classes="eyebrow" Text="ON AIR NOW" />
+              <TextBlock Classes="faint small" Text="Nothing is on this screen." IsVisible="{Binding !HasOnAir}" />
+              <ItemsControl ItemsSource="{Binding OnAir}" IsVisible="{Binding HasOnAir}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:LiveItemChip">
+                    <Border Classes="onairchip" ToolTip.Tip="{Binding What}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <c:Icon Kind="{Binding Icon}" Width="12" Height="12" Foreground="{StaticResource Live}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding How}" Classes="faint small" VerticalAlignment="Center" />
+                        <Button Classes="ghost small" Padding="4" ToolTip.Tip="Take this off"
+                                Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).TakeOffCommand}" CommandParameter="{Binding}">
+                          <c:Icon Kind="x" Width="11" Height="11" />
+                        </Button>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <!-- Clear bar: always here -->
+            <Border Classes="well" Padding="10,10,4,4">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="eyebrow" Text="CLEAR" />
+                  <TextBlock Grid.Column="1" Classes="faint small" Text="{Binding TargetText, StringFormat='On {0}'}" Margin="0,0,6,0" />
+                </Grid>
+                <WrapPanel>
+                  <Button Classes="clear takedown" Command="{Binding ClearAllCommand}" ToolTip.Tip="Everything off">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="clear" Width="12" Height="12" /><TextBlock Text="All" /></StackPanel>
+                  </Button>
+                  <Button Classes="clear" Command="{Binding ClearTextCommand}" ToolTip.Tip="Scripture and lyrics off">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="x" Width="12" Height="12" /><TextBlock Text="Words" /></StackPanel>
+                  </Button>
+                  <Button Classes="clear" Command="{Binding ClearMediaCommand}" ToolTip.Tip="Video, picture or stream off">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="film" Width="12" Height="12" /><TextBlock Text="Media" /></StackPanel>
+                  </Button>
+                  <Button Classes="clear" Command="{Binding ClearCameraLayerCommand}" ToolTip.Tip="Camera off">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="camera" Width="12" Height="12" /><TextBlock Text="Camera" /></StackPanel>
+                  </Button>
+                  <Button Classes="clear" Command="{Binding ClearOverlaysCommand}" ToolTip.Tip="Lower thirds, announcements, countdown and timer off">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="lowerthirds" Width="12" Height="12" /><TextBlock Text="Lower thirds &amp; notices" /></StackPanel>
+                  </Button>
+                  <Border Width="1" Height="24" Background="{StaticResource Line}" Margin="4,0,10,6" VerticalAlignment="Center" />
+                  <Button Classes="clear" Classes.active="{Binding LogoActive}" Command="{Binding LogoCommand}" ToolTip.Tip="Cover with the church logo until pressed again">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="palette" Width="12" Height="12" /><TextBlock Text="Logo" /></StackPanel>
+                  </Button>
+                  <Button Classes="clear" Classes.active="{Binding BlackActive}" Command="{Binding BlackCommand}" ToolTip.Tip="Black until pressed again">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="square" Width="12" Height="12" /><TextBlock Text="Black" /></StackPanel>
+                  </Button>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+            <TextBlock Classes="faint small" TextWrapping="Wrap"
+                       Text="Click a terminal to preview it, then GO LIVE for a one-off. Pin it (or click a screen pill) and its changes follow live. Tab picks the next screen; A works on all screens." />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <!-- Tools: media, cameras, record & stream, service -->
+      <Border Grid.Column="4" Classes="card" Padding="12">
+        <Grid RowDefinitions="Auto,*">
+          <UniformGrid Columns="4" Margin="0,0,0,10">
+            <Button Classes="tab" Classes.selected="{Binding TabMedia}" Command="{Binding ShowTabCommand}" CommandParameter="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7" ToolTip.Tip="Video &amp; pictures">
+              <StackPanel Spacing="3" HorizontalAlignment="Center"><c:Icon Kind="film" Width="14" Height="14" HorizontalAlignment="Center" /><TextBlock Text="Media" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
+            </Button>
+            <Button Classes="tab" Classes.selected="{Binding TabCameras}" Command="{Binding ShowTabCommand}" CommandParameter="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7">
+              <StackPanel Spacing="3" HorizontalAlignment="Center"><c:Icon Kind="camera" Width="14" Height="14" HorizontalAlignment="Center" /><TextBlock Text="Cameras" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
+            </Button>
+            <Button Classes="tab" Classes.selected="{Binding TabBroadcast}" Command="{Binding ShowTabCommand}" CommandParameter="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7" ToolTip.Tip="Record &amp; stream">
+              <StackPanel Spacing="3" HorizontalAlignment="Center">
+                <Panel HorizontalAlignment="Center">
+                  <c:Icon Kind="broadcast" Width="14" Height="14" />
+                  <Ellipse Width="6" Height="6" Fill="{StaticResource Live}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-6,0" IsVisible="{Binding Recording}" />
+                  <Ellipse Width="6" Height="6" Fill="{StaticResource Live}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-6,0" IsVisible="{Binding Streaming}" />
+                </Panel>
+                <TextBlock Text="Record" FontSize="11" HorizontalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="tab" Classes.selected="{Binding TabService}" Command="{Binding ShowTabCommand}" CommandParameter="3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7">
+              <StackPanel Spacing="3" HorizontalAlignment="Center">
+                <Panel HorizontalAlignment="Center">
+                  <c:Icon Kind="shield" Width="14" Height="14" />
+                  <Ellipse Width="6" Height="6" Fill="{StaticResource Warn}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-6,0" IsVisible="{Binding Rehearsal}" />
+                </Panel>
+                <TextBlock Text="Service" FontSize="11" HorizontalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </UniformGrid>
+
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,-8,0" Padding="0,0,8,0">
+            <Panel>
+              <!-- Video & pictures -->
+              <StackPanel Spacing="10" IsVisible="{Binding TabMedia}">
+                <Border Classes="well" Padding="10">
                   <StackPanel Spacing="6">
                     <Grid ColumnDefinitions="*,Auto">
                       <TextBlock Text="{Binding MediaTitle}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="1" Text="{Binding TimeLeft}" Classes="mono" FontSize="18" FontWeight="Bold"
+                      <TextBlock Grid.Column="1" Text="{Binding TimeLeft}" Classes="mono" FontSize="17" FontWeight="Bold"
                                  Foreground="{StaticResource Text1}" Classes.lowtime="{Binding TimeLow}" />
                     </Grid>
                     <ProgressBar Value="{Binding MediaProgress}" Minimum="0" Maximum="100" Height="4" MinHeight="4" IsVisible="{Binding MediaOn}" />
                     <TextBlock Text="{Binding MediaState}" Classes="faint small" TextWrapping="Wrap" />
                   </StackPanel>
                 </Border>
-                <TextBlock Classes="faint small" Text="{Binding SelectedMedia.Title, StringFormat='Picked: {0}', FallbackValue='Pick a file on the left'}" TextTrimming="CharacterEllipsis" />
-                <UniformGrid Columns="3">
-                  <Button Classes="small" Margin="0,0,4,6" HorizontalAlignment="Stretch" Command="{Binding CueCommand}" ToolTip.Tip="Hold the first frame, silent, ready to play">
-                    <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center"><c:Icon Kind="eye" Width="12" Height="12" /><TextBlock Text="Cue" /></StackPanel>
+                <TextBlock Classes="faint small" Text="{Binding SelectedMedia.Title, StringFormat='Picked: {0}', FallbackValue='Pick a file below'}" TextTrimming="CharacterEllipsis" />
+                <UniformGrid Columns="5">
+                  <Button Classes="small" Margin="0,0,3,0" Padding="2,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding CueCommand}" ToolTip.Tip="Cue: hold the first frame, silent, ready to play">
+                    <c:Icon Kind="eye" Width="13" Height="13" />
                   </Button>
-                  <Button Classes="small onair" Margin="2,0,2,6" HorizontalAlignment="Stretch" Command="{Binding PlayCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center"><c:Icon Kind="play" Width="12" Height="12" /><TextBlock Text="Play" /></StackPanel>
+                  <Button Classes="small onair" Margin="0,0,3,0" Padding="2,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding PlayCommand}" ToolTip.Tip="Play">
+                    <c:Icon Kind="play" Width="13" Height="13" />
                   </Button>
-                  <Button Classes="small" Margin="4,0,0,6" HorizontalAlignment="Stretch" Command="{Binding PauseCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center"><c:Icon Kind="pause" Width="12" Height="12" /><TextBlock Text="Pause" /></StackPanel>
+                  <Button Classes="small" Margin="0,0,3,0" Padding="2,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding PauseCommand}" ToolTip.Tip="Pause">
+                    <c:Icon Kind="pause" Width="13" Height="13" />
                   </Button>
-                  <Button Classes="small" Margin="0,0,4,0" HorizontalAlignment="Stretch" Command="{Binding RestartCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center"><c:Icon Kind="restart" Width="12" Height="12" /><TextBlock Text="Restart" /></StackPanel>
+                  <Button Classes="small" Margin="0,0,3,0" Padding="2,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding RestartCommand}" ToolTip.Tip="Restart">
+                    <c:Icon Kind="restart" Width="13" Height="13" />
                   </Button>
-                  <Button Classes="small takedown" Margin="2,0,2,0" HorizontalAlignment="Stretch" Command="{Binding StopMediaCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center"><c:Icon Kind="stop" Width="12" Height="12" /><TextBlock Text="Stop" /></StackPanel>
+                  <Button Classes="small takedown" Padding="2,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding StopMediaCommand}" ToolTip.Tip="Stop">
+                    <c:Icon Kind="stop" Width="13" Height="13" />
                   </Button>
                 </UniformGrid>
                 <Grid ColumnDefinitions="Auto,10,*" RowDefinitions="Auto,6,Auto,6,Auto,6,Auto">
                   <TextBlock Classes="flabel" Text="Volume" VerticalAlignment="Center" />
                   <Slider Grid.Column="2" Minimum="0" Maximum="100" Value="{Binding Volume}" />
-                  <TextBlock Grid.Row="2" Classes="flabel" Text="Fade (ms)" VerticalAlignment="Center" />
+                  <TextBlock Grid.Row="2" Classes="flabel" Text="Fade in/out" VerticalAlignment="Center" />
                   <Grid Grid.Row="2" Grid.Column="2" ColumnDefinitions="*,6,*">
-                    <ComboBox ItemsSource="{x:Static vm:LiveOutputViewModel.FadeChoices}" SelectedItem="{Binding FadeInMs}" HorizontalAlignment="Stretch" ToolTip.Tip="Fade in" />
-                    <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:LiveOutputViewModel.FadeChoices}" SelectedItem="{Binding FadeOutMs}" HorizontalAlignment="Stretch" ToolTip.Tip="Fade out" />
+                    <ComboBox ItemsSource="{x:Static vm:LiveOutputViewModel.FadeChoices}" SelectedItem="{Binding FadeInMs}" HorizontalAlignment="Stretch" ToolTip.Tip="Fade in (ms)" />
+                    <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:LiveOutputViewModel.FadeChoices}" SelectedItem="{Binding FadeOutMs}" HorizontalAlignment="Stretch" ToolTip.Tip="Fade out (ms)" />
                   </Grid>
                   <TextBlock Grid.Row="4" Classes="flabel" Text="Sound to" VerticalAlignment="Center" />
                   <ComboBox Grid.Row="4" Grid.Column="2" ItemsSource="{Binding AudioOutputs}" SelectedItem="{Binding AudioOutput}" HorizontalAlignment="Stretch" />
-                  <StackPanel Grid.Row="6" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="16">
-                    <CheckBox Content="Loop" IsChecked="{Binding MediaLoop}" />
-                    <CheckBox Content="Show words over video" IsChecked="{Binding ShowTextOverVideo}"
+                  <WrapPanel Grid.Row="6" Grid.ColumnSpan="3">
+                    <CheckBox Content="Loop" IsChecked="{Binding MediaLoop}" Margin="0,0,14,0" />
+                    <CheckBox Content="Words over video" IsChecked="{Binding ShowTextOverVideo}"
                               ToolTip.Tip="Scripture and lyrics are held back while a video plays unless this is ticked" />
-                  </StackPanel>
+                  </WrapPanel>
                 </Grid>
-                <TextBlock Classes="faint small" TextWrapping="Wrap"
-                           Text="When a video ends, the screen goes back to what was showing before. Scripture and lyrics wait behind the video unless you tick Show words over video." />
+                <Border Classes="hairline" Margin="0,2" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="faint small" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding AddStatus}" Margin="0,0,8,0" />
+                  <Button Grid.Column="1" x:Name="AddMediaButton" Classes="small" IsEnabled="{Binding !Adding}">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="plus" Width="12" Height="12" /><TextBlock Text="Add" /></StackPanel>
+                  </Button>
+                </Grid>
+                <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding NoMedia}"
+                           Text="No videos yet. Add the day's videos and pictures here. They are copied onto this PC and checked, so a network drop cannot stop them." />
+                <ItemsControl ItemsSource="{Binding Media}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MediaItem">
+                      <Border Classes="mediarow" Classes.on="{Binding IsOn}">
+                        <Grid ColumnDefinitions="Auto,8,*,Auto">
+                          <Button Classes="ghost" Padding="0" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).PickMediaCommand}" CommandParameter="{Binding}">
+                            <Border Width="64" Height="36" CornerRadius="5" ClipToBounds="True" Background="{StaticResource Surface3}">
+                              <Panel>
+                                <c:Icon Kind="{Binding Icon}" Width="15" Height="15" Foreground="{StaticResource Text3}" />
+                                <Image Source="{Binding Thumb}" Stretch="UniformToFill" />
+                              </Panel>
+                            </Border>
+                          </Button>
+                          <Button Grid.Column="2" Classes="ghost" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                  Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).PickMediaCommand}" CommandParameter="{Binding}">
+                            <StackPanel Spacing="2">
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding Details}" Classes="faint small mono" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding Problem}" Classes="small" Foreground="{StaticResource Warn}" TextWrapping="Wrap" IsVisible="{Binding HasProblem}" />
+                            </StackPanel>
+                          </Button>
+                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                            <Border Classes="chip live" IsVisible="{Binding IsOn}"><TextBlock Text="ON" /></Border>
+                            <Button Classes="ghost small" Padding="5" ToolTip.Tip="Move up" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).MoveMediaUpCommand}" CommandParameter="{Binding}">
+                              <c:Icon Kind="arrowup" Width="12" Height="12" />
+                            </Button>
+                            <Button Classes="ghost small" Padding="5" ToolTip.Tip="Remove" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).RemoveMediaCommand}" CommandParameter="{Binding}">
+                              <c:Icon Kind="trash" Width="12" Height="12" />
+                            </Button>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
               </StackPanel>
-            </Grid>
 
-            <!-- Cameras -->
-            <StackPanel Grid.Row="1" Spacing="10" IsVisible="{Binding TabCameras}">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBlock Classes="flabel" Text="On the camera layer:" VerticalAlignment="Center" />
-                  <TextBlock Text="{Binding CameraNow}" FontWeight="Bold" />
+              <!-- Cameras -->
+              <StackPanel Spacing="10" IsVisible="{Binding TabCameras}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="flabel" Text="On the camera layer" />
+                    <TextBlock Text="{Binding CameraNow}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="small" Content="Take off" Command="{Binding ClearCameraCommand}" VerticalAlignment="Center" />
+                </Grid>
+                <TextBlock Classes="faint small" TextWrapping="Wrap" Text="{Binding CameraHelp}" />
+                <ItemsControl ItemsSource="{Binding CameraPicks}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CameraPick">
+                      <Button Classes="quick" Margin="0,0,6,6" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).TakeCameraCommand}" CommandParameter="{Binding}">
+                        <StackPanel Spacing="3" HorizontalAlignment="Center">
+                          <c:Icon Kind="{Binding Icon}" Width="16" Height="16" HorizontalAlignment="Center" />
+                          <TextBlock Text="{Binding Label}" FontSize="12" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="130" />
+                          <TextBlock Text="{Binding KindText}" Classes="faint small" HorizontalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <!-- Record & stream -->
+              <StackPanel Spacing="10" IsVisible="{Binding TabBroadcast}">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="flabel" Text="Service name" />
+                  <TextBox Text="{Binding ServiceName}" />
                 </StackPanel>
-                <Button Grid.Column="1" Classes="small" Content="Take camera off" Command="{Binding ClearCameraCommand}" />
-              </Grid>
-              <TextBlock Classes="faint small" TextWrapping="Wrap" Text="{Binding CameraHelp}" />
-              <ItemsControl ItemsSource="{Binding CameraPicks}">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:CameraPick">
-                    <Button Classes="quick" Width="180" Margin="0,0,8,8" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).TakeCameraCommand}" CommandParameter="{Binding}">
-                      <StackPanel Spacing="4" HorizontalAlignment="Center">
-                        <c:Icon Kind="{Binding Icon}" Width="17" Height="17" HorizontalAlignment="Center" />
-                        <TextBlock Text="{Binding Label}" FontSize="12" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="160" />
-                        <TextBlock Text="{Binding KindText}" Classes="faint small" HorizontalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-
-            <!-- Record & stream -->
-            <StackPanel Grid.Row="1" Spacing="12" IsVisible="{Binding TabBroadcast}">
-              <Grid ColumnDefinitions="Auto,10,*">
-                <TextBlock Classes="flabel" Text="Service name" VerticalAlignment="Center" />
-                <TextBox Grid.Column="2" Text="{Binding ServiceName}" MaxWidth="360" HorizontalAlignment="Left" Width="360" />
-              </Grid>
-              <Grid ColumnDefinitions="*,14,*">
-                <Border Classes="well" Padding="12">
-                  <StackPanel Spacing="8">
+                <Border Classes="well" Padding="10">
+                  <StackPanel Spacing="6">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Ellipse Width="9" Height="9" Fill="{StaticResource Live}" IsVisible="{Binding Recording}" VerticalAlignment="Center" />
                       <TextBlock Classes="h3" Text="Recording" />
@@ -391,8 +573,8 @@
                     </Button>
                   </StackPanel>
                 </Border>
-                <Border Grid.Column="2" Classes="well" Padding="12">
-                  <StackPanel Spacing="8">
+                <Border Classes="well" Padding="10">
+                  <StackPanel Spacing="6">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Ellipse Width="9" Height="9" Fill="{StaticResource Live}" IsVisible="{Binding Streaming}" VerticalAlignment="Center" />
                       <TextBlock Classes="h3" Text="Streaming" />
@@ -403,142 +585,73 @@
                     </Button>
                   </StackPanel>
                 </Border>
-              </Grid>
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border Classes="chip ok" Classes.bad="{Binding !FpsOk}"><StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="{Binding FpsText}" /></StackPanel></Border>
-                <Border Classes="chip ok" Classes.bad="{Binding !CpuOk}"><StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="{Binding CpuText}" /></StackPanel></Border>
-                <Border Classes="chip ok" Classes.bad="{Binding !DiskOk}"><StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="{Binding DiskText}" /></StackPanel></Border>
+                <WrapPanel>
+                  <Border Classes="chip ok" Classes.bad="{Binding !FpsOk}" Margin="0,0,6,6"><StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="{Binding FpsText}" /></StackPanel></Border>
+                  <Border Classes="chip ok" Classes.bad="{Binding !CpuOk}" Margin="0,0,6,6"><StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="{Binding CpuText}" /></StackPanel></Border>
+                  <Border Classes="chip ok" Classes.bad="{Binding !DiskOk}" Margin="0,0,6,6"><StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="{Binding DiskText}" /></StackPanel></Border>
+                </WrapPanel>
+                <TextBlock Classes="faint small" TextWrapping="Wrap"
+                           Text="The recording and stream carry the Broadcast screen. Folder, sound device, quality and the stream address are in Settings › Recording &amp; streaming." />
               </StackPanel>
-              <TextBlock Classes="faint small" TextWrapping="Wrap"
-                         Text="The recording and stream carry the Broadcast screen. Folder, sound device, quality and the stream address are in Settings › Recording &amp; streaming." />
-            </StackPanel>
 
-            <!-- Service -->
-            <StackPanel Grid.Row="1" Spacing="12" IsVisible="{Binding TabService}">
-              <Grid ColumnDefinitions="*,14,*">
-                <Border Classes="well" Padding="12">
-                  <StackPanel Spacing="8">
-                    <TextBlock Classes="h3" Text="Service mode" />
+              <!-- Service -->
+              <StackPanel Spacing="10" IsVisible="{Binding TabService}">
+                <Border Classes="well" Padding="10">
+                  <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Classes="h3" Text="Service mode" VerticalAlignment="Center" />
+                      <ToggleSwitch Grid.Column="1" IsChecked="{Binding ServiceMode, Mode=OneWay}" Command="{Binding ToggleServiceModeCommand}" OnContent="" OffContent="" MinWidth="0" />
+                    </Grid>
                     <TextBlock Text="{Binding ServiceModeText}" Classes="muted small" TextWrapping="Wrap" />
-                    <ToggleSwitch IsChecked="{Binding ServiceMode, Mode=OneWay}" Command="{Binding ToggleServiceModeCommand}" OnContent="On" OffContent="Off" />
                   </StackPanel>
                 </Border>
-                <Border Grid.Column="2" Classes="well" Padding="12">
-                  <StackPanel Spacing="8">
-                    <TextBlock Classes="h3" Text="Rehearsal mode" />
+                <Border Classes="well" Padding="10">
+                  <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Classes="h3" Text="Rehearsal mode" VerticalAlignment="Center" />
+                      <ToggleSwitch Grid.Column="1" IsChecked="{Binding Rehearsal, Mode=OneWay}" Command="{Binding ToggleRehearsalCommand}" OnContent="" OffContent="" MinWidth="0" />
+                    </Grid>
                     <TextBlock Text="{Binding RehearsalText}" Classes="muted small" TextWrapping="Wrap" />
-                    <ToggleSwitch IsChecked="{Binding Rehearsal, Mode=OneWay}" Command="{Binding ToggleRehearsalCommand}" OnContent="On" OffContent="Off" />
                   </StackPanel>
                 </Border>
-              </Grid>
-              <Border Classes="well" Padding="12">
-                <StackPanel Spacing="6">
-                  <StackPanel Orientation="Horizontal" Spacing="10">
-                    <c:Icon Kind="faders" Width="15" Height="15" VerticalAlignment="Center" />
-                    <TextBlock Classes="h3" Text="NEX-Audio" VerticalAlignment="Center" />
-                    <Border Classes="chip ok" IsVisible="{Binding NexAudioArmed}">
-                      <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="Failsafe armed" /></StackPanel>
-                    </Border>
-                    <Border Classes="chip warn" IsVisible="{Binding NexAudioHandedOver}">
-                      <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="X32 running the room" /></StackPanel>
-                    </Border>
-                    <Border Classes="chip" IsVisible="{Binding NexAudioIdle}">
-                      <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="Not armed" /></StackPanel>
-                    </Border>
+                <Border Classes="well" Padding="10">
+                  <StackPanel Spacing="6">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <c:Icon Kind="faders" Width="15" Height="15" VerticalAlignment="Center" />
+                      <TextBlock Classes="h3" Text="NEX-Audio" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <WrapPanel>
+                      <Border Classes="chip ok" IsVisible="{Binding NexAudioArmed}">
+                        <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="Failsafe armed" /></StackPanel>
+                      </Border>
+                      <Border Classes="chip warn" IsVisible="{Binding NexAudioHandedOver}">
+                        <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="X32 running the room" /></StackPanel>
+                      </Border>
+                      <Border Classes="chip" IsVisible="{Binding NexAudioIdle}">
+                        <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="Not armed" /></StackPanel>
+                      </Border>
+                    </WrapPanel>
+                    <TextBlock Classes="muted small" Text="{Binding NexAudioFailsafeText}" TextWrapping="Wrap" />
+                    <TextBlock Classes="faint small" Text="{Binding NexAudioSoundText}" TextWrapping="Wrap" />
                   </StackPanel>
-                  <TextBlock Classes="muted small" Text="{Binding NexAudioFailsafeText}" TextWrapping="Wrap" />
-                  <TextBlock Classes="faint small" Text="{Binding NexAudioSoundText}" TextWrapping="Wrap" />
-                </StackPanel>
-              </Border>
-              <TextBlock Classes="flabel" Text="Message to the stage (shows on the Stage Monitor)" />
-              <Grid ColumnDefinitions="*,8,Auto,8,Auto">
+                </Border>
+                <TextBlock Classes="flabel" Text="Message to the stage" />
                 <TextBox Text="{Binding BoothText}" Watermark="e.g. Wrap up in 5 minutes" MaxLength="200" />
-                <Button Grid.Column="2" Classes="small primary" Content="Send" Command="{Binding SendBoothCommand}" />
-                <Button Grid.Column="4" Classes="small" Content="Clear" Command="{Binding ClearBoothCommand}" />
-              </Grid>
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Classes="small" Content="5 minutes" Command="{Binding BoothCommand}" CommandParameter="5 minutes" />
-                <Button Classes="small" Content="Wrap up" Command="{Binding BoothCommand}" CommandParameter="Please wrap up" />
-                <Button Classes="small" Content="Louder please" Command="{Binding BoothCommand}" CommandParameter="Mic is low, a little louder" />
-                <Button Classes="small" Content="Next song" Command="{Binding BoothCommand}" CommandParameter="Next song is ready" />
+                <Grid ColumnDefinitions="*,6,*">
+                  <Button Classes="small primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Send" Command="{Binding SendBoothCommand}" />
+                  <Button Grid.Column="2" Classes="small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Clear" Command="{Binding ClearBoothCommand}" />
+                </Grid>
+                <WrapPanel>
+                  <Button Classes="small" Margin="0,0,6,6" Content="5 minutes" Command="{Binding BoothCommand}" CommandParameter="5 minutes" />
+                  <Button Classes="small" Margin="0,0,6,6" Content="Wrap up" Command="{Binding BoothCommand}" CommandParameter="Please wrap up" />
+                  <Button Classes="small" Margin="0,0,6,6" Content="Louder please" Command="{Binding BoothCommand}" CommandParameter="Mic is low, a little louder" />
+                  <Button Classes="small" Margin="0,0,6,6" Content="Next song" Command="{Binding BoothCommand}" CommandParameter="Next song is ready" />
+                </WrapPanel>
               </StackPanel>
-            </StackPanel>
-          </Grid>
+            </Panel>
           </ScrollViewer>
         </Grid>
       </Border>
-
-      <!-- Right column -->
-      <ScrollViewer Grid.Column="4" VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="14">
-          <Border Classes="card" Padding="{DynamicResource PadCard}">
-            <StackPanel Spacing="12">
-              <TextBlock Classes="h3" Text="Quick screens" />
-              <UniformGrid Columns="2">
-                <Button Classes="quick" Classes.active="{Binding LogoActive}" Margin="0,0,4,8" Command="{Binding LogoCommand}">
-                  <StackPanel Spacing="5" HorizontalAlignment="Center">
-                    <c:Icon Kind="palette" Width="17" Height="17" HorizontalAlignment="Center" />
-                    <TextBlock Text="Logo" FontSize="12" HorizontalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-                <Button Classes="quick" Classes.active="{Binding BlackActive}" Margin="4,0,0,8" Command="{Binding BlackCommand}">
-                  <StackPanel Spacing="5" HorizontalAlignment="Center">
-                    <c:Icon Kind="square" Width="17" Height="17" HorizontalAlignment="Center" />
-                    <TextBlock Text="Black" FontSize="12" HorizontalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-                <Button Classes="quick" Margin="0,0,4,0" Command="{Binding ClearTextCommand}">
-                  <StackPanel Spacing="5" HorizontalAlignment="Center">
-                    <c:Icon Kind="x" Width="17" Height="17" HorizontalAlignment="Center" />
-                    <TextBlock Text="Clear text" FontSize="12" HorizontalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-                <Button Classes="quick" Margin="4,0,0,0" Command="{Binding ClearAllCommand}">
-                  <StackPanel Spacing="5" HorizontalAlignment="Center">
-                    <c:Icon Kind="clear" Width="17" Height="17" HorizontalAlignment="Center" />
-                    <TextBlock Text="Clear all" FontSize="12" HorizontalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-              </UniformGrid>
-              <TextBlock Classes="faint small" TextWrapping="Wrap" Text="Logo and Black cover this screen until pressed again. Pins stay as they are." />
-            </StackPanel>
-          </Border>
-
-          <ItemsControl ItemsSource="{Binding OtherScreens}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:MiniScreen">
-                <Border Classes="card" Padding="{DynamicResource PadCard}" Margin="0,0,0,14">
-                  <StackPanel Spacing="10">
-                    <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Classes="h3" Text="{Binding Name}" />
-                      <TextBlock Grid.Column="1" Classes="mono faint small" Text="{Binding Display}" VerticalAlignment="Center" />
-                    </Grid>
-                    <Border CornerRadius="8" ClipToBounds="True" BorderBrush="{StaticResource Line2}" BorderThickness="1">
-                      <c:ScreenView Frame="{Binding Frame}" Kind="{Binding Kind}" ScreenName="{Binding Name}"
-                                    Branding="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).Branding}" />
-                    </Border>
-                    <TextBlock Text="{Binding Info}" Classes="faint small" TextTrimming="CharacterEllipsis" />
-                  </StackPanel>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-
-          <Border Classes="card" Padding="{DynamicResource PadCard}" IsVisible="{Binding IsLocal}">
-            <StackPanel Spacing="10">
-              <TextBlock Classes="h3" Text="Output windows" />
-              <TextBlock Classes="faint small" TextWrapping="Wrap"
-                         Text="The audience screens run as their own program, so they keep their picture even if this control screen is closed or freezes." />
-              <Button Classes="small" HorizontalAlignment="Left" Command="{Binding RestartOutputCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <c:Icon Kind="refresh" Width="13" Height="13" />
-                  <TextBlock Text="Restart output windows" />
-                </StackPanel>
-              </Button>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
     </Grid>
   </Grid>
 </UserControl>

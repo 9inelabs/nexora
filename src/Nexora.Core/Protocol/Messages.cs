@@ -83,7 +83,7 @@ public enum RouteAction { Pin, TakeDown, Unroute, Take, Forget }
 
 public sealed record RouteCommand(string SourceKey, string ScreenId, RouteAction Action) : Message;
 
-public enum ScreenAction { Logo, Black, ClearText, ClearAll, Normal }
+public enum ScreenAction { Logo, Black, ClearText, ClearAll, Normal, ClearMedia, ClearCamera, ClearOverlays }
 
 public sealed record ScreenCommand(string ScreenId, ScreenAction Action) : Message;
 
