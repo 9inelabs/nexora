@@ -118,7 +118,7 @@
                 <TextBlock Text="Add folder" />
               </StackPanel>
             </Button>
-            <Button Grid.Column="3" x:Name="AddFilesButton" Classes="primary small" IsEnabled="{Binding MayAdd}" ToolTip.Tip="Videos, pictures and sound. They are copied to the Live Output PC.">
+            <Button Grid.Column="3" x:Name="AddFilesButton" Classes="primary small" IsEnabled="{Binding MayAdd}" ToolTip.Tip="Videos, pictures and sound, or a PowerPoint or PDF (each slide becomes a picture). They are copied to the Live Output PC.">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <c:Icon Kind="plus" Width="13" Height="13" />
                 <TextBlock Text="Add files" />
@@ -245,7 +245,7 @@
           <StackPanel Spacing="12" Margin="0,0,10,0">
             <!-- The picked file -->
             <Panel Height="190" Background="#0C0C0E">
-              <Image Source="{Binding Picked.Thumb}" Stretch="Uniform" IsVisible="{Binding HasPicked}" />
+              <c:AdjustedPicture Source="{Binding Picked.Thumb}" SourcePath="{Binding Picked.ThumbPath}" Adjust="{Binding PreviewAdjust}" IsVisible="{Binding HasPicked}" />
               <TextBlock Classes="faint small" Text="Pick a file in the bin" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasPicked}" />
               <c:Icon Kind="broadcast" Width="34" Height="34" Foreground="{StaticResource Text3}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Picked.NoThumb, FallbackValue=False}" />
               <Border Background="#C00C0C0E" CornerRadius="6" Padding="8,3" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsVisible="{Binding HasPicked}">
@@ -386,8 +386,58 @@
               <TextBox Grid.Column="2" Text="{Binding PickedFolder}" Watermark="Folder" />
               <Button Grid.Column="4" Classes="small" Command="{Binding SavePickedCommand}" Content="Save" IsEnabled="{Binding MayEdit}" />
             </Grid>
+            <!-- Media inspector: turn, flip, crop and colour, saved with the file. -->
+            <Border Classes="card" Padding="10" IsVisible="{Binding PickedIsVisual}">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <Button Classes="ghost small" Command="{Binding ToggleInspectorCommand}" HorizontalAlignment="Left" Padding="4,2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <c:Icon Kind="palette" Width="13" Height="13" Foreground="{StaticResource Accent}" />
+                      <StackPanel Spacing="1">
+                        <TextBlock Text="Crop, turn and colour" FontWeight="SemiBold" />
+                        <TextBlock Classes="faint small" Text="{Binding AdjustText}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Button>
+                  <Button Grid.Column="1" Classes="ghost small" Content="Reset" Command="{Binding ResetAdjustCommand}" IsVisible="{Binding InspectorOpen}" IsEnabled="{Binding MayEdit}" />
+                </Grid>
+                <StackPanel Spacing="8" IsVisible="{Binding InspectorOpen}" IsEnabled="{Binding MayEdit}">
+                  <WrapPanel ItemSpacing="6" LineSpacing="6">
+                    <Button Classes="small" Command="{Binding TurnLeftCommand}" ToolTip.Tip="Turn left">
+                      <StackPanel Orientation="Horizontal" Spacing="5"><c:Icon Kind="restart" Width="12" Height="12" /><TextBlock Text="Turn left" /></StackPanel>
+                    </Button>
+                    <Button Classes="small" Command="{Binding TurnRightCommand}" ToolTip.Tip="Turn right">
+                      <StackPanel Orientation="Horizontal" Spacing="5"><c:Icon Kind="refresh" Width="12" Height="12" /><TextBlock Text="Turn right" /></StackPanel>
+                    </Button>
+                    <CheckBox IsChecked="{Binding AdjFlip}" Content="Mirror" />
+                  </WrapPanel>
+                  <TextBlock Classes="label" Text="Crop (percent of each side)" />
+                  <Grid ColumnDefinitions="Auto,*,10,Auto,*" RowDefinitions="Auto,Auto">
+                    <TextBlock Text="Left" Classes="faint small" VerticalAlignment="Center" Width="44" />
+                    <Slider Grid.Column="1" Minimum="0" Maximum="40" Value="{Binding AdjCropLeft}" TickFrequency="1" IsSnapToTickEnabled="True" />
+                    <TextBlock Grid.Column="3" Text="Right" Classes="faint small" VerticalAlignment="Center" Width="44" />
+                    <Slider Grid.Column="4" Minimum="0" Maximum="40" Value="{Binding AdjCropRight}" TickFrequency="1" IsSnapToTickEnabled="True" />
+                    <TextBlock Grid.Row="1" Text="Top" Classes="faint small" VerticalAlignment="Center" />
+                    <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="40" Value="{Binding AdjCropTop}" TickFrequency="1" IsSnapToTickEnabled="True" />
+                    <TextBlock Grid.Row="1" Grid.Column="3" Text="Bottom" Classes="faint small" VerticalAlignment="Center" />
+                    <Slider Grid.Row="1" Grid.Column="4" Minimum="0" Maximum="40" Value="{Binding AdjCropBottom}" TickFrequency="1" IsSnapToTickEnabled="True" />
+                  </Grid>
+                  <TextBlock Classes="label" Text="Colour" />
+                  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
+                    <TextBlock Text="Brightness" Classes="faint small" VerticalAlignment="Center" Width="76" />
+                    <Slider Grid.Column="1" Minimum="-100" Maximum="100" Value="{Binding AdjBrightness}" TickFrequency="5" IsSnapToTickEnabled="True" />
+                    <TextBlock Grid.Row="1" Text="Contrast" Classes="faint small" VerticalAlignment="Center" />
+                    <Slider Grid.Row="1" Grid.Column="1" Minimum="-100" Maximum="100" Value="{Binding AdjContrast}" TickFrequency="5" IsSnapToTickEnabled="True" />
+                    <TextBlock Grid.Row="2" Text="Colour" Classes="faint small" VerticalAlignment="Center" />
+                    <Slider Grid.Row="2" Grid.Column="1" Minimum="-100" Maximum="100" Value="{Binding AdjSaturation}" TickFrequency="5" IsSnapToTickEnabled="True" />
+                  </Grid>
+                  <TextBlock Classes="faint small" TextWrapping="Wrap"
+                             Text="Saved with the file, so it looks the same every time it plays. If it is on screen now, the screens change straight away." />
+                </StackPanel>
+              </StackPanel>
+            </Border>
             <TextBlock Classes="faint small" TextWrapping="Wrap"
-                       Text="Space plays and pauses, Enter plays the picked file, Esc stops, N plays the next one, arrows pick." />
+                       Text="Space plays and pauses, Enter plays the picked file, Esc stops, N plays the next one, arrows pick. While a picture is up, the arrows put the next picture up (imported slides)." />
           </StackPanel>
         </ScrollViewer>
       </Border>

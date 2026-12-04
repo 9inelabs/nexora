@@ -31,6 +31,8 @@ namespace Nexora.Core.Protocol;
 [JsonDerivedType(typeof(SaveSongs), "saveSongs")]
 [JsonDerivedType(typeof(DeleteSongs), "deleteSongs")]
 [JsonDerivedType(typeof(SaveSongList), "saveSongList")]
+[JsonDerivedType(typeof(SaveServiceOrder), "saveServiceOrder")]
+[JsonDerivedType(typeof(GoToServiceItem), "goToServiceItem")]
 [JsonDerivedType(typeof(LogSongUse), "logSongUse")]
 [JsonDerivedType(typeof(SaveTheme), "saveTheme2")]
 [JsonDerivedType(typeof(DeleteTheme), "deleteTheme2")]
@@ -123,6 +125,12 @@ public sealed record DeleteSongs(IReadOnlyList<string> Ids) : Message;
 
 /// <summary>The song list for a day, shared with every Lyrics terminal.</summary>
 public sealed record SaveSongList(SongList List) : Message;
+
+/// <summary>Saves the shared order of service (the current item is kept as sent).</summary>
+public sealed record SaveServiceOrder(ServiceOrder Order) : Message;
+
+/// <summary>Moves the service to an item (null: back to the start). The PCs running its section load it.</summary>
+public sealed record GoToServiceItem(string? Id) : Message;
 
 /// <summary>A song went on screen: logged once per song per day for the CCLI report.</summary>
 public sealed record LogSongUse(string SongId) : Message;
@@ -251,7 +259,8 @@ public sealed record LibraryInfo(
     IReadOnlyList<string>? MediaPlaylist = null,
     IReadOnlyList<PropInfo>? Props = null,
     IReadOnlyList<MessageTemplate>? Messages = null,
-    IReadOnlyList<Look>? Looks = null) : Message;
+    IReadOnlyList<Look>? Looks = null,
+    ServiceOrder? Service = null) : Message;
 
 public static class Wire
 {

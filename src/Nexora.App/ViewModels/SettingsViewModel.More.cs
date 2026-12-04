@@ -112,20 +112,17 @@ public sealed partial class SettingsViewModel
         FillUsage();
     }
 
-    private IEnumerable<SongUse> UsesInPeriod()
+    private string UsageFrom()
     {
         var months = UsagePeriod switch { "Last 3 months" => 3, "Last 6 months" => 6, "Last 12 months" => 12, _ => 0 };
-        var from = months == 0 ? "" : DateTime.Today.AddMonths(-months).ToString("yyyy-MM-dd");
-        return _uses.Where(u => string.CompareOrdinal(u.Date, from) >= 0);
+        return months == 0 ? "" : DateTime.Today.AddMonths(-months).ToString("yyyy-MM-dd");
     }
 
     private void FillUsage()
     {
         Usage.Clear();
-        var rows = UsesInPeriod()
-            .GroupBy(u => u.SongId)
-            .Select(g => new UsageRow(g.Last().Title, g.Last().Author, g.Last().Ccli, g.Select(x => x.Date).Distinct().Count(), g.Max(x => x.Date)))
-            .OrderByDescending(r => r.Times).ThenBy(r => r.Title)
+        var rows = Nexora.Core.Songs.CcliReport.Rows(_uses, UsageFrom())
+            .Select(r => new UsageRow(r.Title, r.Author, r.Ccli, r.Times, r.LastUsed))
             .ToList();
         foreach (var r in rows) Usage.Add(r);
         UsageSummary = rows.Count == 0
@@ -139,13 +136,28 @@ public sealed partial class SettingsViewModel
         if (SaveFileAs is null) return;
         var path = await SaveFileAs($"CCLI song usage {DateTime.Today:yyyy-MM-dd}.csv", "csv");
         if (path is null) return;
-        var sb = new StringBuilder("Title,Author,CCLI Song Number,Times used,Last used\r\n");
-        static string Q(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
-        foreach (var r in Usage) sb.Append($"{Q(r.Title)},{Q(r.Author)},{Q(r.Ccli)},{r.Times},{r.LastUsed}\r\n");
+        var rows = Nexora.Core.Songs.CcliReport.Rows(_uses, UsageFrom());
+        var period = UsageFrom() is { Length: > 0 } f ? $"{f} to {DateTime.Today:yyyy-MM-dd}" : $"All time to {DateTime.Today:yyyy-MM-dd}";
+        var licence = CcliLicence.Trim().Length > 0 ? CcliLicence.Trim() : Live.LyricsSettings.CcliLicence;
         try
         {
-            await File.WriteAllTextAsync(path, sb.ToString(), Encoding.UTF8);
-            LyricsMessage = "Saved " + Path.GetFileName(path) + ". Enter these numbers in your CCLI reporting.";
+            await File.WriteAllTextAsync(path, Nexora.Core.Songs.CcliReport.Csv(rows, licence, period), Encoding.UTF8);
+            LyricsMessage = "Saved " + Path.GetFileName(path) + ". In CCLI Copyright Reporting, enter each song number with its Digital count.";
+        }
+        catch (Exception ex) { LyricsMessage = "Could not save: " + ex.Message; }
+    }
+
+    /// <summary>Every day each song was used, for checking the report.</summary>
+    [RelayCommand]
+    private async Task ExportUsageDays()
+    {
+        if (SaveFileAs is null) return;
+        var path = await SaveFileAs($"CCLI song usage by day {DateTime.Today:yyyy-MM-dd}.csv", "csv");
+        if (path is null) return;
+        try
+        {
+            await File.WriteAllTextAsync(path, Nexora.Core.Songs.CcliReport.DetailCsv(_uses, UsageFrom()), Encoding.UTF8);
+            LyricsMessage = "Saved " + Path.GetFileName(path) + ".";
         }
         catch (Exception ex) { LyricsMessage = "Could not save: " + ex.Message; }
     }

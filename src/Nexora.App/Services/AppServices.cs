@@ -327,6 +327,7 @@ public sealed partial class LiveModel : ObservableObject
     public IReadOnlyList<MessageTemplate> MessageTemplates => Library?.Messages ?? [];
     public IReadOnlyList<Look> Looks => Library?.Looks ?? [];
     public IReadOnlyList<string> SermonPoints => Library?.SermonPoints ?? [];
+    public ServiceOrder Service => Library?.Service ?? ServiceOrder.Empty;
     public SongList SongList => Library?.SongList is { } l && l.Date == SongList.Today ? l : new SongList(SongList.Today, []);
     public LiveModes Modes => Snapshot.CurrentModes;
     /// <summary>Recording, streaming and health, sent by the output engine every second (outside the snapshot).</summary>

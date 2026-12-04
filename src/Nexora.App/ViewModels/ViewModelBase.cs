@@ -13,6 +13,12 @@ public abstract class ViewModelBase : ObservableObject
 }
 
 /// <summary>A page that wants the keyboard (arrow keys, Enter, F1–F8).</summary>
+/// <summary>A section that can load a line of the service order into its preview (never straight to the screens).</summary>
+public interface IServiceItemTarget
+{
+    bool LoadServiceItem(Nexora.Core.Model.ServiceItem item);
+}
+
 public interface IKeyHandler
 {
     bool HandleKey(Avalonia.Input.Key key, Avalonia.Input.KeyModifiers modifiers);

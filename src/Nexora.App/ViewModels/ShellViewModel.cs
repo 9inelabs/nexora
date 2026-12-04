@@ -31,6 +31,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         else if (Live.Client is { } c2) _ = c2.OpenSectionsAsync([]);
 
         Live.PropertyChanged += OnLive;
+        LoadService(first: true);
         if (settings && SettingsItem is not null) Select(SettingsItem);
         else if (Pages.Count > 0) Select(Pages[0]);
         else if (SettingsItem is not null) Select(SettingsItem);
@@ -100,6 +101,11 @@ public sealed partial class ShellViewModel : ViewModelBase
             if (i < Pages.Count) Select(Pages[i]);
             return true;
         }
+        if (mods == KeyModifiers.Control && key is Key.PageDown or Key.PageUp)
+        {
+            _ = ServiceStep(key == Key.PageDown ? "1" : "-1");
+            return true;
+        }
         return Page is IKeyHandler h && h.HandleKey(key, mods);
     }
 
@@ -111,6 +117,7 @@ public sealed partial class ShellViewModel : ViewModelBase
             OnPropertyChanged(nameof(LinkOk));
             OnPropertyChanged(nameof(LinkLost));
         }
+        if (e.PropertyName == nameof(Live.Library)) LoadService(first: false);
         if (e.PropertyName == nameof(Live.VersionMismatch))
         {
             OnPropertyChanged(nameof(VersionMismatch));

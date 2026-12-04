@@ -619,14 +619,16 @@ public sealed class ScreenView : UserControl
         var root = new Panel { Width = W, Height = H, Background = Brushes.Black };
         if (p.Media.Kind == MediaKind.Image)
         {
-            if (PictureOf(p.Media.File) is { } bmp) root.Children.Add(new Image { Source = bmp, Stretch = Stretch.Uniform, Width = W, Height = H });
+            var bmp = (SafeName(p.Media.File) ? MediaLook.Coloured(Path.Combine(AppPaths.VideosDir, p.Media.File), p.Media.Adjust) : null) ?? PictureOf(p.Media.File);
+            if (bmp is not null) root.Children.Add(MediaLook.Frame(new Image { Source = bmp, Stretch = Stretch.Uniform, Width = W, Height = H }, p.Media.Adjust, W, H));
             return root;
         }
         if (LiveVideo)
         {
             var f = MediaSync.Acquire(p);
             _releases.Add(() => MediaSync.Release(p));
-            root.Children.Add(new VideoView { Feed = f, Fill = false, Width = W, Height = H, HoldOnLoss = TimeSpan.Zero });
+            if (f is VlcFeed vf) vf.SetAdjust(p.Media.Adjust);
+            root.Children.Add(MediaLook.Frame(new VideoView { Feed = f, Fill = false, Width = W, Height = H, HoldOnLoss = TimeSpan.Zero }, p.Media.Adjust, W, H));
             // A stream that drops holds its last picture while it reconnects: the audience never sees a message.
             if (f.Problem is { } problem && !p.Media.IsStream) root.Children.Add(Caption(problem));
             return root;
@@ -634,7 +636,7 @@ public sealed class ScreenView : UserControl
         // Previews: the thumbnail (for a stream, its latest picture) and the time left.
         var still = p.Media.IsStream ? LiveStream.SnapshotName(p.Media.File) : p.Media.Thumbnail;
         if (still is { } th && PictureOf(th) is { } thumb)
-            root.Children.Add(new Image { Source = thumb, Stretch = Stretch.Uniform, Width = W, Height = H, Opacity = 0.85 });
+            root.Children.Add(MediaLook.Frame(new Image { Source = thumb, Stretch = Stretch.Uniform, Width = W, Height = H, Opacity = 0.85 }, p.Media.IsStream ? null : p.Media.Adjust, W, H));
         var left = new TextBlock { Text = MediaTimeText(p, now), FontFamily = Mono, FontSize = 54, Foreground = Brushes.White };
         _mediaLeft.Add((left, p));
         root.Children.Add(new Border
@@ -699,6 +701,8 @@ public sealed class ScreenView : UserControl
         var state = p.Playing ? "" : "Paused  ";
         return p.Loop ? state + "Looping" : state + "-" + CountdownShow.Format((int)Math.Ceiling(p.Left(now)));
     }
+
+    private static bool SafeName(string file) => !file.Contains('/') && !file.Contains('\\') && !file.Contains("..");
 
     private static Bitmap? PictureOf(string file)
     {

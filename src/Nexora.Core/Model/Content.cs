@@ -396,7 +396,9 @@ public sealed record MediaInfo(
     /// <summary>The folder in the media bin ("" or null: no folder).</summary>
     string? Folder = null,
     /// <summary>For <see cref="MediaKind.Stream"/>: where the stream comes from.</summary>
-    LiveLink? Stream = null)
+    LiveLink? Stream = null,
+    /// <summary>Crop, turn and colour set in the media inspector. Null: shown as it is.</summary>
+    MediaAdjust? Adjust = null)
 {
     public bool IsVideo => Kind == MediaKind.Video;
     public bool IsStream => Kind == MediaKind.Stream;

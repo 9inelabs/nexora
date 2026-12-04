@@ -377,6 +377,22 @@
     <Setter Property="Foreground" Value="{StaticResource Text1}" />
   </Style>
 
+  <!-- A list row you can press (the service order). -->
+  <Style Selector="Button.row">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Foreground" Value="{StaticResource Text1}" />
+  </Style>
+  <Style Selector="Button.row:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource Surface2}" />
+  </Style>
+  <Style Selector="Button.row.selected">
+    <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    <Setter Property="Background" Value="{StaticResource TintAccent}" />
+  </Style>
+
   <!-- ===== Inputs ===== -->
   <Style Selector="TextBox">
     <Setter Property="FontFamily" Value="{StaticResource FontUi}" />

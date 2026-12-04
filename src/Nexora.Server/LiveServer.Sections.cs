@@ -72,6 +72,8 @@ public sealed partial class LiveServer
             case SaveSongs m: OnSaveSongs(s, m); break;
             case DeleteSongs m: OnDeleteSongs(s, m); break;
             case SaveSongList m: OnSaveSongList(s, m); break;
+            case SaveServiceOrder m: OnSaveServiceOrder(s, m); break;
+            case GoToServiceItem m: OnGoToServiceItem(s, m); break;
             case LogSongUse m:
                 if (_store.Song(m.SongId) is { } song) _store.LogSongUse(song, DateTime.Now.ToString("yyyy-MM-dd"));
                 break;
@@ -211,6 +213,30 @@ public sealed partial class LiveServer
         LibraryChanged();
     }
 
+    /// <summary>Anyone who runs a section (not a trainee) may plan and move the service order.</summary>
+    private static bool MayPlanService(UserInfo u) => !u.IsTrainee && (u.IsAdmin || u.MayRunLiveOutput || u.Roles != Role.None);
+
+    private void OnSaveServiceOrder(Session s, SaveServiceOrder m)
+    {
+        if (!MayPlanService(s.User!)) { Deny(s); return; }
+        lock (_gate) _store.ServiceOrder = m.Order.Clamped();
+        _log.Write($"{s.User!.Name} saved the service order ({m.Order.Items.Count} items)");
+        LibraryChanged();
+    }
+
+    private void OnGoToServiceItem(Session s, GoToServiceItem m)
+    {
+        if (!MayPlanService(s.User!)) { Deny(s); return; }
+        lock (_gate)
+        {
+            var order = _store.ServiceOrder;
+            if (m.Id is not null && order.Items.All(i => i.Id != m.Id)) return;
+            if (order.CurrentId == m.Id) return;
+            _store.ServiceOrder = order with { CurrentId = m.Id };
+        }
+        LibraryChanged();
+    }
+
     private void OnSaveSectionTheme(Session s, SaveTheme m)
     {
         var role = m.Kind switch { ThemeKind.Lyrics => Role.Lyrics, ThemeKind.Announcements => Role.Announcements, _ => Role.Scripture };
@@ -306,7 +332,8 @@ public sealed partial class LiveServer
             var known = _store.MediaBin.ToDictionary(x => x.File);
             // Only files the server knows about: titles and folders can change, the checked details cannot.
             var items = m.Items.Where(x => known.ContainsKey(x.File)).DistinctBy(x => x.File)
-                .Select(x => known[x.File] with { Title = Clip(x.Title, 120), Folder = string.IsNullOrWhiteSpace(x.Folder) ? null : Clip(x.Folder.Trim(), 60) })
+                .Select(x => known[x.File] with { Title = Clip(x.Title, 120), Folder = string.IsNullOrWhiteSpace(x.Folder) ? null : Clip(x.Folder.Trim(), 60),
+                    Adjust = x.Adjust?.Clamped() is { IsNone: false } a ? a : null })
                 .ToList();
             var playing = _live.Source(Sections.SourceKey(LiveState.LiveOutputPc, SectionKind.Media))?.Current?.Media?.Media.File;
             var removed = new HashSet<string>();
@@ -380,7 +407,7 @@ public sealed partial class LiveServer
         {
             var bin = _store.MediaBin.Where(x => x.File != info.File).ToList();
             var old = _store.MediaBin.FirstOrDefault(x => x.File == info.File);
-            bin.Add(info with { Folder = info.Folder ?? old?.Folder, Title = old?.Title ?? info.Title });
+            bin.Add(info with { Folder = info.Folder ?? old?.Folder, Title = old?.Title ?? info.Title, Adjust = old?.Adjust });
             _store.MediaBin = bin;
         }
         LibraryChanged();
