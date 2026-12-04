@@ -22,6 +22,8 @@ public sealed class ServerFixture : IAsyncDisposable
     public UserInfo Mary { get; } = new("u-mary", "Mary", "MA", Role.Media, "Media");
     /// <summary>Files the server asked to delete from the media bin (when a test wants to know).</summary>
     public List<string>? RemovedMedia { get; set; }
+    /// <summary>Answers Planning Center calls (for tests that use it).</summary>
+    public HttpMessageHandler? OnlineHandler { get; set; }
 
     public ServerFixture()
     {
@@ -36,7 +38,7 @@ public sealed class ServerFixture : IAsyncDisposable
 
     public LiveServer NewServer() => new(Store, new LiveServerOptions
     {
-        Port = Port, Announce = false, PairingCode = () => Code, ServerName = () => "TEST-LIVE", Version = "test",
+        Port = Port, Announce = false, PairingCode = () => Code, OnlineHandler = OnlineHandler, ServerName = () => "TEST-LIVE", Version = "test",
         LogsDir = Path.Combine(Dir, "logs"),
         BiblesDir = Path.Combine(Dir, "library", "bibles"),
         MediaDir = Path.Combine(Dir, "library", "media"),

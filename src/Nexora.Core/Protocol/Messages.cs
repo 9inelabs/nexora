@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Nexora.Core.Model;
+using Nexora.Core.Online;
 
 namespace Nexora.Core.Protocol;
 
@@ -37,6 +38,10 @@ namespace Nexora.Core.Protocol;
 [JsonDerivedType(typeof(SaveMidiTriggers), "saveMidiTriggers")]
 [JsonDerivedType(typeof(SaveRemoteSettings), "saveRemoteSettings")]
 [JsonDerivedType(typeof(RemoteSettingsInfo), "remoteSettingsInfo")]
+[JsonDerivedType(typeof(SavePlanningCenter), "savePlanningCenter")]
+[JsonDerivedType(typeof(AskPlanningCenter), "askPlanningCenter")]
+[JsonDerivedType(typeof(ImportPlan), "importPlan")]
+[JsonDerivedType(typeof(PlanningCenterInfo), "planningCenterInfo")]
 [JsonDerivedType(typeof(GoToServiceItem), "goToServiceItem")]
 [JsonDerivedType(typeof(LogSongUse), "logSongUse")]
 [JsonDerivedType(typeof(SaveTheme), "saveTheme2")]
@@ -282,6 +287,21 @@ public sealed record LibraryInfo(
 
 /// <summary>Server → admins only: the remote settings (the key lets anyone on the network run macros).</summary>
 public sealed record RemoteSettingsInfo(RemoteSettings Settings, int Port) : Message;
+
+/// <summary>Admin: the Planning Center personal access token, kept on the Live Output PC. Both empty signs out.</summary>
+public sealed record SavePlanningCenter(string AppId, string Secret) : Message;
+
+/// <summary>"status", "types" (service types) or "plans" (the next plans of <see cref="TypeId"/>).</summary>
+public sealed record AskPlanningCenter(string What, string? TypeId = null) : Message;
+
+/// <summary>Makes a Planning Center plan the service order, adding songs that are not in the library yet.</summary>
+public sealed record ImportPlan(string TypeId, string PlanId, string Name) : Message;
+
+/// <summary>Server → the PC that asked: the sign-in state, lists, a problem or what an import did.</summary>
+public sealed record PlanningCenterInfo(
+    bool Connected, string Hint = "",
+    IReadOnlyList<PcoServiceType>? Types = null, string? TypeId = null, IReadOnlyList<PcoPlan>? Plans = null,
+    string? Error = null, string? Done = null) : Message;
 
 public static class Wire
 {

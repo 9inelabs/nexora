@@ -18,7 +18,7 @@ public sealed class ServiceOrderWindow : Window
     private static readonly ServiceItemKind[] Kinds = [ServiceItemKind.Song, ServiceItemKind.Scripture, ServiceItemKind.Media, ServiceItemKind.Announcement, ServiceItemKind.Heading];
 
     private readonly List<ServiceItem> _items;
-    private readonly string? _current;
+    private string? _current;
     private readonly TextBox _name;
     private readonly StackPanel _list;
     private readonly TextBlock _count;
@@ -30,6 +30,12 @@ public sealed class ServiceOrderWindow : Window
     private readonly TextBox _note;
     private readonly TextBlock _status;
     private int _picked = -1;
+    private readonly StackPanel _pcoPanel;
+    private readonly ComboBox _pcoType;
+    private readonly ComboBox _pcoPlan;
+    private readonly TextBlock _pcoStatus;
+    private IReadOnlyList<Nexora.Core.Online.PcoServiceType> _pcoTypes = [];
+    private IReadOnlyList<Nexora.Core.Online.PcoPlan> _pcoPlans = [];
 
     public ServiceOrderWindow()
     {
@@ -85,6 +91,31 @@ public sealed class ServiceOrderWindow : Window
         clear.Click += (_, _) => { _items.Clear(); _picked = -1; _name.Text = ServiceOrder.Empty.Name; RefreshList(); };
         _status = new TextBlock { Classes = { "faint", "small" }, TextWrapping = TextWrapping.Wrap };
 
+        // From Planning Center: pick a service type and a coming plan; the Live Output PC fetches it.
+        _pcoType = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Service type" };
+        _pcoType.SelectionChanged += (_, _) => AskPlans();
+        _pcoPlan = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Plan" };
+        _pcoStatus = new TextBlock { Classes = { "faint", "small" }, TextWrapping = TextWrapping.Wrap };
+        var pcoImport = new Button { Content = "Use this plan", Classes = { "small" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+        pcoImport.Click += async (_, _) => await ImportPlanAsync();
+        _pcoPanel = new StackPanel
+        {
+            Spacing = 8, IsVisible = false,
+            Children =
+            {
+                _pcoType, _pcoPlan, pcoImport, _pcoStatus,
+                new TextBlock { Text = "This replaces the order on the left. Songs not in the library yet are added with the words kept in Planning Center.", Classes = { "faint", "small" }, TextWrapping = TextWrapping.Wrap },
+            },
+        };
+        var fromPco = new Button { Content = "From Planning Center", Classes = { "link", "small" } };
+        fromPco.Click += (_, _) =>
+        {
+            _pcoPanel.IsVisible = !_pcoPanel.IsVisible;
+            if (_pcoPanel.IsVisible) Ask(new AskPlanningCenter("types"), "Asking Planning Center…");
+        };
+        AppServices.Instance.Live.PropertyChanged += OnLive;
+        Closed += (_, _) => AppServices.Instance.Live.PropertyChanged -= OnLive;
+
         var right = new ScrollViewer
         {
             Width = 320,
@@ -99,6 +130,8 @@ public sealed class ServiceOrderWindow : Window
                     _wordsLabel, _words,
                     _note,
                     add, todaySongs,
+                    new Border { Classes = { "hairline" }, Margin = new Thickness(0, 6) },
+                    fromPco, _pcoPanel,
                     new Border { Classes = { "hairline" }, Margin = new Thickness(0, 6) },
                     save, clear, _status,
                     new TextBlock
@@ -288,6 +321,66 @@ public sealed class ServiceOrderWindow : Window
         var order = new ServiceOrder((_name.Text ?? "").Trim(), _items, _items.Any(i => i.Id == _current) ? _current : null).Clamped();
         await c.SendAsync(new SaveServiceOrder(order));
         Close();
+    }
+
+    // ---------------- Planning Center ----------------
+
+    private void Ask(Message m, string status)
+    {
+        _pcoStatus.Text = status;
+        if (AppServices.Instance.Live.Client is { } c) _ = c.SendAsync(m);
+        else _pcoStatus.Text = "Not connected to the Live Output PC.";
+    }
+
+    private void AskPlans()
+    {
+        if (_pcoType.SelectedIndex < 0 || _pcoType.SelectedIndex >= _pcoTypes.Count) return;
+        _pcoPlans = [];
+        _pcoPlan.ItemsSource = null;
+        Ask(new AskPlanningCenter("plans", _pcoTypes[_pcoType.SelectedIndex].Id), "Finding the coming plans…");
+    }
+
+    private void OnLive(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(LiveModel.PlanningCenter) || AppServices.Instance.Live.PlanningCenter is not { } p) return;
+        if (!p.Connected) { _pcoStatus.Text = "Planning Center is not connected. An admin can connect it in Settings › Lyrics & CCLI."; return; }
+        if (p.Error is { } err) { _pcoStatus.Text = err; return; }
+        if (p.Types is { } types)
+        {
+            _pcoTypes = types;
+            _pcoType.ItemsSource = types.Select(t => t.Name).ToList();
+            _pcoStatus.Text = types.Count == 0 ? "No service types in Planning Center." : "";
+            if (types.Count > 0) _pcoType.SelectedIndex = 0;
+        }
+        if (p.Plans is { } plans)
+        {
+            _pcoPlans = plans;
+            _pcoPlan.ItemsSource = plans.Select(x => x.Title.Length > 0 ? $"{x.Dates} · {x.Title}" : x.Dates).ToList();
+            _pcoStatus.Text = plans.Count == 0 ? "No coming plans for this service type." : "";
+            if (plans.Count > 0) _pcoPlan.SelectedIndex = 0;
+        }
+        if (p.Done is { } done)
+        {
+            var order = AppServices.Instance.Live.Service;
+            _items.Clear();
+            _items.AddRange(order.Items);
+            _name.Text = order.Name;
+            _current = order.CurrentId;
+            _picked = -1;
+            RefreshList();
+            _pcoStatus.Text = done;
+        }
+    }
+
+    private Task ImportPlanAsync()
+    {
+        if (_pcoType.SelectedIndex < 0 || _pcoType.SelectedIndex >= _pcoTypes.Count) { _pcoStatus.Text = "Pick a service type."; return Task.CompletedTask; }
+        if (_pcoPlan.SelectedIndex < 0 || _pcoPlan.SelectedIndex >= _pcoPlans.Count) { _pcoStatus.Text = "Pick a plan."; return Task.CompletedTask; }
+        var type = _pcoTypes[_pcoType.SelectedIndex];
+        var plan = _pcoPlans[_pcoPlan.SelectedIndex];
+        var name = $"{type.Name}, {plan.Dates}" + (plan.Title.Length > 0 ? $" · {plan.Title}" : "");
+        Ask(new ImportPlan(type.Id, plan.Id, name), "Bringing the plan in…");
+        return Task.CompletedTask;
     }
 
     private sealed record Choice(string Title, string Ref, string Sub)

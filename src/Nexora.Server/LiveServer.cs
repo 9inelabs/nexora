@@ -22,6 +22,8 @@ public sealed class LiveServerOptions
     public int DiscoveryPort { get; set; } = Wire.DiscoveryPort;
     public bool Announce { get; set; } = true;
     public required Func<string> PairingCode { get; init; }
+    /// <summary>For tests: answers Planning Center calls instead of the internet.</summary>
+    public HttpMessageHandler? OnlineHandler { get; init; }
     public required Func<string> ServerName { get; init; }
     public string Version { get; init; } = "0.0.0";
     public string? LogsDir { get; init; }

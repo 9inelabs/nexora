@@ -539,6 +539,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
         if (e.PropertyName is nameof(Live.Library) && Page == "bibles") RefreshBibles();
         if (e.PropertyName is nameof(Live.Remote) or nameof(Live.RemotePort)) LoadRemote();
+        if (e.PropertyName is nameof(Live.PlanningCenter)) ShowPlanningCenter(Live.PlanningCenter);
         if (e.PropertyName == nameof(Live.Snapshot))
         {
             if (Page == "network") LoadNetwork();

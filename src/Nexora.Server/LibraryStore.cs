@@ -413,6 +413,13 @@ public sealed class LibraryStore : IDisposable
         set => Set("messages", value);
     }
 
+    /// <summary>The Planning Center personal access token (stays on this PC; never sent to other PCs).</summary>
+    public Nexora.Core.Online.PcoCredentials PlanningCenter
+    {
+        get => Get<Nexora.Core.Online.PcoCredentials>("planningCenter") ?? new("", "");
+        set => Set("planningCenter", value);
+    }
+
     public IReadOnlyList<Look> Looks
     {
         get => Get<List<Look>>("looks") ?? [];
