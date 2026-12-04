@@ -36,9 +36,23 @@ public enum MainLayout
 }
 
 /// <summary>The main mix's own settings.</summary>
+/// <summary>What the mono / sub output hears.</summary>
+public enum MonoSource
+{
+    /// <summary>The main mix folded to one (left plus right, and the centre).</summary>
+    Main,
+    /// <summary>
+    /// Only the strips assigned to it, each at its own level after its fader, like the X32's M/C bus.
+    /// For a sub fed from the kick, bass and keys only, or a centre fill that needs only the speech.
+    /// </summary>
+    Assigned,
+}
+
 public sealed class MainSettings
 {
     public MainLayout Layout { get; set; } = MainLayout.Lr;
+    /// <summary>What the mono / sub output hears: the main folded to one, or only the strips assigned to it.</summary>
+    public MonoSource MonoFrom { get; set; } = MonoSource.Main;
 
     public MainSettings Clone() => (MainSettings)MemberwiseClone();
 }
@@ -461,8 +475,12 @@ public sealed class Strip
     /// <summary>Odd channels only: linked with the next channel as a stereo pair (keys, playback). Changes to one go to both, pan mirrored.</summary>
     public bool Linked { get; set; }
 
-    /// <summary>Goes to the main left and right (channels, effects and groups).</summary>
+    /// <summary>Goes to the main left and right (channels, effects, groups and mix buses).</summary>
     public bool ToMain { get; set; } = true;
+    /// <summary>Feeds the mono / sub output, after its fader, when that hears only what is assigned to it.</summary>
+    public bool ToMono { get; set; }
+    /// <summary>The level into the mono / sub output (dB), like the X32's M/C level.</summary>
+    public double MonoLevel { get; set; }
     /// <summary>
     /// With a left-centre-right main: a mono strip pans across left, centre and right (in the middle it is only in the centre).
     /// Off, it stays in left and right like a normal pan. Stereo strips always go to left and right only.
@@ -526,7 +544,7 @@ public sealed class Strip
         Id = Id, Kind = Kind, Name = Name, Colour = Colour, Icon = Icon, Stereo = Stereo, Trim = Trim, Invert = Invert, DelayMs = DelayMs,
         Input = Input, AltInput = AltInput, UseAlt = UseAlt, DirectTap = DirectTap,
         Hpf = Hpf.Clone(), Lpf = Lpf.Clone(), Drive = Drive.Clone(), Eq = Eq.Clone(), DynEq = DynEq.Clone(), Trigger = Trigger.Clone(), Gate = Gate.Clone(), Comp = Comp.Clone(),
-        Order = Order, Rack = Rack.Select(r => r.Clone()).ToList(), SourceChannel = SourceChannel, SourceTap = SourceTap, Pan = Pan, Fader = Fader, Mute = Mute, HardMute = HardMute, Solo = Solo, SoloSafe = SoloSafe, Linked = Linked, ToMain = ToMain, ToCentre = ToCentre, SendsFrom = SendsFrom,
+        Order = Order, Rack = Rack.Select(r => r.Clone()).ToList(), SourceChannel = SourceChannel, SourceTap = SourceTap, Pan = Pan, Fader = Fader, Mute = Mute, HardMute = HardMute, Solo = Solo, SoloSafe = SoloSafe, Linked = Linked, ToMain = ToMain, ToMono = ToMono, MonoLevel = MonoLevel, ToCentre = ToCentre, SendsFrom = SendsFrom,
         Groups = [.. Groups], Sends = Sends.Select(s => s.Clone()).ToList(), StreamLevel = StreamLevel, StreamOn = StreamOn,
         Preamp = Preamp, Phantom = Phantom, RecallSafe = RecallSafe, Safe = Safe,
     };
@@ -1130,26 +1148,39 @@ public static class Routing
     {
         foreach (var x in s.AllStrips())
         {
-            if (x.ToMain && x.Kind is StripKind.Channel or StripKind.Fx or StripKind.Group)
+            if (GoesToMain(x))
             {
                 yield return (x.Id, s.Main.Id, "main");
                 if (FeedsCentre(s, x)) yield return (x.Id, s.Centre.Id, "main");
             }
+            if (GoesToMono(s, x)) yield return (x.Id, s.Mono.Id, "mono");
             foreach (var g in x.Groups) yield return (x.Id, g, "group");
             foreach (var send in x.Sends) yield return (x.Id, send.Bus, "send");
         }
-        yield return (s.Main.Id, s.Mono.Id, "fixed");
+        var monoFromMain = s.MainSettings.MonoFrom == MonoSource.Main;
+        if (monoFromMain) yield return (s.Main.Id, s.Mono.Id, "fixed");
         yield return (s.Main.Id, s.Stream.Id, "fixed");
         if (s.IsLcr)
         {
-            yield return (s.Centre.Id, s.Mono.Id, "fixed");
+            if (monoFromMain) yield return (s.Centre.Id, s.Mono.Id, "fixed");
             yield return (s.Centre.Id, s.Stream.Id, "fixed");
         }
     }
 
     /// <summary>With a left-centre-right main, a mono strip going to the main pans across the centre too (unless it is set to left and right only).</summary>
     public static bool FeedsCentre(MixState s, Strip x) =>
-        s.IsLcr && x.ToMain && x.ToCentre && !x.Stereo && x.Kind is StripKind.Channel or StripKind.Fx or StripKind.Group;
+        s.IsLcr && GoesToMain(x) && x.ToCentre && !x.Stereo;
+
+    /// <summary>Channels, effect returns, groups and mix buses can go to the main mix (a mix bus only when asked: it starts off).</summary>
+    public static bool CanMain(Strip x) => x.Kind is StripKind.Channel or StripKind.Fx or StripKind.Group or StripKind.Mix;
+
+    public static bool GoesToMain(Strip x) => x.ToMain && CanMain(x);
+
+    /// <summary>The strips that can be assigned to the mono / sub output (the same ones that can go to the main).</summary>
+    public static bool CanMono(Strip x) => CanMain(x);
+
+    /// <summary>Feeds the mono / sub output by itself (only when that hears what is assigned to it).</summary>
+    public static bool GoesToMono(MixState s, Strip x) => s.MainSettings.MonoFrom == MonoSource.Assigned && x.ToMono && CanMono(x);
 
     /// <summary>
     /// Left-centre-right pan, keeping the power the same: hard left is only left, the middle is only the centre, hard right only right.

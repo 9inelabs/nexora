@@ -265,6 +265,8 @@ public static class SceneRecall
                 var src = from.Channels.FirstOrDefault(c => c.Id == ch.Id);
                 if (src is null || (RecallScopes.For(ch, scope) & RecallScope.Patch) == 0) continue;
                 ch.ToMain = src.ToMain;
+                ch.ToMono = src.ToMono;
+                ch.MonoLevel = src.MonoLevel;
                 ch.ToCentre = src.ToCentre;
                 ch.Groups = [.. src.Groups];
                 ch.Sends = src.Sends.Select(x => x.Clone()).ToList();

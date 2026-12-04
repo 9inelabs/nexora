@@ -187,7 +187,7 @@ public sealed partial class BusTagView(NexAudioViewModel owner, Strip s, int met
         Detail = st.Kind switch
         {
             StripKind.Fx => st.Rack.FirstOrDefault() is { } fx ? Effects.NameOf(fx) : "No effect",
-            StripKind.Mix => st.Stereo ? "Stereo mix" : "Mono mix",
+            StripKind.Mix => (st.Stereo ? "Stereo mix" : "Mono mix") + (st.ToMain ? " · to main" : ""),
             StripKind.Group => st.ToMain ? "To main" : "Not to main",
             StripKind.Matrix => "From main",
             StripKind.Stream => "Live Output",
@@ -236,7 +236,7 @@ public sealed partial class NewBusForm : ObservableObject
     [ObservableProperty] private bool _isOpen;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowTap), nameof(ShowToMain), nameof(ShowEffect), nameof(Hint), nameof(RoomText), nameof(CanCreate), nameof(TapNote), nameof(NamePlaceholder))]
+    [NotifyPropertyChangedFor(nameof(ShowTap), nameof(ShowToMain), nameof(ShowEffect), nameof(BudgetText), nameof(Hint), nameof(RoomText), nameof(CanCreate), nameof(TapNote), nameof(NamePlaceholder))]
     private BusKindChoice _kind;
 
     [ObservableProperty] private string _name = "";
@@ -248,8 +248,10 @@ public sealed partial class NewBusForm : ObservableObject
 
     /// <summary>Subgroups always take their channels after the fader, so they have no tap point to choose.</summary>
     public bool ShowTap => Kind.Kind is StripKind.Mix or StripKind.Fx or StripKind.Matrix;
-    public bool ShowToMain => Kind.Kind is StripKind.Group or StripKind.Fx;
+    public bool ShowToMain => Kind.Kind is StripKind.Group or StripKind.Fx or StripKind.Mix;
     public bool ShowEffect => Kind.Kind == StripKind.Fx;
+    /// <summary>Before an effect is added: how many there are and how busy the PC is.</summary>
+    public string BudgetText => ShowEffect ? _owner.EffectBudgetText : "";
     public string Hint => Kind.Hint;
     public bool CanCreate => _owner.RoomFor(Kind.Kind) > 0;
     public string NamePlaceholder => Kind.Kind switch
@@ -288,6 +290,7 @@ public sealed partial class NewBusForm : ObservableObject
         Defaults();
         OnPropertyChanged(nameof(RoomText));
         OnPropertyChanged(nameof(CanCreate));
+        OnPropertyChanged(nameof(BudgetText));
     }
 
     private void Defaults()
@@ -295,7 +298,8 @@ public sealed partial class NewBusForm : ObservableObject
         Stereo = Kind.Kind is StripKind.Fx or StripKind.Group;
         var tap = Kind.Kind == StripKind.Mix ? SendTap.Pre : SendTap.Post;
         Tap = TapChoice.All.First(t => t.Tap == tap);
-        ToMain = true;
+        // A mix bus (wedges, in-ears) usually stays out of the main mix.
+        ToMain = Kind.Kind != StripKind.Mix;
         Effect = Effects[0];
     }
 

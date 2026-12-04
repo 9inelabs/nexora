@@ -74,6 +74,7 @@ public static class RoutingRecall
         if (!result.Mono.RecallSafe) result.Mono.Sends = from.Mono.Sends.Select(x => x.Clone()).ToList();
         // Left and right, or left-centre-right, and where the centre goes.
         result.MainSettings.Layout = from.MainSettings.Layout;
+        result.MainSettings.MonoFrom = from.MainSettings.MonoFrom;
         if (!result.Centre.RecallSafe) result.Centre.Sends = from.Centre.Sends.Select(x => x.Clone()).ToList();
         result.StreamSettings.Source = from.StreamSettings.Source;
 
@@ -106,6 +107,8 @@ public static class RoutingRecall
         dst.UseAlt = src.UseAlt;
         dst.DirectTap = src.DirectTap;
         dst.ToMain = src.ToMain;
+        dst.ToMono = src.ToMono;
+        dst.MonoLevel = src.MonoLevel;
         dst.ToCentre = src.ToCentre;
         dst.SendsFrom = src.SendsFrom;
         dst.Groups = [.. src.Groups];

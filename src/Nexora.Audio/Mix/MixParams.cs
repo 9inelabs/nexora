@@ -114,6 +114,8 @@ public static class MixParams
         right.Mute = left.Mute;
         right.Solo = left.Solo;
         right.ToMain = left.ToMain;
+        right.ToMono = left.ToMono;
+        right.MonoLevel = left.MonoLevel;
         right.Groups = [.. left.Groups];
         right.Sends = left.Sends.Select(x => { var c = x.Clone(); if (c.Pan is { } p) c.Pan = -p; return c; }).ToList();
         right.StreamLevel = left.StreamLevel;
@@ -314,7 +316,7 @@ public static class MixParams
             {
                 // Left and right, or left-centre-right. The centre keeps its own settings while it is switched off.
                 var u = SetIn(s.MainSettings, seg[1..], value);
-                if (u is null || !Enum.IsDefined(u.Layout)) return false;
+                if (u is null || !Enum.IsDefined(u.Layout) || !Enum.IsDefined(u.MonoFrom)) return false;
                 s.MainSettings = u;
                 if (!s.IsLcr)
                 {
@@ -536,6 +538,9 @@ public static class MixParams
         s.Pan = Math.Clamp(s.Pan, -1, 1);
         s.Fader = Math.Clamp(s.Fader, Db.Floor, 10);
         s.StreamLevel = Math.Clamp(s.StreamLevel, Db.Floor, 10);
+        s.MonoLevel = Math.Clamp(s.MonoLevel, Db.Floor, 10);
+        if (!Routing.CanMono(s)) s.ToMono = false;
+        if (!Routing.CanMain(s)) s.ToMain = false;
         if (s.Preamp is { } p) s.Preamp = Math.Clamp(p, -12, 60);
         s.Hpf.Freq = Math.Clamp(s.Hpf.Freq, 20, 1000);
         s.Lpf.Freq = Math.Clamp(s.Lpf.Freq, 1000, 20000);
@@ -626,7 +631,7 @@ public static class MixParams
         var bus = AddBus(s, kind, name, effect);
         if (bus is null) return null;
         if (o.Stereo is { } st) bus.Stereo = st;
-        if (o.ToMain is { } tm && kind is StripKind.Fx or StripKind.Group) bus.ToMain = tm;
+        if (o.ToMain is { } tm && kind is StripKind.Fx or StripKind.Group or StripKind.Mix) bus.ToMain = tm;
         if (o.Tap is { } tap && kind is StripKind.Mix or StripKind.Fx or StripKind.Matrix) bus.SendsFrom = tap;
         if (!string.IsNullOrWhiteSpace(o.Colour)) bus.Colour = o.Colour;
         return bus;

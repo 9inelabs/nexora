@@ -219,6 +219,8 @@ internal sealed class Topology
     /// <summary>Anything soloed on solo bus 1 is heard instead of the source.</summary>
     public bool CueSoloFirst;
     public bool StreamFromMain = true;
+    /// <summary>Mono / sub hears the main folded to one (otherwise only the strips assigned to it).</summary>
+    public bool MonoFromMain = true;
     public int StreamDelay;
     /// <summary>The channel sent as the speech feed (the pastor's mic), or null.</summary>
     public StripRt? Speech;
@@ -364,7 +366,7 @@ public sealed class MixEngine
             var anySolo = s.AllStrips().Any(x => x.Solo);
             foreach (var src in s.AllStrips())
             {
-                if (src.Kind is StripKind.Channel or StripKind.Fx or StripKind.Group && src.ToMain)
+                if (Routing.GoesToMain(src))
                 {
                     if (Routing.FeedsCentre(s, src))
                     {
@@ -378,6 +380,12 @@ public sealed class MixEngine
                         var (pl, pr) = PanGains(src.Pan, src.Stereo);
                         MakeFeed(src, s.Main, SendTap.Post, pl, pr);
                     }
+                }
+                // Mono / sub hearing only what is assigned to it: this strip's own level, after its fader.
+                if (Routing.GoesToMono(s, src))
+                {
+                    var g = Db.ToGain(src.MonoLevel);
+                    MakeFeed(src, s.Mono, SendTap.Post, g, g);
                 }
                 foreach (var g in src.Groups)
                     if (s.Find(g) is { } grp && Routing.CanGroup(src, grp))
@@ -402,6 +410,7 @@ public sealed class MixEngine
             }
             foreach (var dead in _feeds.Keys.Where(k => !feedsSeen.Contains(k)).ToList()) _feeds.Remove(dead);
             topo.StreamFromMain = s.StreamSettings.Source == StreamSource.Main;
+            topo.MonoFromMain = s.MainSettings.MonoFrom == MonoSource.Main;
             topo.Speech = s.Speech.Channel.Length > 0 && _strips.TryGetValue(s.Speech.Channel, out var speech) && speech.Kind == StripKind.Channel ? speech : null;
             topo.SpeechAfterFader = s.Speech.AfterFader;
 
@@ -423,7 +432,7 @@ public sealed class MixEngine
             foreach (var x in order)
             {
                 var at = 0;
-                if (x.Kind == StripKind.Mono || x.Kind == StripKind.Stream && topo.StreamFromMain) at = MainOut();
+                if (x.Kind == StripKind.Mono && topo.MonoFromMain || x.Kind == StripKind.Stream && topo.StreamFromMain) at = MainOut();
                 if (into.TryGetValue(x.Id, out var feeds))
                     foreach (var f in feeds) at = Math.Max(at, Leaves(f, byId[f.From.Id]));
                 arrive[x.Id] = at;
@@ -844,7 +853,7 @@ public sealed class MixEngine
         for (var i = 0; i < steps.Length; i++)
         {
             var b = steps[i];
-            if (b == t.Mono)
+            if (b == t.Mono && t.MonoFromMain)
             {
                 for (var n = 0; n < frames; n++) b.InL[n] = (t.Main.PostL[n] + t.Main.PostR[n]) * 0.5f;
                 // The centre goes into mono / sub too, at the level a centre-panned sound has in left and right.

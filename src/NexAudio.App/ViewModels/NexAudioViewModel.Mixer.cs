@@ -259,6 +259,7 @@ public sealed partial class NexAudioViewModel
     private static bool IsRoutingPath(string path) =>
         path.Contains(".send.", StringComparison.Ordinal) || path.Contains(".group.", StringComparison.Ordinal) ||
         path.EndsWith(".toMain", StringComparison.Ordinal) || path.EndsWith(".toCentre", StringComparison.Ordinal) || path.EndsWith(".input", StringComparison.Ordinal) ||
+        path.EndsWith(".toMono", StringComparison.Ordinal) || path.EndsWith(".monoLevel", StringComparison.Ordinal) || path.StartsWith("mainset.", StringComparison.Ordinal) ||
         path.EndsWith(".altInput", StringComparison.Ordinal) || path.EndsWith(".useAlt", StringComparison.Ordinal) ||
         path.EndsWith(".sourceChannel", StringComparison.Ordinal) || path.EndsWith(".sourceTap", StringComparison.Ordinal) || path.EndsWith(".icon", StringComparison.Ordinal) ||
         path.EndsWith(".directTap", StringComparison.Ordinal) || path.EndsWith(".delayMs", StringComparison.Ordinal) ||
@@ -559,10 +560,19 @@ public sealed partial class NexAudioViewModel
 
         // Where it goes.
         var route = new ParamSection("Routing");
-        if (s.Kind is StripKind.Channel or StripKind.Fx or StripKind.Group)
-            route.Items.Add(new ToggleParam($"{id}.toMain", "To the main mix", m => S(m)?.ToMain ?? false, q));
-        if (s.Kind is StripKind.Channel or StripKind.Fx or StripKind.Group && _mix.IsLcr && !s.Stereo)
+        if (Routing.CanMain(s))
+            route.Items.Add(new ToggleParam($"{id}.toMain", s.Kind == StripKind.Mix ? "To the main mix (as well as its own outputs)" : "To the main mix", m => S(m)?.ToMain ?? false, q));
+        if (Routing.CanMono(s) && _mix.MainSettings.MonoFrom == MonoSource.Assigned)
+        {
+            route.Items.Add(new ToggleParam($"{id}.toMono", "To mono / sub", m => S(m)?.ToMono ?? false, q));
+            route.Items.Add(new SliderParam($"{id}.monoLevel", "Mono / sub level", Db.Floor, 10, "dB", m => S(m)?.MonoLevel, q, def: 0));
+        }
+        if (Routing.CanMain(s) && _mix.IsLcr && !s.Stereo)
             route.Items.Add(new ToggleParam($"{id}.toCentre", "Pan across left, centre and right (off: left and right only)", m => S(m)?.ToCentre ?? false, q));
+        if (s.Kind is StripKind.Main or StripKind.Mono)
+            route.Items.Add(new ChoiceParam("mainset.monoFrom", "Mono / sub hears",
+                [new("Main", "The main mix, folded to one"), new("Assigned", "Only what is assigned to it, each at its own level (like the X32's M/C)")],
+                m => m.MainSettings.MonoFrom.ToString(), q));
         if (s.Kind == StripKind.Main)
             route.Items.Add(new ChoiceParam("mainset.layout", "Main speakers", [new("Lr", "Left and right"), new("Lcr", "Left, centre and right (a centre cluster)")],
                 m => m.MainSettings.Layout.ToString(), q));

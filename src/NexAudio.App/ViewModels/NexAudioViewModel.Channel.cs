@@ -164,9 +164,10 @@ public sealed partial class NexAudioViewModel : IEqEditor, IGraphicEqEditor
                 case StripKind.Stream: return "The stream mix";
             }
             var to = new List<string>();
-            if (s.ToMain && s.Kind is StripKind.Channel or StripKind.Fx or StripKind.Group)
+            if (Routing.GoesToMain(s))
                 to.Add(_mix.IsLcr && Routing.FeedsCentre(_mix, s) ? "Main (left, centre, right)" : "Main");
             foreach (var g in s.Groups) if (_mix.Find(g) is { } gs) to.Add(NameOf(gs));
+            if (Routing.GoesToMono(_mix, s)) to.Add($"Mono / sub {(s.MonoLevel <= Db.Floor ? "off" : $"{s.MonoLevel:+0.#;-0.#;0} dB")}");
             return to.Count == 0 ? "Not routed to the main mix" : "To " + string.Join(", ", to);
         }
     }

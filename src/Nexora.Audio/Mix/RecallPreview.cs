@@ -46,6 +46,7 @@ public static class RecallDiff
             if (n.Mute != a.Mute) Add(a, "Mute", n.Mute ? "muted" : "on", a.Mute ? "muted" : "on");
             if (Math.Abs(n.Pan - a.Pan) > 0.005) Add(a, "Pan", Pan(n.Pan), Pan(a.Pan));
             if (n.ToMain != a.ToMain) Add(a, "To main", n.ToMain ? "yes" : "no", a.ToMain ? "yes" : "no");
+            if (n.ToMono != a.ToMono) Add(a, "To mono / sub", n.ToMono ? "yes" : "no", a.ToMono ? "yes" : "no");
             if (a.Kind == StripKind.Channel)
             {
                 if (n.SourceChannel != a.SourceChannel || n.SourceTap != a.SourceTap)

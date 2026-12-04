@@ -15,6 +15,7 @@ public enum RoutingSection
     Inputs,
     Layouts,
     Signal,
+    Effects,
 }
 
 /// <summary>
@@ -72,7 +73,7 @@ public sealed partial class NexAudioViewModel
         var m = _mix;
         List<Strip> centre = m.IsLcr ? [m.Centre] : [];
         _gridRows = [.. m.Channels, .. m.BusesOf(StripKind.Fx), .. m.BusesOf(StripKind.Group), .. m.BusesOf(StripKind.Mix), m.Main, .. centre, m.Mono, .. m.BusesOf(StripKind.Matrix)];
-        _gridCols = [m.Main, .. centre, .. m.BusesOf(StripKind.Group), .. m.BusesOf(StripKind.Fx), .. m.BusesOf(StripKind.Mix), .. m.BusesOf(StripKind.Matrix)];
+        _gridCols = [m.Main, .. centre, m.Mono, .. m.BusesOf(StripKind.Group), .. m.BusesOf(StripKind.Fx), .. m.BusesOf(StripKind.Mix), .. m.BusesOf(StripKind.Matrix)];
         var map = new RouteMap(
             _gridRows.Select(s => new RouteEnd(s.Id, RowLabel(s), GroupOf(s.Kind), StripColour(s))).ToList(),
             _gridCols.Select(s => new RouteEnd(s.Id, NameOf(s), GroupOf(s.Kind), StripColour(s))).ToList());
@@ -102,21 +103,32 @@ public sealed partial class NexAudioViewModel
         var name = $"{NameOf(from)} → {NameOf(to)}";
         if (to.Kind == StripKind.Main)
         {
-            if (from.Kind is not (StripKind.Channel or StripKind.Fx or StripKind.Group))
-                return (RouteState.Never, null, $"{name}: only channels, effect returns and groups go to the main mix this way.");
+            if (!Routing.CanMain(from))
+                return (RouteState.Never, null, $"{name}: only channels, effect returns, groups and mix buses go to the main mix this way.");
             return from.ToMain
                 ? (RouteState.On, null, $"{name}: on. Tap to take it off the main mix.")
                 : (RouteState.Free, null, $"{name}: off. Tap to send it to the main mix.");
         }
         if (to.Kind == StripKind.Centre)
         {
-            if (from.Kind is not (StripKind.Channel or StripKind.Fx or StripKind.Group))
-                return (RouteState.Never, null, $"{name}: only channels, effect returns and groups go to the centre.");
+            if (!Routing.CanMain(from))
+                return (RouteState.Never, null, $"{name}: only channels, effect returns, groups and mix buses go to the centre.");
             if (from.Stereo)
                 return (RouteState.Never, null, $"{name}: a stereo strip goes to left and right only. Make it mono to pan it across the centre.");
             return Routing.FeedsCentre(m, from)
                 ? (RouteState.On, null, $"{name}: on, panned across left, centre and right. Tap to keep it in left and right only.")
                 : (RouteState.Free, null, $"{name}: off{(from.ToMain ? " (left and right only)" : "")}. Tap to pan it across left, centre and right.");
+        }
+        if (to.Kind == StripKind.Mono)
+        {
+            if (!Routing.CanMono(from))
+                return (RouteState.Never, null, $"{name}: only channels, effect returns, groups and mix buses can be assigned to mono / sub.");
+            if (m.MainSettings.MonoFrom == MonoSource.Main)
+                return (RouteState.Never, null, $"{name}: mono / sub hears the whole main mix now. To choose what goes into it, set the Main strip's mono / sub to \"Only what is assigned\".");
+            var lv = from.MonoLevel.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+            return from.ToMono
+                ? (RouteState.On, lv, $"{name}: on at {lv} dB, after the fader. Tap to take it off mono / sub.")
+                : (RouteState.Free, null, $"{name}: off. Tap to assign it to mono / sub.");
         }
         if (to.Kind == StripKind.Group)
         {
@@ -155,6 +167,7 @@ public sealed partial class NexAudioViewModel
                 return;
         }
         if (to.Kind == StripKind.Main) Queue($"{from.Id}.toMain", !from.ToMain);
+        else if (to.Kind == StripKind.Mono) Queue($"{from.Id}.toMono", !from.ToMono);
         else if (to.Kind == StripKind.Centre)
         {
             var on = !Routing.FeedsCentre(_mix, from);
@@ -433,6 +446,7 @@ public sealed partial class NexAudioViewModel
     private void RefreshRouting()
     {
         BuildRouteMap();
+        RefreshFxRack();
         foreach (var r in InputRows) r.Refresh(_mix, this);
         RefreshTone();
         OnPropertyChanged(nameof(AltSummary));
