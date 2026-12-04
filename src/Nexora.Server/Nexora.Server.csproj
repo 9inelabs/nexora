@@ -11,6 +11,9 @@
     <ProjectReference Include="..\Nexora.Core\Nexora.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Remote\remote.html" LogicalName="Nexora.Server.Remote.remote.html" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Nexora.Tests" />
   </ItemGroup>
 </Project>

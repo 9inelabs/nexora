@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121316">
+<title>NEXORA Remote</title>
+<style>
+  :root {
+    --ground: #121316; --surface: #1B1C20; --surface2: #24262B; --line: #2E3036;
+    --text: #F2F2F4; --muted: #A3A5AD; --faint: #6E7079;
+    --accent: #E2BE76; --accent-ink: #1A1408; --live: #FF5A5F; --ok: #3DD68C;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--ground); color: var(--text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: .02em; }
+  h2 { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); margin: 0 0 10px; font-weight: 700; }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 12px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+  button { font: inherit; color: var(--text); background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-height: 46px; cursor: pointer; }
+  button:active { transform: scale(.98); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+  button.danger { color: var(--live); border-color: #4a2a2c; }
+  button.on { border-color: var(--accent); color: var(--accent); }
+  button.ghost { background: transparent; border-color: transparent; color: var(--muted); min-height: 36px; padding: 6px 10px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .now { font-size: 20px; font-weight: 700; margin: 2px 0; }
+  .next { color: var(--muted); margin-bottom: 12px; }
+  .list { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; max-height: 320px; overflow: auto; }
+  .item { display: flex; gap: 10px; align-items: center; text-align: left; min-height: 44px; background: transparent; border-color: transparent; }
+  .item.current { border-color: var(--accent); background: rgba(226,190,118,.12); }
+  .item .n { color: var(--faint); width: 20px; font-variant-numeric: tabular-nums; font-size: 12px; }
+  .item small { display: block; color: var(--faint); }
+  .head { color: var(--faint); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; padding: 10px 4px 2px; }
+  select, input { font: inherit; color: var(--text); background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px; width: 100%; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips button { min-height: 40px; padding: 8px 14px; border-radius: 999px; }
+  .macro { font-weight: 700; border-left: 4px solid var(--accent); text-align: left; }
+  .pin { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 320px; margin: 16px auto 0; }
+  .pin button { font-size: 22px; min-height: 60px; }
+  .dots { display: flex; justify-content: center; gap: 12px; margin: 16px 0 4px; }
+  .dots span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); }
+  .dots span.f { background: var(--accent); border-color: var(--accent); }
+  .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .person { display: flex; align-items: center; gap: 10px; text-align: left; }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; font-weight: 700; font-size: 12px; border: 1px solid var(--line); flex: none; }
+  .error { color: var(--live); text-align: center; min-height: 20px; margin-top: 8px; }
+  .toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--surface2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: none; }
+  .toast.show { display: block; }
+  .toast.bad { border-color: var(--live); color: var(--live); }
+  .fields { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+  .hidden { display: none !important; }
+  .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
+</style>
+</head>
+<body>
+<div id="login" class="hidden">
+  <div class="top"><h1>NEXORA Remote</h1></div>
+  <div class="card">
+    <h2 id="loginTitle">Who is this?</h2>
+    <div id="people" class="people"></div>
+    <div id="pinBox" class="hidden">
+      <div class="sub" style="text-align:center">Enter your 4-digit PIN, <b id="who"></b></div>
+      <div class="dots" id="dots"><span></span><span></span><span></span><span></span></div>
+      <div class="pin" id="pad"></div>
+      <div class="error" id="loginError"></div>
+      <div style="text-align:center"><button class="ghost" id="back">Choose someone else</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="main" class="hidden">
+  <div class="top">
+    <div><h1 id="church">NEXORA</h1><div class="sub"><span class="live-dot"></span><span id="user"></span></div></div>
+    <button class="ghost" id="signout">Sign out</button>
+  </div>
+
+  <div class="card">
+    <h2>Service</h2>
+    <div class="now" id="now">No service order yet</div>
+    <div class="next" id="next"></div>
+    <div class="row"><button id="prev">‹ Back</button><button class="primary" id="nextBtn">Next ›</button></div>
+    <div class="list" id="items"></div>
+  </div>
+
+  <div class="card">
+    <h2>Screens</h2>
+    <select id="screen"><option value="">All screens</option></select>
+    <div class="grid" style="margin-top:10px">
+      <button class="danger" data-screen="ClearAll">Clear all</button>
+      <button data-screen="ClearText">Clear words</button>
+      <button data-screen="ClearMedia">Clear media</button>
+      <button data-screen="ClearOverlays">Clear lower thirds</button>
+      <button data-screen="ClearProps">Clear props</button>
+      <button data-screen="ClearMessages">Clear messages</button>
+      <button data-screen="Logo">Logo</button>
+      <button data-screen="Black">Black</button>
+      <button data-screen="Normal">Back to normal</button>
+    </div>
+  </div>
+
+  <div class="card" id="looksCard">
+    <h2>Look</h2>
+    <div class="chips" id="looks"></div>
+  </div>
+
+  <div class="card" id="macrosCard">
+    <h2>Macros</h2>
+    <div class="grid" id="macros"></div>
+  </div>
+
+  <div class="card" id="messagesCard">
+    <h2>Audience message</h2>
+    <select id="message"></select>
+    <div class="fields" id="fields"></div>
+    <div class="row"><button class="primary" id="showMessage">Show</button><button id="clearMessage">Take off</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let token = null, state = null, pin = "", person = null, timer = null;
+  try { token = localStorage.getItem("nexora-remote-token"); } catch (e) {}
+
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function toast(text, bad) {
+    const t = $("toast"); t.textContent = text; t.className = "toast show" + (bad ? " bad" : "");
+    clearTimeout(toast.h); toast.h = setTimeout(() => t.className = "toast", 3000);
+  }
+  async function api(path, body) {
+    const opts = { method: body ? "POST" : "GET", headers: {} };
+    if (token) opts.headers.Authorization = "Bearer " + token;
+    if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    const r = await fetch(path, opts);
+    if (r.status === 401) { signOut(); throw new Error("signed out"); }
+    return r.json();
+  }
+
+  // ---------- Sign in ----------
+  async function showLogin() {
+    $("main").classList.add("hidden"); $("login").classList.remove("hidden");
+    $("pinBox").classList.add("hidden"); $("people").classList.remove("hidden"); $("loginTitle").textContent = "Who is this?";
+    const people = await (await fetch("/api/remote/users")).json();
+    $("people").innerHTML = people.length ? people.map(p =>
+      `<button class="person" data-id="${esc(p.id)}" data-name="${esc(p.name)}"><span class="avatar">${esc(p.initials)}</span>${esc(p.name)}</button>`).join("")
+      : `<div class="sub">Nobody here may run Live Output. An admin can give someone the Live Output role.</div>`;
+  }
+  $("people").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    person = b.dataset.id; pin = ""; $("who").textContent = b.dataset.name;
+    $("people").classList.add("hidden"); $("pinBox").classList.remove("hidden"); $("loginTitle").textContent = "PIN";
+    $("loginError").textContent = ""; drawDots();
+  });
+  $("back").onclick = showLogin;
+  $("pad").innerHTML = [1,2,3,4,5,6,7,8,9,"",0,"⌫"].map(k => k === "" ? "<span></span>" : `<button data-k="${k}">${k}</button>`).join("");
+  $("pad").addEventListener("click", async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const k = b.dataset.k;
+    if (k === "⌫") pin = pin.slice(0, -1); else if (pin.length < 4) pin += k;
+    drawDots();
+    if (pin.length === 4) {
+      const r = await api("/api/remote/login", { userId: person, pin });
+      pin = ""; drawDots();
+      if (r.ok) { token = r.token; try { localStorage.setItem("nexora-remote-token", token); } catch (e) {} start(); }
+      else $("loginError").textContent = r.error;
+    }
+  });
+  function drawDots() { [...$("dots").children].forEach((d, i) => d.className = i < pin.length ? "f" : ""); }
+  function signOut() {
+    token = null; try { localStorage.removeItem("nexora-remote-token"); } catch (e) {}
+    clearInterval(timer); showLogin();
+  }
+  $("signout").onclick = signOut;
+
+  // ---------- Main ----------
+  async function refresh() {
+    try { state = await api("/api/remote/state"); draw(); } catch (e) { if (e.message !== "signed out") toast("Cannot reach the Live Output PC.", true); }
+  }
+  function draw() {
+    $("church").textContent = state.church || "NEXORA";
+    $("user").textContent = state.user;
+    const s = state.service, items = s.items || [];
+    const cur = items.find(i => i.id === s.currentId);
+    const shows = items.filter(i => i.kind !== "Heading");
+    const ci = cur ? shows.indexOf(cur) : -1;
+    $("now").textContent = cur ? cur.title : (items.length ? "Not started" : "No service order yet");
+    $("next").textContent = shows[ci + 1] ? "Next: " + shows[ci + 1].title : (items.length ? "End of the service" : "");
+    let n = 0;
+    $("items").innerHTML = items.map(i => i.kind === "Heading"
+      ? `<div class="head">${esc(i.title)}</div>`
+      : `<button class="item${i.id === s.currentId ? " current" : ""}" data-goto="${esc(i.id)}"><span class="n">${++n}</span><span>${esc(i.title)}<small>${esc(i.kind)}${i.sub ? " · " + esc(i.sub) : ""}</small></span></button>`).join("");
+    const sel = $("screen"), keep = sel.value;
+    sel.innerHTML = `<option value="">All screens</option>` + state.screens.map(x => `<option value="${esc(x.id)}">${esc(x.name)}${x.master !== "None" ? " · " + esc(x.master) : ""}</option>`).join("");
+    sel.value = keep;
+    $("looks").innerHTML = state.looks.map(l => `<button class="${l.id === state.look ? "on" : ""}" data-look="${esc(l.id)}">${esc(l.name)}</button>`).join("");
+    $("macrosCard").classList.toggle("hidden", !state.macros.length);
+    $("macros").innerHTML = state.macros.map(m => `<button class="macro" style="border-left-color:${/^#[0-9a-f]{6}$/i.test(m.colour) ? m.colour : "var(--accent)"}" data-macro="${esc(m.id)}">${esc(m.name)}</button>`).join("");
+    $("messagesCard").classList.toggle("hidden", !state.messages.length);
+    const ms = $("message"), mk = ms.value;
+    ms.innerHTML = state.messages.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+    if (mk && state.messages.some(m => m.id === mk)) ms.value = mk;
+    drawFields(false);
+  }
+  function drawFields(force) {
+    const m = state.messages.find(x => x.id === $("message").value);
+    const want = (m?.fields || []).join("|");
+    if (!force && $("fields").dataset.for === want) return;
+    $("fields").dataset.for = want;
+    $("fields").innerHTML = (m?.fields || []).map(f => `<input data-field="${esc(f)}" placeholder="${esc(f)}" inputmode="${/number|no\b|#/i.test(f) ? "numeric" : "text"}">`).join("");
+  }
+  $("message").onchange = () => drawFields(true);
+
+  async function act(body) {
+    try {
+      const r = await api("/api/remote/do", { screenId: $("screen").value || null, ...body });
+      if (!r.ok && r.problems?.length) toast(r.problems[0], true);
+      refresh();
+    } catch (e) { if (e.message !== "signed out") toast("Cannot reach the Live Output PC.", true); }
+  }
+  $("prev").onclick = () => act({ action: "previous" });
+  $("nextBtn").onclick = () => act({ action: "next" });
+  $("items").addEventListener("click", e => { const b = e.target.closest("[data-goto]"); if (b) act({ action: "goto", id: b.dataset.goto }); });
+  document.querySelectorAll("[data-screen]").forEach(b => b.onclick = () => act({ action: "screen", id: b.dataset.screen }));
+  $("looks").addEventListener("click", e => { const b = e.target.closest("[data-look]"); if (b) act({ action: "look", id: b.dataset.look }); });
+  $("macros").addEventListener("click", e => { const b = e.target.closest("[data-macro]"); if (b) { act({ action: "macro", id: b.dataset.macro }); toast("Running " + b.textContent + "…"); } });
+  $("showMessage").onclick = () => {
+    const values = {}; document.querySelectorAll("[data-field]").forEach(i => values[i.dataset.field] = i.value);
+    act({ action: "message", id: $("message").value, values });
+  };
+  $("clearMessage").onclick = () => act({ action: "clearMessage" });
+
+  function start() {
+    $("login").classList.add("hidden"); $("main").classList.remove("hidden");
+    refresh(); clearInterval(timer); timer = setInterval(refresh, 2000);
+  }
+  if (token) start(); else showLogin();
+})();
+</script>
+</body>
+</html>
