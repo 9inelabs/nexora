@@ -48,12 +48,14 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,*" Margin="20,16,20,18">
+  <Grid RowDefinitions="Auto,*" Margin="{DynamicResource PadPage}">
     <v:AirStrip />
-    <Grid Grid.Row="1" ColumnDefinitions="*,16,380,16,360">
+    <Grid Grid.Row="1" c:Panels.Name="countdown" ColumnDefinitions="*,10,340,10,320">
+      <GridSplitter Grid.Column="1" />
+      <GridSplitter Grid.Column="3" />
       <!-- Timer -->
       <Grid RowDefinitions="Auto,12,*">
-        <Border Classes="card" Padding="20">
+        <Border Classes="card" Padding="{DynamicResource PadCard}">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="2" VerticalAlignment="Center">
               <TextBlock Classes="eyebrow" Text="{Binding StateText}" />
@@ -191,7 +193,7 @@
       </Border>
 
       <!-- Stage Monitor layout -->
-      <Border Grid.Column="4" Classes="card" Padding="16">
+      <Border Grid.Column="4" Classes="card" Padding="{DynamicResource PadCard}">
         <StackPanel Spacing="10">
           <TextBlock Classes="h3" Text="Stage Monitor" />
           <TextBlock Classes="faint small" TextWrapping="Wrap" Text="What the people on stage see. The words being shown and what comes next fill the middle." />

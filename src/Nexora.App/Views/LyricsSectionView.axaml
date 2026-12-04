@@ -59,10 +59,12 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,*" Margin="20,16,20,18">
+  <Grid RowDefinitions="Auto,*" Margin="{DynamicResource PadPage}">
     <v:AirStrip />
 
-    <Grid Grid.Row="1" ColumnDefinitions="320,16,*,16,Auto,Auto">
+    <Grid Grid.Row="1" c:Panels.Name="lyrics" ColumnDefinitions="300,10,*,10,400,Auto">
+      <GridSplitter Grid.Column="1" />
+      <GridSplitter Grid.Column="3" />
       <!-- ========== Left: library and the list for the day ========== -->
       <Grid RowDefinitions="*,12,Auto">
         <Border Classes="card" Padding="8,14,8,8">
@@ -256,7 +258,7 @@
       </Border>
 
       <!-- ========== Right: preview and controls ========== -->
-      <Border Grid.Column="4" Classes="card" Padding="16" Width="430">
+      <Border Grid.Column="4" Classes="card" Padding="{DynamicResource PadCard}">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="Auto,*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -328,7 +330,7 @@
       </Border>
 
       <!-- ========== Style drawer ========== -->
-      <Border Grid.Column="5" Classes="card" Padding="0" Width="350" Margin="16,0,0,0" IsVisible="{Binding StyleOpen}">
+      <Border Grid.Column="5" Classes="card" Padding="0" Width="320" Margin="10,0,0,0" IsVisible="{Binding StyleOpen}">
         <Grid RowDefinitions="Auto,*,Auto">
           <TextBlock Classes="h3" Text="Lyric style" Margin="16,14,16,10" />
           <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="16,0,16,0">

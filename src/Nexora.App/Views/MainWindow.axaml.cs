@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -17,6 +18,39 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnText, RoutingStrategies.Tunnel);
         Closing += OnClosing;
+        DisplayPrefs.Instance.PropertyChanged += (_, _) => ApplyDisplay();
+        ApplyDisplay();
+    }
+
+    /// <summary>Draws everything at this PC's Size and packs the panels at its density.</summary>
+    private void ApplyDisplay()
+    {
+        var d = DisplayPrefs.Instance;
+        Scaler.Scale = d.Size;
+        foreach (var n in DisplayPrefs.Densities) Classes.Set(n, n == d.Density);
+        var (card, page, header) = d.Density switch
+        {
+            "compact" => (new Thickness(10), new Thickness(10, 8, 10, 10), 42.0),
+            "comfortable" => (new Thickness(18), new Thickness(20, 16, 20, 18), 58.0),
+            _ => (new Thickness(13), new Thickness(14, 10, 14, 12), 48.0),
+        };
+        Resources["PadCard"] = card;
+        Resources["PadPage"] = page;
+        Resources["HeaderHeight"] = header;
+    }
+
+    /// <summary>Ctrl + / Ctrl − / Ctrl 0: bigger, smaller, the usual size (anywhere, even while typing).</summary>
+    private static bool SizeKey(KeyEventArgs e)
+    {
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Shift) && e.Key is not (Key.OemPlus or Key.Add)) return false;
+        var d = DisplayPrefs.Instance;
+        switch (e.Key)
+        {
+            case Key.OemPlus or Key.Add: d.Bigger(); return true;
+            case Key.OemMinus or Key.Subtract: d.Smaller(); return true;
+            case Key.D0 or Key.NumPad0: d.ResetSize(); return true;
+            default: return false;
+        }
     }
 
     private MainViewModel? Vm => DataContext as MainViewModel;
@@ -25,6 +59,7 @@ public partial class MainWindow : Window
 
     private void OnKey(object? sender, KeyEventArgs e)
     {
+        if (SizeKey(e)) { e.Handled = true; return; }
         switch (Vm?.Current)
         {
             case LoginViewModel login:
