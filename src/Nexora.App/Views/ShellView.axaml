@@ -116,7 +116,7 @@
               </StackPanel>
             </Button>
           </StackPanel>
-          <Button Grid.Column="2" Classes="ghost small" Margin="0,0,12,0" ToolTip.Tip="Size and density on this PC (Ctrl + / Ctrl − / Ctrl 0)">
+          <Button x:Name="SizeButton" Grid.Column="2" Classes="ghost small" Margin="0,0,12,0" ToolTip.Tip="Size and density on this PC (Ctrl + / Ctrl − / Ctrl 0)">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <c:Icon Kind="monitor" Width="14" Height="14" />
               <TextBlock x:Name="SizeLabel" Classes="mono" FontSize="11.5" VerticalAlignment="Center" />
@@ -141,6 +141,8 @@
                   <TextBlock Classes="faint small" TextWrapping="Wrap"
                              Text="Drag the thin lines between panels to resize them; double-click a line to fold a side panel away. NEXORA keeps your sizes on this PC." />
                   <Button Classes="ghost small" HorizontalAlignment="Left" Content="Reset panel sizes" Click="OnResetPanels" />
+                  <Border Classes="hairline" Margin="0,4" />
+                  <Button Classes="ghost small" HorizontalAlignment="Left" Content="Keyboard shortcuts…" Click="OnShortcuts" />
                 </StackPanel>
               </Flyout>
             </Button.Flyout>

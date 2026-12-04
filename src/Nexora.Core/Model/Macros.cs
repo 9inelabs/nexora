@@ -75,3 +75,67 @@ public sealed record RemoteSettings(bool Enabled = true, string TriggerKey = "")
 {
     public static RemoteSettings Default => new();
 }
+
+/// <summary>Plain words for macro steps, the same on every PC and on the phone remote.</summary>
+public static class MacroText
+{
+    public static readonly MacroStepKind[] Kinds = Enum.GetValues<MacroStepKind>();
+    public static readonly ScreenAction[] Actions =
+        [ScreenAction.ClearAll, ScreenAction.ClearText, ScreenAction.ClearMedia, ScreenAction.ClearCamera, ScreenAction.ClearOverlays,
+         ScreenAction.ClearProps, ScreenAction.ClearMessages, ScreenAction.Logo, ScreenAction.Black, ScreenAction.Normal];
+
+    public static string KindName(MacroStepKind k) => k switch
+    {
+        MacroStepKind.Look => "Switch Look",
+        MacroStepKind.Screen => "Screen: clear, logo or black",
+        MacroStepKind.Prop => "Prop up or down",
+        MacroStepKind.Message => "Audience message",
+        MacroStepKind.PlayMedia => "Play a video or picture",
+        MacroStepKind.StopMedia => "Stop media",
+        MacroStepKind.ServiceNext => "Service order: next",
+        MacroStepKind.ServicePrevious => "Service order: back",
+        MacroStepKind.StartRecording => "Start recording",
+        MacroStepKind.StopRecording => "Stop recording",
+        MacroStepKind.StartStream => "Start streaming",
+        MacroStepKind.StopStream => "Stop streaming",
+        MacroStepKind.Wait => "Wait",
+        _ => k.ToString(),
+    };
+
+    public static string ActionName(ScreenAction a) => a switch
+    {
+        ScreenAction.ClearAll => "Clear everything",
+        ScreenAction.ClearText => "Clear the words",
+        ScreenAction.ClearMedia => "Clear media",
+        ScreenAction.ClearCamera => "Clear the camera",
+        ScreenAction.ClearOverlays => "Clear lower thirds and timers",
+        ScreenAction.ClearProps => "Take all props down",
+        ScreenAction.ClearMessages => "Take messages off",
+        ScreenAction.Logo => "Show the logo",
+        ScreenAction.Black => "Go to black",
+        ScreenAction.Normal => "Back to normal",
+        _ => a.ToString(),
+    };
+
+    /// <summary>Whether a step of this kind names a screen (or all screens).</summary>
+    public static bool HasScreen(MacroStepKind k) => k is MacroStepKind.Screen or MacroStepKind.Prop or MacroStepKind.Message;
+
+    /// <summary>Whether a step of this kind has a thing to pick (a Look, prop, message or file).</summary>
+    public static bool HasTarget(MacroStepKind k) => k is MacroStepKind.Look or MacroStepKind.Prop or MacroStepKind.Message or MacroStepKind.PlayMedia;
+
+    /// <summary>One line for a step. <paramref name="name"/> turns an id into a name; <paramref name="screen"/> a screen id.</summary>
+    public static string Describe(MacroStep s, Func<MacroStepKind, string?, string> name, Func<string?, string> screen)
+    {
+        var where = HasScreen(s.Kind) ? " · " + screen(s.ScreenId) : "";
+        return s.Kind switch
+        {
+            MacroStepKind.Look => "Look: " + name(s.Kind, s.Target),
+            MacroStepKind.Screen => ActionName(s.Action) + where,
+            MacroStepKind.Prop => (s.On ? "Put up " : "Take down ") + name(s.Kind, s.Target) + where,
+            MacroStepKind.Message => (s.On ? "Show message " : "Take off message ") + name(s.Kind, s.Target) + where,
+            MacroStepKind.PlayMedia => "Play " + name(s.Kind, s.Target),
+            MacroStepKind.Wait => $"Wait {s.Ms / 1000.0:0.#} s",
+            _ => KindName(s.Kind),
+        };
+    }
+}

@@ -678,6 +678,13 @@ public sealed partial class LiveServer : IAsyncDisposable
         if (!s.User!.IsAdmin || Blocked(s)) return;
         var screens = ss.Screens.Where(x => !string.IsNullOrWhiteSpace(x.Id) && !string.IsNullOrWhiteSpace(x.Name))
             .GroupBy(x => x.Id).Select(g => g.First()).ToList();
+        // One DeckLink output carries one screen; a known signal format, or 1080p30.
+        var decks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        screens = screens.Select(x => x with
+        {
+            DeckLink = x.DeckLink is { Length: > 0 and <= 120 } d && decks.Add(d) ? d : null,
+            DeckLinkMode = ScreenInfo.DeckLinkModes.Contains(x.DeckLinkMode) ? x.DeckLinkMode : "1080p30",
+        }).ToList();
         if (screens.Count == 0) { s.Send(new Notice("Keep at least one screen.", true)); return; }
         if (screens.Count > 6) { s.Send(new Notice("Up to 6 screens are supported.", true)); return; }
         lock (_gate)

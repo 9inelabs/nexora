@@ -15,10 +15,21 @@ public sealed partial class LiveServer
         switch (msg)
         {
             case SaveMacros m: OnSaveMacros(s, m); break;
-            case RunMacro m: _ = RunMacroAsync(s.User!, m.MacroId, s.Hello?.PcName ?? "?"); break;
+            case RunMacro m: _ = RunAndReportAsync(s, m.MacroId); break;
             case SaveMidiTriggers m: OnSaveMidiTriggers(s, m); break;
             case SaveRemoteSettings m: OnSaveRemoteSettings(s, m); break;
         }
+    }
+
+    /// <summary>Runs a macro for a PC and tells that PC what did not work (all at once, after the last step).</summary>
+    private async Task RunAndReportAsync(Session s, string macroId)
+    {
+        try
+        {
+            var problems = await RunMacroAsync(s.User!, macroId, s.Hello?.PcName ?? "?");
+            if (problems.Count > 0) s.Send(new Notice(string.Join(" ", problems.Distinct()), true));
+        }
+        catch (Exception ex) { _log.Write("Macro failed: " + ex.Message); }
     }
 
     private void OnSaveMacros(Session s, SaveMacros m)

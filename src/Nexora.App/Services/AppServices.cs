@@ -301,7 +301,12 @@ public sealed partial class LiveModel : ObservableObject
     private void OnClientMessage(Message m)
     {
         if (m is EngineStatusMessage e) AppServices.OnUi(() => _engineLive = e.Status);
+        else if (m is RemoteSettingsInfo r) AppServices.OnUi(() => { Remote = r.Settings; RemotePort = r.Port; });
     }
+
+    /// <summary>The phone remote and trigger settings (sent to admins only; null for everyone else).</summary>
+    [ObservableProperty] private RemoteSettings? _remote;
+    [ObservableProperty] private int _remotePort;
 
     private EngineStatus? _engineStatus;
     private EngineStatus? _engineLive
@@ -326,6 +331,8 @@ public sealed partial class LiveModel : ObservableObject
     public IReadOnlyList<PropInfo> Props => Library?.Props ?? [];
     public IReadOnlyList<MessageTemplate> MessageTemplates => Library?.Messages ?? [];
     public IReadOnlyList<Look> Looks => Library?.Looks ?? [];
+    public IReadOnlyList<Macro> Macros => Library?.Macros ?? [];
+    public IReadOnlyList<MidiTrigger> MidiTriggers => Library?.MidiTriggers ?? [];
     public IReadOnlyList<string> SermonPoints => Library?.SermonPoints ?? [];
     public ServiceOrder Service => Library?.Service ?? ServiceOrder.Empty;
     public SongList SongList => Library?.SongList is { } l && l.Date == SongList.Today ? l : new SongList(SongList.Today, []);

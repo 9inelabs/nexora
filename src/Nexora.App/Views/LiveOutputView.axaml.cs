@@ -26,5 +26,22 @@ public partial class LiveOutputView : UserControl
             var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
             await vm.AddMediaAsync(paths);
         };
+        DataContextChanged += (_, _) =>
+        {
+            if (_vm is not null) _vm.EditMacroRequested -= OnEditMacro;
+            _vm = DataContext as LiveOutputViewModel;
+            if (_vm is not null) _vm.EditMacroRequested += OnEditMacro;
+        };
+    }
+
+    private LiveOutputViewModel? _vm;
+
+    private async void OnEditMacro(Nexora.Core.Model.Macro macro)
+    {
+        if (_vm is not { } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var editor = new MacroEditorWindow(macro);
+        await editor.ShowDialog(owner);
+        if (editor.Deleted) await vm.SaveMacroAsync(null, macro.Id);
+        else if (editor.Result is { } m) await vm.SaveMacroAsync(m, null);
     }
 }

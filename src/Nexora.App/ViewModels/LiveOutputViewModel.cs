@@ -32,6 +32,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
         });
         _clock.Start();
         Sync();
+        LoadMacros();
         InitExtras();
     }
 
@@ -224,6 +225,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
             OnPropertyChanged(nameof(StreamText));
             if (_extrasReady) LoadMediaBin();
             LoadLooksLibrary();
+            LoadMacros();
         }
         if (e.PropertyName is nameof(Live.Engine)) SyncExtras(fromSnapshot: false);
         if (e.PropertyName is nameof(Live.Info))
