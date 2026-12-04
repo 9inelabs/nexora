@@ -109,6 +109,17 @@ public sealed class ScreenView : UserControl
     private readonly List<Action> _releases = [];
     private int _announcementIndex = -1;
     private readonly List<(TextBlock Text, MediaPlay Play)> _mediaLeft = [];
+    private readonly List<(TextBlock Text, MessageShow Show)> _messages = [];
+
+    /// <summary>This screen's mask: a picture from the media bin drawn over everything (null: none).</summary>
+    public static readonly StyledProperty<string?> MaskProperty =
+        AvaloniaProperty.Register<ScreenView, string?>(nameof(Mask));
+
+    public string? Mask
+    {
+        get => GetValue(MaskProperty);
+        set => SetValue(MaskProperty, value);
+    }
 
     private static string? _logoKey;
     private static Bitmap? _logo;
@@ -128,7 +139,7 @@ public sealed class ScreenView : UserControl
         base.OnPropertyChanged(change);
         if (change.Property == FrameProperty || change.Property == KindProperty || change.Property == BrandingProperty ||
             change.Property == ScreenNameProperty || change.Property == StageLayoutProperty || change.Property == CleanProperty ||
-            change.Property == IsOutputProperty || change.Property == ShapeProperty || change.Property == TestPatternProperty)
+            change.Property == IsOutputProperty || change.Property == ShapeProperty || change.Property == TestPatternProperty || change.Property == MaskProperty)
             Rebuild();
         else if (change.Property == StretchToFillProperty) _box.Stretch = StretchToFill ? Stretch.Fill : Stretch.Uniform;
         else if (change.Property == ShowGuidesProperty || change.Property == LiveVideoProperty)
@@ -164,6 +175,7 @@ public sealed class ScreenView : UserControl
         foreach (var c in _countdowns) OverlayRenderer.Update(c, now);
         foreach (var m in _ministers) m.Update(now);
         foreach (var (text, play) in _mediaLeft) text.Text = MediaTimeText(play, now);
+        foreach (var (text, show) in _messages) text.Text = show.TextAt(now);
         // An announcement loop moves on by itself.
         if (_announcementIndex >= 0 && CurrentAnnouncement(Frame) is { } a && a.Current(now).Index != _announcementIndex) Rebuild();
     }
@@ -204,6 +216,7 @@ public sealed class ScreenView : UserControl
         _countdowns.Clear();
         _ministers.Clear();
         _mediaLeft.Clear();
+        _messages.Clear();
         _announcementIndex = -1;
         var previous = _shown;
         _shown = frame;
@@ -231,6 +244,10 @@ public sealed class ScreenView : UserControl
             else BuildAudience(next, frame, branding, Kind == ScreenKind.Broadcast);
         }
         finally { ScriptureRenderer.VideoLoop = null; }
+
+        // The mask goes over everything (black where the wall has no pixels, a frame, a shape).
+        if (Mask is { Length: > 0 } mask && PictureOf(mask) is { } maskBmp)
+            next.Children.Add(new Image { Source = maskBmp, Stretch = Stretch.Fill, Width = W, Height = H, IsHitTestVisible = false });
 
         // The church logo in the corner of the recording and stream.
         if (Kind == ScreenKind.Broadcast && branding.CornerWatermark && !Clean && frame?.Master != MasterMode.Black && LogoBitmap(branding) is { } mark)
@@ -314,7 +331,7 @@ public sealed class ScreenView : UserControl
         var items = f is null ? "" : string.Join("|", f.Items.Select(i => $"{i.Sequence}:{i.Layer}:{i.SourceKey}:{Hash(i.Content)}"));
         var ann = CurrentAnnouncement(f)?.Current(DateTime.UtcNow).Index ?? -1;
         var stage = Kind == ScreenKind.Stage ? $"{StageLayout}/{f?.Booth}" : "";
-        return $"{W}x{H}/{TestPattern}/{Kind}/{ScreenName}/{f?.Master}/{f?.Rehearsal}/{IsOutput}/{Clean}/{items}/{ann}/{stage}/{b.ChurchName}/{b.LogoLine}/{b.LogoWhenIdle}/{b.CornerWatermark}/{b.LogoPngBase64?.Length}/{b.LogoPngBase64?.GetHashCode()}";
+        return $"{W}x{H}/{TestPattern}/{Kind}/{ScreenName}/{f?.Master}/{f?.Rehearsal}/{IsOutput}/{Clean}/{items}/{ann}/{stage}/{b.ChurchName}/{b.LogoLine}/{b.LogoWhenIdle}/{b.CornerWatermark}/{b.LogoPngBase64?.Length}/{b.LogoPngBase64?.GetHashCode()}/{Mask}/{f?.Text}/{(f?.Props is { } pr ? string.Join(",", pr.Select(x => x.GetHashCode())) : "")}/{f?.Message?.Id}:{f?.Message?.Text}";
     }
 
     private static string Hash(SlideContent c) =>
@@ -338,8 +355,11 @@ public sealed class ScreenView : UserControl
         if (items.Count == 0)
         {
             if (branding.LogoWhenIdle && !broadcast) root.Children.Add(LogoScreen(branding));
+            AddPropsAndMessage(root, frame);
             return;
         }
+        // The Look decides how words are drawn here: the screen's own way, a lower third, or full.
+        var lowerText = broadcast ? frame?.Text != TextLook.Full : frame?.Text == TextLook.LowerThird;
         var now = DateTime.UtcNow;
 
         // Camera, then media, then words, then overlays.
@@ -360,11 +380,11 @@ public sealed class ScreenView : UserControl
             if (c.Logo) root.Children.Add(LogoScreen(branding));
             else if (c.Scripture is { } sc)
             {
-                var slide = broadcast ? sc with { Theme = LyricRenderer.AsLowerThird(sc.Theme) } : sc;
-                root.Children.Add(ScriptureRenderer.Build(slide, hasPicture || broadcast, ShowGuides));
+                var slide = lowerText ? sc with { Theme = LyricRenderer.AsLowerThird(sc.Theme) } : sc;
+                root.Children.Add(ScriptureRenderer.Build(slide, hasPicture || lowerText, ShowGuides));
             }
-            else if (c.Lyrics is { } ly) root.Children.Add(LyricRenderer.Build(ly, hasPicture, broadcast, Animate));
-            else if (!c.IsBlank && c.Text.Length > 0) root.Children.Add(PlainText(i, hasPicture || broadcast));
+            else if (c.Lyrics is { } ly) root.Children.Add(LyricRenderer.Build(ly, hasPicture, lowerText, Animate));
+            else if (!c.IsBlank && c.Text.Length > 0) root.Children.Add(PlainText(i, hasPicture || lowerText));
         }
 
         // Overlays: announcements (full screen), then countdowns, then lower thirds on top.
@@ -414,6 +434,53 @@ public sealed class ScreenView : UserControl
             if (plain is not null)
                 root.Children.Add(OverlayRenderer.LowerThird(new LowerThirdShow(plain.Content.Text, plain.Content.Caption ?? "", null,
                     LowerThirdStyle.Bar, "#E9C77E", OverlayAnimation.Fade, 0, now), false));
+        }
+        AddPropsAndMessage(root, frame);
+    }
+
+    /// <summary>Props over the slides, then the audience message on top of everything.</summary>
+    private void AddPropsAndMessage(Panel root, ScreenFrame? frame)
+    {
+        if (Clean || frame is null) return;
+        foreach (var prop in frame.Props ?? [])
+        {
+            if (PictureOf(prop.File) is not { } bmp) continue;
+            var opacity = Math.Clamp(prop.Opacity, 5, 100) / 100.0;
+            if (prop.Place == PropPlace.Full)
+            {
+                root.Children.Add(new Image { Source = bmp, Stretch = Stretch.Uniform, Width = W, Height = H, Opacity = opacity, IsHitTestVisible = false });
+                continue;
+            }
+            var w = W * Math.Clamp(prop.SizePercent, 3, 100) / 100.0;
+            var margin = Math.Min(W, H) * 0.045;
+            root.Children.Add(new Image
+            {
+                Source = bmp, Stretch = Stretch.Uniform, Width = w, MaxHeight = H - 2 * margin, Opacity = opacity, IsHitTestVisible = false,
+                HorizontalAlignment = prop.Place is PropPlace.TopLeft or PropPlace.BottomLeft ? HorizontalAlignment.Left
+                    : prop.Place == PropPlace.Centre ? HorizontalAlignment.Center : HorizontalAlignment.Right,
+                VerticalAlignment = prop.Place is PropPlace.TopLeft or PropPlace.TopRight ? VerticalAlignment.Top
+                    : prop.Place == PropPlace.Centre ? VerticalAlignment.Center : VerticalAlignment.Bottom,
+                Margin = new Thickness(margin),
+            });
+        }
+        if (frame.Message is { } msg && !msg.Expired(DateTime.UtcNow))
+        {
+            var text = new TextBlock
+            {
+                Text = msg.TextAt(DateTime.UtcNow), FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = Math.Min(W, H) * 0.042,
+                Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxWidth = W * 0.86,
+            };
+            if (msg.Ticks) _messages.Add((text, msg));
+            root.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.Parse("#E60C0C0E")),
+                BorderBrush = OutputAccent, BorderThickness = msg.Place == MessagePlace.Top ? new Thickness(0, 0, 0, 4) : new Thickness(0, 4, 0, 0),
+                Padding = new Thickness(40, Math.Min(W, H) * 0.022),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = msg.Place == MessagePlace.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom,
+                Child = text,
+                IsHitTestVisible = false,
+            });
         }
     }
 

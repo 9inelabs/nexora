@@ -49,6 +49,10 @@ public enum Layer
     Scripture = 4,
     Lyrics = 5,
     Overlays = 6,
+    /// <summary>Props: pictures from the media bin over the slides (logos, graphics, frames).</summary>
+    Props = 7,
+    /// <summary>Audience messages ("Parent of child 12"), on top of everything.</summary>
+    Messages = 8,
 }
 
 public enum ScreenKind
@@ -175,7 +179,9 @@ public sealed record ScreenInfo(
     /// Stretch the picture to the whole window even if the shapes differ. For an LED processor that takes a
     /// 16:9 signal and squeezes it onto a wall of another shape: lay out in the wall's shape, send it stretched.
     /// </summary>
-    bool StretchToFill = false)
+    bool StretchToFill = false,
+    /// <summary>A picture from the media bin drawn over everything on this screen (black where the wall has no pixels).</summary>
+    string? MaskFile = null)
 {
     /// <summary>The layout canvas for this screen: the screen's shape with its shorter side 1080, so text sizes stay the same.</summary>
     public (double Width, double Height) Canvas() => CanvasFor(PixelWidth, PixelHeight);
@@ -228,7 +234,13 @@ public sealed record LayerItem(
     bool Follows,
     long Sequence);
 
-public sealed record ScreenFrame(string ScreenId, MasterMode Master, IReadOnlyList<LayerItem> Items, string? Booth = null, bool Rehearsal = false);
+public sealed record ScreenFrame(string ScreenId, MasterMode Master, IReadOnlyList<LayerItem> Items, string? Booth = null, bool Rehearsal = false,
+    /// <summary>Props on this screen, in the order they were put up.</summary>
+    IReadOnlyList<PropInfo>? Props = null,
+    /// <summary>The audience message on this screen.</summary>
+    MessageShow? Message = null,
+    /// <summary>How the words are drawn here under the current Look.</summary>
+    TextLook Text = TextLook.Normal);
 
 /// <summary>Church-wide switches on the Live Output PC.</summary>
 public sealed record LiveModes(
@@ -317,7 +329,9 @@ public sealed record LiveSnapshot(
     IReadOnlyList<ClientInfo> Clients,
     long Version,
     LiveModes? Modes = null,
-    EngineStatus? Engine = null)
+    EngineStatus? Engine = null,
+    /// <summary>The Look the screens are in (null: Normal).</summary>
+    string? Look = null)
 {
     public static LiveSnapshot Empty => new([], [], [], [], 0);
 

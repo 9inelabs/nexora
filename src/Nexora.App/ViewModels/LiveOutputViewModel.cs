@@ -68,7 +68,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
     public bool HasSources => Sources.Count > 0;
     public bool NoSources => Sources.Count == 0;
     public bool CanTake => PreviewSource?.HasContent == true && SelectedScreen is not null;
-    public bool CanClear => ProgramFrame is { Items.Count: > 0 } || Screens.Any(s => s.IsLive && (AllScreens || s == SelectedScreen));
+    public bool CanClear => ProgramFrame is { Items.Count: > 0 } or { Props.Count: > 0 } or { Message: not null } || Screens.Any(s => s.IsLive && (AllScreens || s == SelectedScreen));
 
     public string ConnectedText
     {
@@ -124,7 +124,12 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
     private async Task TakeOff(LiveItemChip chip)
     {
         if (Live.Client is not { } c) return;
-        foreach (var t in Targets) await c.RouteAsync(chip.SourceKey, t.Id, RouteAction.TakeDown);
+        foreach (var t in Targets)
+        {
+            if (chip.Prop is { } prop) await c.SendAsync(new PropCommand(t.Id, prop.Id, false));
+            else if (chip.Message is not null) await c.ScreenAsync(t.Id, ScreenAction.ClearMessages);
+            else await c.RouteAsync(chip.SourceKey, t.Id, RouteAction.TakeDown);
+        }
     }
 
     [RelayCommand]
@@ -218,6 +223,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
         {
             OnPropertyChanged(nameof(StreamText));
             if (_extrasReady) LoadMediaBin();
+            LoadLooksLibrary();
         }
         if (e.PropertyName is nameof(Live.Engine)) SyncExtras(fromSnapshot: false);
         if (e.PropertyName is nameof(Live.Info))
@@ -283,7 +289,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
             ProgramKind = SelectedScreen.Kind;
             LogoActive = frame?.Master == MasterMode.Logo;
             BlackActive = frame?.Master == MasterMode.Black;
-            ProgramIsLive = frame is { Master: MasterMode.None, Items.Count: > 0 };
+            ProgramIsLive = frame is { Master: MasterMode.None } && (frame.Items.Count > 0 || frame.Props is { Count: > 0 } || frame.Message is not null);
             ProgramInfo = frame switch
             {
                 { Master: MasterMode.Black } => "Black on screen",
@@ -293,13 +299,18 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
             };
             OnAir.Clear();
             if (frame is { Master: MasterMode.None })
+            {
                 foreach (var i in frame.Items) OnAir.Add(new LiveItemChip(i));
+                foreach (var p in frame.Props ?? []) OnAir.Add(new LiveItemChip(p));
+                if (frame.Message is { } m) OnAir.Add(new LiveItemChip(m));
+            }
             OnPropertyChanged(nameof(HasOnAir));
         }
         OnPropertyChanged(nameof(CanClear));
 
         UpdatePreview();
         SyncExtras();
+        SyncLooks();
     }
 
     private void UpdatePreview()
@@ -358,13 +369,15 @@ public sealed partial class ScreenTab(string id) : ObservableObject
         Kind = info.Kind;
         Frame = frame;
         Sub = $"{(info.Kind == ScreenKind.Stage ? "Stage look" : "Full themes")} · {(info.Display == 0 ? "window" : $"display {info.Display}")}";
-        IsLive = frame is { Master: MasterMode.None, Items.Count: > 0 };
+        IsLive = frame is { Master: MasterMode.None } && (frame.Items.Count > 0 || frame.Props is { Count: > 0 } || frame.Message is not null);
         IsCovered = frame?.Master is MasterMode.Logo or MasterMode.Black;
         Status = frame switch
         {
             { Master: MasterMode.Black } => "Black",
             { Master: MasterMode.Logo } => "Logo",
             { Items.Count: > 0 } f => "Live · " + f.Items.Count switch { 1 => f.Items[0].SourceLabel.Split(" · ")[0], var n => n + " things" },
+            { Message: not null } => "Live · Message",
+            { Props.Count: > 0 } => "Live · Prop",
             _ => "Ready",
         };
         OnPropertyChanged(nameof(Icon));
@@ -390,13 +403,44 @@ public sealed class RouteDot(string sourceKey, string screenId, string label, st
 }
 
 /// <summary>One thing on the air on the screen being looked at, with a button to take it off.</summary>
-public sealed class LiveItemChip(LayerItem item)
+public sealed class LiveItemChip
 {
-    public string SourceKey => item.SourceKey;
-    public string Label => item.SourceLabel.Split(" · ")[0];
-    public string What => item.Content.Label ?? item.Content.Text;
-    public string Icon => Icons.ForSection(item.Section);
-    public string How => item.Follows ? "Pinned" : "Taken";
+    public LiveItemChip(LayerItem item)
+    {
+        SourceKey = item.SourceKey;
+        Label = item.SourceLabel.Split(" · ")[0];
+        What = item.Content.Label ?? item.Content.Text;
+        Icon = Icons.ForSection(item.Section);
+        How = item.Follows ? "Pinned" : "Taken";
+    }
+
+    public LiveItemChip(PropInfo prop)
+    {
+        Prop = prop;
+        SourceKey = "";
+        Label = prop.Name;
+        What = "Prop · " + PropInfo.PlaceText(prop.Place);
+        Icon = "image";
+        How = "Prop";
+    }
+
+    public LiveItemChip(MessageShow message)
+    {
+        Message = message;
+        SourceKey = "";
+        Label = message.TextAt(DateTime.UtcNow) is var t && t.Length > 28 ? t[..28] + "…" : message.TextAt(DateTime.UtcNow);
+        What = message.Text;
+        Icon = "send";
+        How = "Message";
+    }
+
+    public string SourceKey { get; }
+    public PropInfo? Prop { get; }
+    public MessageShow? Message { get; }
+    public string Label { get; }
+    public string What { get; }
+    public string Icon { get; }
+    public string How { get; }
 }
 
 /// <summary>A terminal's row: what it is sending, which screens it is on, and its pin button.</summary>

@@ -44,6 +44,12 @@ namespace Nexora.Core.Protocol;
 [JsonDerivedType(typeof(MediaCommand), "media")]
 [JsonDerivedType(typeof(MediaPreload), "mediaPreload")]
 [JsonDerivedType(typeof(SaveStream), "saveStream")]
+[JsonDerivedType(typeof(PropCommand), "prop")]
+[JsonDerivedType(typeof(AudienceMessage), "audienceMessage")]
+[JsonDerivedType(typeof(SaveProps), "saveProps")]
+[JsonDerivedType(typeof(SaveMessages), "saveMessages")]
+[JsonDerivedType(typeof(SaveLooks), "saveLooks")]
+[JsonDerivedType(typeof(SetLook), "setLook")]
 [JsonDerivedType(typeof(SaveMediaBin), "saveMediaBin")]
 [JsonDerivedType(typeof(CameraCommand), "camera")]
 [JsonDerivedType(typeof(EngineCommand), "engineCommand")]
@@ -83,7 +89,7 @@ public enum RouteAction { Pin, TakeDown, Unroute, Take, Forget }
 
 public sealed record RouteCommand(string SourceKey, string ScreenId, RouteAction Action) : Message;
 
-public enum ScreenAction { Logo, Black, ClearText, ClearAll, Normal, ClearMedia, ClearCamera, ClearOverlays }
+public enum ScreenAction { Logo, Black, ClearText, ClearAll, Normal, ClearMedia, ClearCamera, ClearOverlays, ClearProps, ClearMessages }
 
 public sealed record ScreenCommand(string ScreenId, ScreenAction Action) : Message;
 
@@ -161,6 +167,24 @@ public sealed record SaveStream(string? File, string Title, LiveLink Source, str
 /// <summary>The media bin (folders, titles, order) and today's playlist (files in order).</summary>
 public sealed record SaveMediaBin(IReadOnlyList<MediaInfo> Items, IReadOnlyList<string> Playlist, IReadOnlyList<string>? RemovedFiles = null) : Message;
 
+/// <summary>Puts a prop up on a screen, or takes it down.</summary>
+public sealed record PropCommand(string ScreenId, string PropId, bool On) : Message;
+
+/// <summary>Shows an audience message on a screen (null: takes it off).</summary>
+public sealed record AudienceMessage(string ScreenId, MessageShow? Show) : Message;
+
+/// <summary>The props library.</summary>
+public sealed record SaveProps(IReadOnlyList<PropInfo> Props) : Message;
+
+/// <summary>The audience message library.</summary>
+public sealed record SaveMessages(IReadOnlyList<MessageTemplate> Messages) : Message;
+
+/// <summary>The Looks (Normal is built in and not saved).</summary>
+public sealed record SaveLooks(IReadOnlyList<Look> Looks) : Message;
+
+/// <summary>Switches every screen to a Look (null or "normal": Normal).</summary>
+public sealed record SetLook(string? LookId) : Message;
+
 /// <summary>The Live Output operator puts a camera straight on the camera layer. Null clears it.</summary>
 public sealed record CameraCommand(CameraFeed? Feed) : Message;
 
@@ -224,7 +248,10 @@ public sealed record LibraryInfo(
     IReadOnlyList<MinisterEntry>? Ministers = null,
     /// <summary>Media &amp; Playback: every file on the Live Output PC, and today's playlist.</summary>
     IReadOnlyList<MediaInfo>? MediaBin = null,
-    IReadOnlyList<string>? MediaPlaylist = null) : Message;
+    IReadOnlyList<string>? MediaPlaylist = null,
+    IReadOnlyList<PropInfo>? Props = null,
+    IReadOnlyList<MessageTemplate>? Messages = null,
+    IReadOnlyList<Look>? Looks = null) : Message;
 
 public static class Wire
 {

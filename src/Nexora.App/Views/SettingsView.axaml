@@ -265,6 +265,12 @@
                       <CheckBox IsChecked="{Binding UseArea}" Content="Use only part of the display" ToolTip.Tip="For an LED processor that reads one area of the HDMI picture." />
                       <CheckBox Grid.Column="2" IsChecked="{Binding StretchToFill}" Content="Stretch to fill the display" ToolTip.Tip="For an LED processor that squeezes the whole HDMI picture onto the wall. The layout still follows the screen shape above." />
                     </Grid>
+                    <Grid ColumnDefinitions="Auto,10,260,10,*">
+                      <TextBlock Classes="label" Text="Mask" VerticalAlignment="Center" Margin="0" />
+                      <ComboBox Grid.Column="2" ItemsSource="{Binding MaskNames}" SelectedIndex="{Binding MaskIndex}" HorizontalAlignment="Stretch" />
+                      <TextBlock Grid.Column="4" Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center"
+                                 Text="A picture from the media bin drawn over everything on this screen: black where the wall has no pixels, or a frame. Use a PNG with see-through parts." />
+                    </Grid>
                     <Grid ColumnDefinitions="*,14,*,14,*,14,*" IsVisible="{Binding UseArea}">
                       <StackPanel>
                         <TextBlock Classes="label" Text="From left (pixels)" />

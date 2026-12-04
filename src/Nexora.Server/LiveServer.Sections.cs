@@ -125,6 +125,12 @@ public sealed partial class LiveServer
             case SaveMediaBin m: OnSaveMediaBin(s, m); break;
             case SaveStream m: OnSaveStream(s, m); break;
             case CameraCommand m: OnCamera(s, m); break;
+            case PropCommand m: OnProp(s, m); break;
+            case AudienceMessage m: OnAudienceMessage(s, m); break;
+            case SaveProps m: OnSaveProps(s, m); break;
+            case SaveMessages m: OnSaveMessages(s, m); break;
+            case SaveLooks m: OnSaveLooks(s, m); break;
+            case SetLook m: OnSetLook(s, m); break;
             case EngineCommand m: OnEngineCommand(s, m); break;
             case SaveBroadcastSettings m:
                 if (!s.User!.IsAdmin) { Deny(s); return; }

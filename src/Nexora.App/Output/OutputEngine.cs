@@ -153,6 +153,7 @@ public sealed class OutputEngine
             w.View.TestPattern = screen.TestPattern && screen.Kind != ScreenKind.Broadcast;
             w.View.StretchToFill = screen.StretchToFill && screen.Kind != ScreenKind.Broadcast;
             w.View.StageLayout = _stage;
+            w.View.Mask = screen.MaskFile;
             var frame = _snapshot.FrameFor(screen.Id);
             w.View.Frame = frame;
             if (w.CleanView is { } clean)
