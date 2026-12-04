@@ -506,12 +506,12 @@ public sealed partial class Desk
     // ---- Recorder ------------------------------------------------------------------------------------
 
     /// <summary>Starts recording. Track names come from the screen (which knows the X32's scribble names), or the desk.</summary>
-    public Take StartRecording(string? name, string by, IReadOnlyList<string>? screenNames = null)
+    public Take StartRecording(string? name, string by, IReadOnlyList<string>? screenNames = null, string? session = null)
     {
         MixState m;
         lock (_gate) m = _mix;
         var names = m.Channels.Select((c, i) => c.Name.Length > 0 ? c.Name : screenNames?.ElementAtOrDefault(i) ?? "").ToList();
-        return _tape.StartRecording(name ?? "", by, n => n - 1 < names.Count && names[n - 1].Length > 0 ? names[n - 1] : $"Ch {n}", m.Channels.Count);
+        return _tape.StartRecording(name ?? "", by, n => n - 1 < names.Count && names[n - 1].Length > 0 ? names[n - 1] : $"Ch {n}", m.Channels.Count, session);
     }
 
     /// <summary>Arms or disarms one channel (0 = every channel) for recording.</summary>

@@ -10,7 +10,8 @@ namespace NexAudio.App.ViewModels;
 /// <summary>The Soundcheck page: record every channel, then play the recording into the desk instead of the microphones.</summary>
 public sealed partial class NexAudioViewModel
 {
-    public ObservableCollection<TakeRow> TakeRows { get; } = [];
+    /// <summary>The recordings, under a heading for each session (newest first).</summary>
+    public ObservableCollection<object> TakeRows { get; } = [];
     public ObservableCollection<TrackChip> TrackChips { get; } = [];
     private string _takesKey = "", _chipsKey = "";
     private bool _applyingTape;
@@ -20,12 +21,16 @@ public sealed partial class NexAudioViewModel
     private void ApplyTape(TapeStatus t)
     {
         _applyingTape = true;
-        var key = string.Join("|", t.Takes.Select(x => x.Id + x.Name + x.Seconds.ToString("0", CultureInfo.InvariantCulture))) + t.TakeId;
+        var key = string.Join("|", t.Takes.Select(x => x.Id + x.Name + x.Session + x.Open + x.Seconds.ToString("0", CultureInfo.InvariantCulture))) + t.TakeId;
         if (key != _takesKey)
         {
             _takesKey = key;
             TakeRows.Clear();
-            foreach (var x in t.Takes) TakeRows.Add(new TakeRow(x, x.Id == t.TakeId, this));
+            foreach (var g in t.Takes.GroupBy(x => x.Session))
+            {
+                TakeRows.Add(new SessionRow(g.Key, g.ToList(), this));
+                foreach (var x in g) TakeRows.Add(new TakeRow(x, x.Id == t.TakeId, this));
+            }
         }
         var armed = t.Settings.Armed?.ToHashSet();
         var count = Math.Max(_mix.Channels.Count, 0);
@@ -42,6 +47,9 @@ public sealed partial class NexAudioViewModel
                     t.Playback && t.PlaybackInputs.Contains(n), this));
             }
         }
+        // Each channel strip says when it is playing the recording rather than its microphone.
+        foreach (var sv in ChannelStrips)
+            sv.PlayingBack = t.Playback && int.TryParse(sv.Id.AsSpan(2), out var n) && t.PlaybackInputs.Contains(n);
         if (!_editingTapeFolder) TapeFolder = t.Settings.Folder ?? "";
         TapeFormat = FormatChoices.FirstOrDefault(c => c.Value == t.Settings.Format.ToString()) ?? FormatChoices[0];
         TapeTap = TapChoices2.FirstOrDefault(c => c.Value == t.Settings.Tap.ToString()) ?? TapChoices2[0];
@@ -54,6 +62,7 @@ public sealed partial class NexAudioViewModel
                      nameof(IsRecording), nameof(IsPlayingTape), nameof(IsTapePaused), nameof(PlaybackMode), nameof(LiveMode), nameof(TapeClock), nameof(TapeLength),
                      nameof(TapeTitle), nameof(TapeStateText), nameof(DiskText), nameof(TapeNote), nameof(HasTapeNote), nameof(TapeReady), nameof(CanRecord),
                      nameof(ArmedText), nameof(HasTake), nameof(PlaybackBanner), nameof(DropoutText), nameof(TapeFolderShown), nameof(NoTakes), nameof(LowDisk), nameof(TapeLengthValue),
+                     nameof(RecordPlanText), nameof(ExportingText), nameof(IsExporting), nameof(SessionPlaceholder),
                  })
             OnPropertyChanged(p);
     }
@@ -92,6 +101,28 @@ public sealed partial class NexAudioViewModel
     public string TapeFolderShown => Tape.Folder;
 
     private int ArmedCount => Tape.Settings.Armed?.Count ?? _mix.Channels.Count;
+
+    /// <summary>What pressing Record will make, and how long the disk lasts: shown before recording.</summary>
+    public string RecordPlanText
+    {
+        get
+        {
+            var s = Tape.Settings;
+            var tracks = ArmedCount + (s.RecordMain ? 2 : 0);
+            var what = $"{ArmedCount} channel{(ArmedCount == 1 ? "" : "s")}{(s.RecordMain ? " + main L/R" : "")} = {tracks} track{(tracks == 1 ? "" : "s")}";
+            var fmt = $"{(s.Format == RecordFormat.Pcm24 ? "24-bit" : "32-bit float")} WAV at {(Tape.SampleRate > 0 ? Tape.SampleRate : 48000) / 1000:0.#} kHz" +
+                      (s.Tap == RecordTap.Processed ? ", after EQ and dynamics" : ", straight from the X32");
+            var room = Tape.FreeGb <= 0 ? "" : $" · about {Hours(Tape.MinutesLeft)} left on the disk ({Tape.FreeGb:0} GB free)";
+            return $"Next recording: {what} · {fmt}{room}";
+        }
+    }
+
+    public bool IsExporting => Tape.Exporting is not null;
+    public string ExportingText => Tape.Exporting ?? "";
+
+    /// <summary>The session a new recording goes in (empty = the day's own).</summary>
+    [ObservableProperty] private string _newTakeSession = "";
+    public string SessionPlaceholder => $"Session (usual: {Multitrack.DefaultSession(DateTime.Now)})";
     public string ArmedText => $"{ArmedCount} of {_mix.Channels.Count} channels armed";
 
     private static string Clock(double s)
@@ -114,7 +145,7 @@ public sealed partial class NexAudioViewModel
         NewTakeName = "";
         // The X32's scribble names, so each file is named after its channel.
         var names = _mix.Channels.Select(NameOf).ToList();
-        return Command("tape.record", new() { ["name"] = name, ["by"] = Live.User?.Name ?? "" }, names);
+        return Command("tape.record", new() { ["name"] = name, ["session"] = NewTakeSession.Trim(), ["by"] = Live.User?.Name ?? "" }, names);
     }
 
     [RelayCommand] private Task StopTape() => Command("tape.stop");
@@ -144,6 +175,27 @@ public sealed partial class NexAudioViewModel
 
     internal void LoadTake(TakeInfo t, bool play) => _ = Command(play ? "tape.play" : "tape.load", new() { ["id"] = t.Id });
     internal void DeleteTake(TakeInfo t) => _ = Command("tape.delete", new() { ["id"] = t.Id });
+    internal void RecoverTake(TakeInfo t) => _ = Command("tape.recover", new() { ["id"] = t.Id });
+    internal void MoveTake(TakeInfo t, string session) => _ = Command("tape.session", new() { ["id"] = t.Id, ["session"] = session });
+
+    // ---- Export ------------------------------------------------------------------------------------
+
+    /// <summary>The export card: which recordings, and which of their tracks.</summary>
+    [ObservableProperty] private TakeExport? _exportCard;
+
+    internal void AskExport(IReadOnlyList<TakeInfo> takes, string title) => ExportCard = new TakeExport(takes, title, this);
+
+    /// <summary>The export card's folder picker chose where to copy to.</summary>
+    public void ExportTo(string folder)
+    {
+        if (ExportCard is not { } c) return;
+        ExportCard = null;
+        var tracks = c.AllTracks ? null : string.Join(",", c.Tracks.Where(x => x.Picked).Select(x => x.Input.ToString(CultureInfo.InvariantCulture)));
+        if (tracks is "") { Notice = "Pick at least one track to export."; return; }
+        var args = new Dictionary<string, string> { ["ids"] = string.Join("|", c.Takes.Select(x => x.Id)), ["folder"] = folder };
+        if (tracks is not null) args["tracks"] = tracks;
+        _ = Command("tape.export", args);
+    }
     internal void Arm(int ch, bool on) => _ = Command("tape.arm", new() { ["ch"] = ch.ToString(CultureInfo.InvariantCulture), ["on"] = on ? "true" : "false" });
     internal void KeepLive(int ch, bool on) => _ = Command("tape.live", new() { ["ch"] = ch.ToString(CultureInfo.InvariantCulture), ["on"] = on ? "true" : "false" });
 
@@ -205,11 +257,31 @@ public sealed partial class NexAudioViewModel
     }
 }
 
+/// <summary>A heading over the recordings of one session, with Export for the whole session.</summary>
+public sealed class SessionRow(string name, IReadOnlyList<TakeInfo> takes, NexAudioViewModel owner)
+{
+    public string Name => name;
+    public string Detail
+    {
+        get
+        {
+            var secs = takes.Sum(t => t.Seconds);
+            var bytes = takes.Sum(t => t.Bytes);
+            var len = TimeSpan.FromSeconds(secs);
+            return $"{takes.Count} recording{(takes.Count == 1 ? "" : "s")} · {(len.TotalHours >= 1 ? $"{(int)len.TotalHours} h {len.Minutes} min" : len.TotalMinutes >= 1 ? $"{len.Minutes} min" : $"{len.Seconds} s")} · " +
+                   (bytes >= 1e9 ? $"{bytes / 1e9:0.0} GB" : $"{bytes / 1e6:0} MB");
+        }
+    }
+
+    public IRelayCommand ExportCommand { get; } = new RelayCommand(() => owner.AskExport(takes, $"Export the session \"{name}\""));
+}
+
 public sealed class TakeRow(TakeInfo t, bool loaded, NexAudioViewModel owner)
 {
     public string Name => t.Name;
     public bool IsLoaded => loaded;
     public bool CanPlay => t.CanSoundcheck;
+    public bool CutShort => t.Open;
 
     public string Detail
     {
@@ -219,7 +291,8 @@ public sealed class TakeRow(TakeInfo t, bool loaded, NexAudioViewModel owner)
             var len = TimeSpan.FromSeconds(t.Seconds);
             var dur = len.TotalHours >= 1 ? $"{(int)len.TotalHours} h {len.Minutes} min" : len.TotalMinutes >= 1 ? $"{len.Minutes} min {len.Seconds} s" : $"{len.Seconds} s";
             var size = t.Bytes >= 1e9 ? $"{t.Bytes / 1e9:0.0} GB" : $"{t.Bytes / 1e6:0} MB";
-            var extra = t.Imported ? " · brought in" : t.Open ? " · cut short" : t.Tap == RecordTap.Processed ? " · after processing (not for soundcheck)" : "";
+            var extra = t.Imported ? " · brought in" : t.Open ? " · cut short: press Mend" : t.Recovered ? " · recovered after a crash"
+                : t.Tap == RecordTap.Processed ? " · after processing (not for soundcheck)" : "";
             return $"{when} · {t.Tracks} channels · {dur} · {size} · {t.SampleRate / 1000.0:0.#} kHz{extra}";
         }
     }
@@ -227,6 +300,51 @@ public sealed class TakeRow(TakeInfo t, bool loaded, NexAudioViewModel owner)
     public IRelayCommand PlayCommand { get; } = new RelayCommand(() => owner.LoadTake(t, true));
     public IRelayCommand LoadCommand { get; } = new RelayCommand(() => owner.LoadTake(t, false));
     public IRelayCommand DeleteCommand { get; } = new RelayCommand(() => owner.DeleteTake(t));
+    public IRelayCommand RecoverCommand { get; } = new RelayCommand(() => owner.RecoverTake(t));
+    public IRelayCommand ExportCommand { get; } = new RelayCommand(() => owner.AskExport([t], $"Export \"{t.Name}\""));
+
+    /// <summary>The session it is in, edited in the "Move to session" box.</summary>
+    public string MoveTo { get; set; } = t.Session;
+    public IRelayCommand MoveCommand => new RelayCommand(() =>
+    {
+        if (MoveTo.Trim() is { Length: > 0 } s && s != t.Session) owner.MoveTake(t, s);
+    });
+}
+
+/// <summary>The export card: every track of the picked recordings, ticked to start with.</summary>
+public sealed partial class TakeExport : ObservableObject
+{
+    private readonly NexAudioViewModel _owner;
+
+    public TakeExport(IReadOnlyList<TakeInfo> takes, string title, NexAudioViewModel owner)
+    {
+        _owner = owner;
+        Takes = takes;
+        Title = title;
+        // Tracks by channel across the recordings (a session's takes usually share them).
+        Tracks = takes.SelectMany(t => t.TrackList ?? []).GroupBy(x => x.Input).OrderBy(g => g.Key == 0 ? int.MaxValue : g.Key)
+            .Select(g => new ExportTrack(g.Key, g.Key == 0 ? "Main mix (L R)" : $"{g.Key} {g.First().Name}")).ToList();
+        var bytes = takes.Sum(t => t.Bytes);
+        Detail = $"{takes.Count} recording{(takes.Count == 1 ? "" : "s")}, {Tracks.Count} tracks, {(bytes >= 1e9 ? $"{bytes / 1e9:0.0} GB" : $"{bytes / 1e6:0} MB")} in all. " +
+                 "Each recording gets its own folder, with the files named by channel (01 Kick In.wav).";
+    }
+
+    public IReadOnlyList<TakeInfo> Takes { get; }
+    public string Title { get; }
+    public string Detail { get; }
+    public IReadOnlyList<ExportTrack> Tracks { get; }
+    public bool AllTracks => Tracks.All(t => t.Picked);
+
+    [RelayCommand] private void PickAll() { foreach (var t in Tracks) t.Picked = true; }
+    [RelayCommand] private void PickNone() { foreach (var t in Tracks) t.Picked = false; }
+    [RelayCommand] private void Cancel() => _owner.ExportCard = null;
+}
+
+public sealed partial class ExportTrack(int input, string label) : ObservableObject
+{
+    public int Input { get; } = input;
+    public string Label { get; } = label;
+    [ObservableProperty] private bool _picked = true;
 }
 
 /// <summary>One channel on the Soundcheck page: armed to record, and live or playing back.</summary>

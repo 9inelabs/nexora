@@ -217,6 +217,8 @@ public sealed partial class StripView : ObservableObject
     public bool HasIcon => Icon is not null;
     /// <summary>"from ch 1" when the channel takes another channel's signal.</summary>
     [ObservableProperty] private string _sourceText = "";
+    /// <summary>Playing a recording instead of its microphone (virtual soundcheck).</summary>
+    [ObservableProperty] private bool _playingBack;
     [ObservableProperty] private bool _mute;
     /// <summary>Completely silent, direct out too; only the hard mute button brings it back.</summary>
     [ObservableProperty] private bool _hardMute;

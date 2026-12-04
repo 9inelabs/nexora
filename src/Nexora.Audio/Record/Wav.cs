@@ -14,10 +14,16 @@ public enum RecordFormat
 
 /// <summary>
 /// Writes a WAV file as it goes. The header is brought up to date every few seconds, so a file cut short
-/// by a power cut still opens in any program, up to the last few seconds.
+/// by a power cut still opens in any program, up to the last few seconds. A file that grows past 4 GB (a long
+/// service in 32-bit float, or the stereo main mix) becomes an RF64 file, the broadcast standard for big WAVs:
+/// the header keeps a reserved chunk for that from the start.
 /// </summary>
 public sealed class WavWriter : IDisposable
 {
+    /// <summary>RIFF header, the reserved chunk (JUNK, becomes ds64), fmt and the data chunk's header.</summary>
+    internal const int HeaderBytes = 12 + 36 + 24 + 8;
+    private const long RiffLimit = uint.MaxValue - HeaderBytes;
+
     private readonly FileStream _fs;
     private readonly RecordFormat _format;
     private readonly int _channels;
@@ -76,24 +82,80 @@ public sealed class WavWriter : IDisposable
         _fs.Flush(true);
     }
 
-    private void WriteHeader()
+    private void WriteHeader() => _fs.Write(Header(_frames * _channels * BytesPerSample, _frames, SampleRate, _channels, _format));
+
+    /// <summary>The 80-byte header for this much sound: plain RIFF up to 4 GB, RF64 above.</summary>
+    internal static byte[] Header(long dataBytes, long frames, int sampleRate, int channels, RecordFormat format)
     {
-        var bps = BytesPerSample;
-        var data = _frames * _channels * bps;
-        var h = new byte[44];
-        Encoding.ASCII.GetBytes("RIFF").CopyTo(h, 0);
-        BinaryPrimitives.WriteUInt32LittleEndian(h.AsSpan(4), (uint)Math.Min(uint.MaxValue, 36 + data));
-        Encoding.ASCII.GetBytes("WAVEfmt ").CopyTo(h, 8);
-        BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(16), 16);
-        BinaryPrimitives.WriteInt16LittleEndian(h.AsSpan(20), (short)(_format == RecordFormat.Float32 ? 3 : 1));
-        BinaryPrimitives.WriteInt16LittleEndian(h.AsSpan(22), (short)_channels);
-        BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(24), SampleRate);
-        BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(28), SampleRate * _channels * bps);
-        BinaryPrimitives.WriteInt16LittleEndian(h.AsSpan(32), (short)(_channels * bps));
-        BinaryPrimitives.WriteInt16LittleEndian(h.AsSpan(34), (short)(bps * 8));
-        Encoding.ASCII.GetBytes("data").CopyTo(h, 36);
-        BinaryPrimitives.WriteUInt32LittleEndian(h.AsSpan(40), (uint)Math.Min(uint.MaxValue, data));
-        _fs.Write(h);
+        var bps = format == RecordFormat.Pcm24 ? 3 : 4;
+        var big = dataBytes > RiffLimit;
+        var h = new byte[HeaderBytes];
+        Encoding.ASCII.GetBytes(big ? "RF64" : "RIFF").CopyTo(h, 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(h.AsSpan(4), big ? uint.MaxValue : (uint)(HeaderBytes - 8 + dataBytes));
+        Encoding.ASCII.GetBytes("WAVE").CopyTo(h, 8);
+        // ds64 (or JUNK while the file is small): RIFF size, data size, sample count, table length.
+        Encoding.ASCII.GetBytes(big ? "ds64" : "JUNK").CopyTo(h, 12);
+        BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(16), 28);
+        if (big)
+        {
+            BinaryPrimitives.WriteInt64LittleEndian(h.AsSpan(20), HeaderBytes - 8 + dataBytes);
+            BinaryPrimitives.WriteInt64LittleEndian(h.AsSpan(28), dataBytes);
+            BinaryPrimitives.WriteInt64LittleEndian(h.AsSpan(36), frames);
+        }
+        Encoding.ASCII.GetBytes("fmt ").CopyTo(h, 48);
+        BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(52), 16);
+        BinaryPrimitives.WriteInt16LittleEndian(h.AsSpan(56), (short)(format == RecordFormat.Float32 ? 3 : 1));
+        BinaryPrimitives.WriteInt16LittleEndian(h.AsSpan(58), (short)channels);
+        BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(60), sampleRate);
+        BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(64), sampleRate * channels * bps);
+        BinaryPrimitives.WriteInt16LittleEndian(h.AsSpan(68), (short)(channels * bps));
+        BinaryPrimitives.WriteInt16LittleEndian(h.AsSpan(70), (short)(bps * 8));
+        Encoding.ASCII.GetBytes("data").CopyTo(h, 72);
+        BinaryPrimitives.WriteUInt32LittleEndian(h.AsSpan(76), big ? uint.MaxValue : (uint)dataBytes);
+        return h;
+    }
+
+    /// <summary>
+    /// Mends a file cut short by a crash or power cut: the header is set to the sound really in the file (whole
+    /// frames only). Works on NEX-Audio's own files, old (44-byte header) and new. Returns the frames in the file.
+    /// </summary>
+    public static long Repair(string path)
+    {
+        long frames;
+        int rate, channels;
+        RecordFormat format;
+        long dataStart;
+        using (var r = new WavReader(path))
+        {
+            rate = r.SampleRate;
+            channels = r.Channels;
+            format = r.IsFloat ? RecordFormat.Float32 : RecordFormat.Pcm24;
+            dataStart = r.DataStart;
+            if (!(r.IsFloat || r.Bits == 24)) return r.Frames;
+        }
+        var bps = format == RecordFormat.Pcm24 ? 3 : 4;
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+        frames = (fs.Length - dataStart) / (channels * bps);
+        var data = frames * channels * bps;
+        fs.SetLength(dataStart + data);
+        if (dataStart == HeaderBytes)
+        {
+            fs.Position = 0;
+            fs.Write(Header(data, frames, rate, channels, format));
+        }
+        else
+        {
+            // An older 44-byte header has no room for RF64: sizes stop at 4 GB, and readers use the file's length.
+            Span<byte> b = stackalloc byte[4];
+            fs.Position = 4;
+            BinaryPrimitives.WriteUInt32LittleEndian(b, (uint)Math.Min(uint.MaxValue, dataStart - 8 + data));
+            fs.Write(b);
+            fs.Position = dataStart - 4;
+            BinaryPrimitives.WriteUInt32LittleEndian(b, (uint)Math.Min(uint.MaxValue, data));
+            fs.Write(b);
+        }
+        fs.Flush(true);
+        return frames;
     }
 
     public void Dispose()
@@ -117,16 +179,24 @@ public sealed class WavReader : IDisposable
     {
         _fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16);
         Span<byte> head = stackalloc byte[12];
-        if (_fs.Read(head) != 12 || !head[..4].SequenceEqual("RIFF"u8) || !head[8..12].SequenceEqual("WAVE"u8))
+        if (_fs.Read(head) != 12 || !(head[..4].SequenceEqual("RIFF"u8) || head[..4].SequenceEqual("RF64"u8)) || !head[8..12].SequenceEqual("WAVE"u8))
             throw new InvalidDataException("Not a WAV file.");
         long dataLen = -1;
+        long ds64Data = -1;
         Span<byte> ch = stackalloc byte[8];
         var gotFmt = false;
         while (_fs.Read(ch) == 8)
         {
             var id = Encoding.ASCII.GetString(ch[..4]);
             var len = BinaryPrimitives.ReadUInt32LittleEndian(ch[4..]);
-            if (id == "fmt ")
+            if (id == "ds64" && len >= 16)
+            {
+                var ds = new byte[len];
+                _fs.ReadExactly(ds);
+                ds64Data = BinaryPrimitives.ReadInt64LittleEndian(ds.AsSpan(8));
+                if ((len & 1) == 1) _fs.Position++;
+            }
+            else if (id == "fmt ")
             {
                 var fmt = new byte[len];
                 _fs.ReadExactly(fmt);
@@ -146,7 +216,8 @@ public sealed class WavReader : IDisposable
                 _dataStart = _fs.Position;
                 // A file still being written (or cut short) may say 0 or more than is there.
                 var left = _fs.Length - _dataStart;
-                dataLen = len == 0 || len > left ? left : len;
+                long said = len == uint.MaxValue && ds64Data >= 0 ? ds64Data : len;
+                dataLen = said == 0 || said > left || len == uint.MaxValue && ds64Data < 0 ? left : said;
                 break;
             }
             else _fs.Position += len + (len & 1);
@@ -160,6 +231,10 @@ public sealed class WavReader : IDisposable
     public int Channels { get; }
     public long Frames { get; }
     public long Position { get; private set; }
+    public int Bits => _bits;
+    public bool IsFloat => _float;
+    /// <summary>Where the sound starts in the file.</summary>
+    public long DataStart => _dataStart;
 
     public void Seek(long frame)
     {

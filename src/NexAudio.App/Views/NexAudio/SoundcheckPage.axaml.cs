@@ -19,6 +19,11 @@ public partial class SoundcheckPage : UserControl
             if (DataContext is not NexAudioViewModel vm || await PickFolder("A folder of WAV files, one per channel") is not { } f) return;
             vm.ImportTake(f);
         };
+        ExportToButton.Click += async (_, _) =>
+        {
+            if (DataContext is not NexAudioViewModel vm || await PickFolder("Export to (a USB stick or another drive)") is not { } f) return;
+            vm.ExportTo(f);
+        };
         FolderButton.Click += async (_, _) =>
         {
             if (DataContext is not NexAudioViewModel vm || await PickFolder("Where recordings go") is not { } f) return;

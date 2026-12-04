@@ -45,11 +45,19 @@ public sealed class Take
     public bool Imported { get; set; }
     /// <summary>Still being recorded (or the recording was cut short).</summary>
     public bool Open { get; set; }
+    /// <summary>The service or day it belongs to, for example "Sunday 7 December". Takes are listed by session.</summary>
+    public string Session { get; set; } = "";
+    /// <summary>Mended after being cut short by a crash or power cut.</summary>
+    public bool Recovered { get; set; }
     public List<TakeTrack> Tracks { get; set; } = [];
 }
 
 public sealed record TakeInfo(string Id, string Name, DateTime StartedUtc, string RecordedBy, int SampleRate, int Tracks, double Seconds, long Bytes,
-    RecordTap Tap, bool Imported, bool Open, bool CanSoundcheck);
+    RecordTap Tap, bool Imported, bool Open, bool CanSoundcheck, string Session = "", bool Recovered = false,
+    IReadOnlyList<TakeTrackInfo>? TrackList = null);
+
+/// <summary>One file of a recording, for picking what to export.</summary>
+public sealed record TakeTrackInfo(int Input, string Name, string File);
 
 /// <summary>The recorder's own settings. Saved to audio/recorder.json.</summary>
 public sealed record TapeSettings
@@ -85,7 +93,9 @@ public sealed record TapeStatus(
     int Inputs,
     string Folder,
     TapeSettings Settings,
-    IReadOnlyList<TakeInfo> Takes)
+    IReadOnlyList<TakeInfo> Takes,
+    /// <summary>An export in progress ("Copying 12 of 33 files"), or null.</summary>
+    string? Exporting = null)
 {
     public static TapeStatus Empty { get; } = new(TapeState.Stopped, false, null, null, 0, 0, [], [], 0, 0, 0, null, false, 0, 0, "", new TapeSettings(), []);
 }
@@ -124,6 +134,14 @@ public sealed class Multitrack : IDisposable
         _settingsFile = Path.Combine(dataDir, "recorder.json");
         _log = log ?? (_ => { });
         _settings = Load<TapeSettings>(_settingsFile) ?? new TapeSettings();
+        // Anything still marked as recording was cut short (NEX-Audio or the PC stopped): mend it now.
+        try
+        {
+            var mended = RecoverAll();
+            if (mended.Count > 0)
+                _note = $"Recovered {(mended.Count == 1 ? $"\"{mended[0]}\"" : $"{mended.Count} recordings")}, cut short when NEX-Audio or the PC stopped. Everything up to the last few seconds is kept.";
+        }
+        catch (Exception ex) { _log("Recovering recordings: " + ex.Message); }
     }
 
     /// <summary>Something the recorder screen shows changed.</summary>
@@ -213,7 +231,7 @@ public sealed class Multitrack : IDisposable
 
     // ---- Recording -------------------------------------------------------------------------------
 
-    public Take StartRecording(string name, string by, Func<int, string> channelName, int channelCount)
+    public Take StartRecording(string name, string by, Func<int, string> channelName, int channelCount, string? session = null)
     {
         lock (_gate)
         {
@@ -228,6 +246,10 @@ public sealed class Multitrack : IDisposable
             var title = string.IsNullOrWhiteSpace(name) ? $"Service {stamp:ddd d MMM HH.mm}" : name.Trim();
             if (title.Length > 60) title = title[..60];
             var id = stamp.ToString("yyyyMMdd-HHmmss");
+            // Two recordings started in the same second still need their own ids.
+            if (Directory.Exists(Folder))
+                for (var k = 2; Directory.EnumerateDirectories(Folder, id + " *").Any(); k++)
+                    id = stamp.ToString("yyyyMMdd-HHmmss") + "-" + k;
             var dir = Path.Combine(Folder, id + " " + SafeName(title));
             Directory.CreateDirectory(dir);
             var free = FreeBytes(dir);
@@ -238,6 +260,7 @@ public sealed class Multitrack : IDisposable
             var take = new Take
             {
                 Id = id, Name = title, StartedUtc = DateTime.UtcNow, RecordedBy = by, SampleRate = (int)_rate, Format = s.Format, Tap = s.Tap, Open = true,
+                Session = string.IsNullOrWhiteSpace(session) ? DefaultSession(stamp) : session.Trim()[..Math.Min(60, session.Trim().Length)],
             };
             foreach (var n in armed)
                 take.Tracks.Add(new TakeTrack { Input = n, Name = channelName(n), File = $"{n:00} {SafeName(channelName(n))}.wav" });
@@ -406,14 +429,143 @@ public sealed class Multitrack : IDisposable
                 }
                 var frames = t.Frames;
                 if (t.Open && t.Tracks.FirstOrDefault() is { } first && File.Exists(TrackPath(dir, first)))
-                    frames = Math.Max(0, (new FileInfo(TrackPath(dir, first)).Length - 44) / ((t.Format == RecordFormat.Pcm24 ? 3 : 4) * first.Channels));
+                {
+                    try { using var r = new WavReader(TrackPath(dir, first)); frames = r.Frames; }
+                    catch (Exception) { frames = 0; }
+                }
                 list.Add(new TakeInfo(t.Id, t.Name, t.StartedUtc, t.RecordedBy, t.SampleRate, t.Tracks.Count(x => x.Input > 0),
                     t.SampleRate > 0 ? frames / (double)t.SampleRate : 0, bytes, t.Tap, t.Imported, t.Open && _rec?.Take.Id != t.Id,
-                    t.Tap == RecordTap.Input && t.Tracks.Any(x => x.Input > 0)));
+                    t.Tap == RecordTap.Input && t.Tracks.Any(x => x.Input > 0),
+                    t.Session is { Length: > 0 } ses ? ses : DefaultSession(t.StartedUtc.ToLocalTime()), t.Recovered,
+                    t.Tracks.Select(x => new TakeTrackInfo(x.Input, x.Name, x.File)).ToList()));
             }
         }
         catch (Exception ex) { _log("Recordings: " + ex.Message); }
         return list.OrderByDescending(t => t.StartedUtc).ToList();
+    }
+
+    /// <summary>The session a new recording goes in when none is named: the day, for example "Sunday 7 December".</summary>
+    public static string DefaultSession(DateTime local) => local.ToString("dddd d MMMM", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Moves a recording to another session (or names its session).</summary>
+    public void SetSession(string takeId, string session)
+    {
+        if (string.IsNullOrWhiteSpace(session)) return;
+        var (dir, take) = FindTake(takeId) ?? throw new InvalidOperationException("That recording could not be found.");
+        take.Session = session.Trim()[..Math.Min(60, session.Trim().Length)];
+        WriteTake(dir, take);
+        Invalidate();
+        OnChanged();
+    }
+
+    /// <summary>
+    /// Mends a recording cut short by a crash or power cut: each file's header is set to the sound really in it,
+    /// and the recording's length to its shortest track, so the tracks stay in line. Returns false if it was fine.
+    /// </summary>
+    public bool Recover(string takeId)
+    {
+        if (_rec?.Take.Id == takeId) throw new InvalidOperationException("That recording is still going.");
+        var (dir, take) = FindTake(takeId) ?? throw new InvalidOperationException("That recording could not be found.");
+        return RecoverTake(dir, take);
+    }
+
+    private bool RecoverTake(string dir, Take take)
+    {
+        if (!take.Open || take.Imported) return false;
+        long frames = long.MaxValue;
+        foreach (var tr in take.Tracks)
+        {
+            var f = TrackPath(dir, tr);
+            if (!File.Exists(f)) continue;
+            try { frames = Math.Min(frames, WavWriter.Repair(f)); }
+            catch (Exception ex) { _log($"Recovering {tr.File}: {ex.Message}"); }
+        }
+        take.Frames = frames == long.MaxValue ? 0 : frames;
+        take.Open = false;
+        take.Recovered = true;
+        WriteTake(dir, take);
+        Invalidate();
+        _log($"Recovered \"{take.Name}\": {take.Frames / (double)Math.Max(1, take.SampleRate):0} s.");
+        return true;
+    }
+
+    private List<string> RecoverAll()
+    {
+        var mended = new List<string>();
+        if (!Directory.Exists(Folder)) return mended;
+        foreach (var dir in Directory.EnumerateDirectories(Folder))
+            if (Load<Take>(Path.Combine(dir, "take.json")) is { Open: true } t && _rec?.Take.Id != t.Id && RecoverTake(dir, t))
+                mended.Add(t.Name);
+        return mended;
+    }
+
+    // ---- Export ------------------------------------------------------------------------------------
+
+    private volatile string? _exporting;
+
+    /// <summary>
+    /// Copies recordings to a folder (a USB stick, a shared drive): each into its own folder named after it, with
+    /// the files named by channel. <paramref name="tracks"/> limits it to some channels (0 is the main mix).
+    /// The checks happen straight away (and throw with a plain message); the copying runs in the background, and
+    /// the status shows how far it has got.
+    /// </summary>
+    public Task<IReadOnlyList<string>> Export(IReadOnlyList<string> takeIds, string folder, IReadOnlyCollection<int>? tracks = null)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) throw new InvalidOperationException("Pick a folder to export to.");
+        if (_exporting is not null) throw new InvalidOperationException("An export is already running.");
+        var takes = takeIds.Select(id => FindTake(id) ?? throw new InvalidOperationException("That recording could not be found.")).ToList();
+        if (takes.Any(t => _rec?.Take.Id == t.Take.Id)) throw new InvalidOperationException("Stop recording before exporting it.");
+        var files = takes.SelectMany(t => t.Take.Tracks.Where(x => tracks is null || tracks.Contains(x.Input)).Select(x => (t.Dir, t.Take, Track: x))).ToList();
+        if (files.Count == 0) throw new InvalidOperationException("Nothing to export: no tracks were picked.");
+        var need = files.Sum(f => File.Exists(TrackPath(f.Dir, f.Track)) ? new FileInfo(TrackPath(f.Dir, f.Track)).Length : 0);
+        Directory.CreateDirectory(folder);
+        var free = FreeBytes(folder);
+        if (free >= 0 && free < need)
+            throw new InvalidOperationException($"There is not enough room there: the export needs {need / 1e9:0.0} GB and {free / 1e9:0.0} GB is free.");
+        _exporting = "Starting the export";
+        OnChanged();
+        return Task.Run<IReadOnlyList<string>>(() => CopyOut(takes, files, folder));
+    }
+
+    private IReadOnlyList<string> CopyOut(List<(string Dir, Take Take)> takes, List<(string Dir, Take Take, TakeTrack Track)> files, string folder)
+    {
+        var written = new List<string>();
+        try
+        {
+            var i = 0;
+            foreach (var g in files.GroupBy(f => f.Take.Id))
+            {
+                var take = g.First().Take;
+                var to = Path.Combine(folder, SafeName(take.Name) + (takes.Count(t => t.Take.Name == take.Name) > 1 ? " " + take.Id : ""));
+                Directory.CreateDirectory(to);
+                foreach (var f in g)
+                {
+                    _exporting = $"Copying {++i} of {files.Count} files";
+                    OnChanged();
+                    var src = TrackPath(f.Dir, f.Track);
+                    if (!File.Exists(src)) continue;
+                    var name = f.Track.Input == 0 ? "Main mix.wav" : $"{f.Track.Input:00} {SafeName(f.Track.Name)}.wav";
+                    File.Copy(src, Path.Combine(to, name), overwrite: true);
+                }
+                written.Add(to);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _exporting = null;
+            _note = "The export stopped: " + ex.Message;
+            _log(_note);
+            OnChanged();
+            return written;
+        }
+        finally
+        {
+            _exporting = null;
+        }
+        _note = written.Count == 1 ? $"Exported to {written[0]}." : $"Exported {written.Count} recordings to {folder}.";
+        _log(_note);
+        OnChanged();
+        return written;
     }
 
     public void Rename(string takeId, string name)
@@ -529,7 +681,7 @@ public sealed class Multitrack : IDisposable
             var playIdx = (play?.Inputs ?? _lastTracks).Where(i => !(i < live.Length && live[i])).Select(i => i + 1).ToList();
             return new TapeStatus(state, _playback, id, name, pos, len,
                 live.Select((l, i) => (l, i)).Where(x => x.l).Select(x => x.i + 1).ToList(), _playback ? playIdx : [],
-                drops, free < 0 ? 0 : free / 1e9, free < 0 ? 0 : free / perSecond / 60, _note, _ready, _rate, _inputs, Folder, s, Takes());
+                drops, free < 0 ? 0 : free / 1e9, free < 0 ? 0 : free / perSecond / 60, _note, _ready, _rate, _inputs, Folder, s, Takes(), _exporting);
         }
     }
 
