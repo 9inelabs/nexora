@@ -33,6 +33,7 @@ input[type=password],input[type=tel] { background:var(--s2); border:1px solid va
 .row:last-child { border-bottom:none; }
 .row .name { font-weight:650; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; display:flex; align-items:center; gap:8px; }
 .row .name i { width:4px; height:22px; border-radius:2px; background:var(--t3); flex:none; }
+.row .name svg.ic { width:16px; height:16px; fill:none; stroke:var(--t2); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
 .row .db { font:600 13px ui-monospace,Consolas,monospace; color:var(--t2); text-align:right; }
 .row .btns { display:flex; gap:6px; }
 .row .btns button { min-width:52px; padding:9px 8px; font-size:13px; }
@@ -71,6 +72,7 @@ function toPos(db) { if (db >= 10) return 1; if (db >= -10) return (db + 30) / 4
 function toDb(p) { if (p >= .5) return p * 40 - 30; if (p >= .25) return p * 80 - 50; if (p >= .0625) return p * 160 - 70; if (p > 0) return p * 480 - 90; return FLOOR; }
 function dbText(db) { return db <= FLOOR + .5 ? "−∞" : (db > 0 ? "+" : "") + db.toFixed(1); }
 function el(tag, attrs, ...kids) { const e = document.createElement(tag); for (const k in attrs || {}) { if (k === "on") for (const ev in attrs.on) e.addEventListener(ev, attrs.on[ev]); else if (k === "text") e.textContent = attrs[k]; else e.setAttribute(k, attrs[k]); } kids.forEach(c => e.append(c)); return e; }
+function icon(d) { const ns = "http://www.w3.org/2000/svg"; const svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "ic"); const p = document.createElementNS(ns, "path"); p.setAttribute("d", d); svg.append(p); return svg; }
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 
 function connect() {
@@ -146,7 +148,7 @@ function row(s) {
     if (eng) { const so = el("button", { "data-solo": s.id + ".solo", text: "SOLO" }); so.onclick = () => { const cur = findStrip(s.id); send({ t: "set", path: s.id + ".solo", value: !(cur && cur.solo) }); }; btns.append(so); }
   }
   const r = el("div", { class: "row", "data-id": s.id, "data-path": path },
-    el("div", { class: "name" }, el("i", { style: s.colour ? "background:" + s.colour : "" }), el("span", { text: s.name })),
+    el("div", { class: "name" }, el("i", { style: s.colour ? "background:" + s.colour : "" }), ...(s.icon ? [icon(s.icon)] : []), el("span", { text: s.name })),
     el("div", { class: "track" }, range, el("div", { class: "meter" }, meter)), db, btns);
   paint(r, s);
   return r;

@@ -48,6 +48,9 @@ public static class RecallDiff
             if (n.ToMain != a.ToMain) Add(a, "To main", n.ToMain ? "yes" : "no", a.ToMain ? "yes" : "no");
             if (a.Kind == StripKind.Channel)
             {
+                if (n.SourceChannel != a.SourceChannel || n.SourceTap != a.SourceTap)
+                    Add(a, "Input source", n.SourceChannel > 0 ? $"channel {n.SourceChannel} ({ChannelSources.TapShort(n.SourceTap)})" : "card input",
+                        a.SourceChannel > 0 ? $"channel {a.SourceChannel} ({ChannelSources.TapShort(a.SourceTap)})" : "card input");
                 if (n.Input != a.Input) Add(a, "Input", In(n.Input), In(a.Input));
                 if (n.AltInput != a.AltInput) Add(a, "Alternate input", In(n.AltInput), In(a.AltInput));
                 if (n.UseAlt != a.UseAlt) Add(a, "Listening to", n.UseAlt ? "alternate" : "main input", a.UseAlt ? "alternate" : "main input");

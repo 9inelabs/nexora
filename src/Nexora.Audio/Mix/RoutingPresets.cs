@@ -97,6 +97,9 @@ public static class RoutingRecall
     {
         dst.Name = src.Name;
         dst.Colour = src.Colour;
+        dst.Icon = src.Icon;
+        dst.SourceChannel = src.SourceChannel;
+        dst.SourceTap = src.SourceTap;
         if (dst.Kind != StripKind.Channel) dst.Stereo = src.Stereo;
         dst.Input = src.Input;
         dst.AltInput = src.AltInput;

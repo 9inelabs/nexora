@@ -608,7 +608,11 @@
                   ToolTip.Tip="Select this strip (shown above). Double-tap the name above to open it.">
             <Border CornerRadius="5" Background="{Binding Scribble}" Padding="3,3">
               <StackPanel Spacing="0">
-                <TextBlock Text="{Binding Number}" FontSize="9.5" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{Binding ScribbleText}" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                <StackPanel Orientation="Horizontal" Spacing="3" HorizontalAlignment="Center">
+                  <Path Data="{Binding Icon}" IsVisible="{Binding HasIcon}" Stroke="{Binding ScribbleText}" StrokeThickness="1.6" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Opacity="0.85" />
+                  <TextBlock Text="{Binding Number}" FontSize="9.5" FontWeight="Bold" Foreground="{Binding ScribbleText}" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding SourceText}" IsVisible="{Binding SourceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" FontSize="9.5" FontWeight="Bold" Foreground="{Binding ScribbleText}" ToolTip.Tip="Takes its signal from this channel" />
+                </StackPanel>
                 <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" Foreground="{Binding ScribbleText}" />
               </StackPanel>
             </Border>

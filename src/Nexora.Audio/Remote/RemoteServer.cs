@@ -250,6 +250,7 @@ public sealed class RemoteServer : IAsyncDisposable
                 ["name"] = MixState.Label(st),
                 ["kind"] = st.Kind.ToString().ToLowerInvariant(),
                 ["colour"] = st.Colour,
+                ["icon"] = Mix.ChannelIcons.Find(st.Icon)?.Path,
             };
             if (role == RemoteRole.Musician && bus is not null)
             {

@@ -270,6 +270,9 @@ public static class SceneRecall
                 ch.Sends = src.Sends.Select(x => x.Clone()).ToList();
                 ch.Name = src.Name;
                 ch.Colour = src.Colour;
+                ch.Icon = src.Icon;
+                ch.SourceChannel = src.SourceChannel;
+                ch.SourceTap = src.SourceTap;
             }
             for (var i = 0; i < result.Buses.Count; i++)
                 if (keepSafe.TryGetValue(result.Buses[i].Id, out var safe)) result.Buses[i] = safe;
