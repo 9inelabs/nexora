@@ -672,7 +672,11 @@
           </Button>
           <!-- Gain -->
           <Grid Grid.Row="2" ColumnDefinitions="Auto,*">
-            <TextBlock Classes="mono" FontSize="9.5" Foreground="{StaticResource InputTone}" Text="{Binding GainText}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="mono" FontSize="9.5" Foreground="{StaticResource InputTone}" Text="{Binding GainText}" TextTrimming="CharacterEllipsis" IsVisible="{Binding !PlayingBack}" />
+            <Border Grid.ColumnSpan="2" CornerRadius="3" Background="{StaticResource Warn}" Padding="3,0" IsVisible="{Binding PlayingBack}" HorizontalAlignment="Left"
+                    ToolTip.Tip="This channel is playing the recording (virtual soundcheck), not its microphone. Soundcheck page > Live inputs to go back.">
+              <TextBlock Text="PLAYBACK" FontSize="9" FontWeight="Bold" Foreground="#1A1206" />
+            </Border>
             <Border Grid.Column="1" Classes="lamp" Height="13" Width="20" HorizontalAlignment="Right" IsVisible="{Binding HpfOn}" Background="{StaticResource InputTint}">
               <TextBlock Text="HP" Foreground="{StaticResource InputTone}" />
             </Border>

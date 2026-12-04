@@ -767,7 +767,7 @@ public sealed class EngineServer : IDisposable
 
             // Recorder and virtual soundcheck
             case "tape.record":
-                desk.StartRecording(m.Arg("name"), by, m.Data is { } names ? names.Deserialize<List<string>>() : null);
+                desk.StartRecording(m.Arg("name"), by, m.Data is { } names ? names.Deserialize<List<string>>() : null, m.Arg("session"));
                 return true;
             case "tape.stop":
                 if (desk.Tape.Recording) desk.Tape.StopRecording();
@@ -814,6 +814,16 @@ public sealed class EngineServer : IDisposable
                 return true;
             case "drums.learn":
                 desk.LearnTrigger(m.Arg("strip") ?? "");
+                return true;
+            case "tape.export":
+                _ = desk.Tape.Export((m.Arg("ids") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries), m.Arg("folder") ?? "",
+                    m.Arg("tracks") is { Length: > 0 } tr ? tr.Split(',').Select(x => Int(x)).ToHashSet() : null);
+                return true;
+            case "tape.recover":
+                if (!desk.Tape.Recover(m.Arg("id") ?? "")) throw new InvalidOperationException("That recording was not cut short; nothing to mend.");
+                return true;
+            case "tape.session":
+                desk.Tape.SetSession(m.Arg("id") ?? "", m.Arg("session") ?? "");
                 return true;
             case "tape.import":
                 desk.Tape.Import(m.Arg("folder") ?? "", m.Arg("name"));

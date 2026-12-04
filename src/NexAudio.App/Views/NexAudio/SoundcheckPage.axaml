@@ -69,6 +69,7 @@
     </Style>
   </UserControl.Styles>
 
+  <Panel>
   <Grid RowDefinitions="Auto,12,*" ColumnDefinitions="*,12,360">
     <!-- TRANSPORT -->
     <Border Grid.ColumnSpan="3" Classes="card" Padding="16,14">
@@ -100,7 +101,12 @@
               <StackPanel Orientation="Horizontal" Spacing="7"><c:Icon Kind="record" Width="16" Height="16" /><TextBlock Text="Record" FontWeight="Bold" /></StackPanel>
             </Button>
           </StackPanel>
-          <TextBox Text="{Binding NewTakeName}" Watermark="Name the next recording (optional), for example Sunday rehearsal" MaxWidth="460" IsVisible="{Binding !IsRecording}" />
+          <Grid ColumnDefinitions="*,8,*" MaxWidth="620" IsVisible="{Binding !IsRecording}">
+            <TextBox Text="{Binding NewTakeName}" Watermark="Name the next recording (optional), for example Sunday rehearsal" />
+            <TextBox Grid.Column="2" Text="{Binding NewTakeSession}" Watermark="{Binding SessionPlaceholder}"
+                     ToolTip.Tip="Recordings are listed by session. Leave it empty to use the day, for example Sunday 7 December." />
+          </Grid>
+          <TextBlock Classes="faint small" Text="{Binding RecordPlanText}" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" IsVisible="{Binding !IsRecording}" />
         </StackPanel>
 
         <StackPanel Grid.Column="4" Spacing="8" VerticalAlignment="Center">
@@ -169,8 +175,9 @@
     <Grid Grid.Row="2" Grid.Column="2" RowDefinitions="*,12,Auto">
       <Border Classes="card" Padding="14">
         <Grid RowDefinitions="Auto,10,*">
-          <Grid ColumnDefinitions="*,Auto">
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
             <TextBlock Classes="h3" Text="Recordings" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="small" Foreground="{StaticResource Accent}" Text="{Binding ExportingText}" IsVisible="{Binding IsExporting}" />
             <Button Grid.Column="1" Classes="ghost small" x:Name="ImportButton" IsVisible="{Binding IsLocalDesk}" ToolTip.Tip="A folder of WAV files from another recording program, one per channel in channel order">
               <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="upload" Width="12" Height="12" /><TextBlock Text="Bring in…" /></StackPanel>
             </Button>
@@ -179,8 +186,18 @@
             <TextBlock Classes="faint small" TextWrapping="Wrap" IsVisible="{Binding NoTakes}" Text="No recordings yet. Start the sound, arm the channels and press Record." />
             <ScrollViewer VerticalScrollBarVisibility="Auto">
               <ItemsControl ItemsSource="{Binding TakeRows}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:TakeRow">
+                <ItemsControl.DataTemplates>
+                  <DataTemplate DataType="vm:SessionRow">
+                    <Grid ColumnDefinitions="*,6,Auto" Margin="0,6,0,6">
+                      <StackPanel Spacing="0">
+                        <TextBlock Classes="eyebrow" Text="{Binding Name}" Foreground="{StaticResource Accent}" />
+                        <TextBlock Classes="faint" FontSize="10.5" Text="{Binding Detail}" />
+                      </StackPanel>
+                      <Button Grid.Column="2" Classes="ghost small" Command="{Binding ExportCommand}" Content="Export session" VerticalAlignment="Center"
+                              ToolTip.Tip="Copy every recording of this session to a folder or USB stick" />
+                    </Grid>
+                  </DataTemplate>
+                  <DataTemplate DataType="vm:TakeRow">
                     <Border Background="{StaticResource Surface2}" CornerRadius="8" Padding="10,7" Margin="0,0,0,6" BorderThickness="1"
                             BorderBrush="{Binding IsLoaded, Converter={x:Static c:Conv.CurrentBorder}}">
                       <Grid ColumnDefinitions="*,6,Auto">
@@ -189,13 +206,28 @@
                           <TextBlock Classes="faint" FontSize="10.5" Text="{Binding Detail}" TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                          <Button Classes="small" Command="{Binding RecoverCommand}" IsVisible="{Binding CutShort}" Content="Mend"
+                                  ToolTip.Tip="Cut short by a crash or power cut: mend the files so they open everywhere" />
                           <Button Classes="primary small" Command="{Binding PlayCommand}" IsEnabled="{Binding CanPlay}" ToolTip.Tip="Play into the desk"><c:Icon Kind="play" Width="11" Height="11" /></Button>
+                          <Button Classes="ghost small" ToolTip.Tip="Move it to another session">
+                            <c:Icon Kind="edit" Width="11" Height="11" />
+                            <Button.Flyout>
+                              <Flyout Placement="BottomEdgeAlignedRight">
+                                <StackPanel Spacing="6" Width="240">
+                                  <TextBlock Classes="faint" FontSize="11" Text="Session" />
+                                  <TextBox Text="{Binding MoveTo}" Watermark="For example Easter Sunday" />
+                                  <Button Classes="primary small" HorizontalAlignment="Right" Command="{Binding MoveCommand}" Content="Move" />
+                                </StackPanel>
+                              </Flyout>
+                            </Button.Flyout>
+                          </Button>
+                          <Button Classes="ghost small" Command="{Binding ExportCommand}" ToolTip.Tip="Export some or all of its tracks"><c:Icon Kind="upload" Width="11" Height="11" /></Button>
                           <Button Classes="ghost small" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete this recording"><c:Icon Kind="trash" Width="11" Height="11" /></Button>
                         </StackPanel>
                       </Grid>
                     </Border>
                   </DataTemplate>
-                </ItemsControl.ItemTemplate>
+                </ItemsControl.DataTemplates>
               </ItemsControl>
             </ScrollViewer>
           </Panel>
@@ -223,4 +255,38 @@
       </Border>
     </Grid>
   </Grid>
+
+  <!-- EXPORT: which tracks, then a folder -->
+  <Border Background="#B3000000" IsVisible="{Binding ExportCard, Converter={x:Static ObjectConverters.IsNotNull}}" ZIndex="10">
+    <Border Classes="card" Width="720" MaxHeight="700" Padding="22,18" HorizontalAlignment="Center" VerticalAlignment="Center"
+            DataContext="{Binding ExportCard}" x:DataType="vm:TakeExport">
+      <Grid RowDefinitions="Auto,10,Auto,8,*,14,Auto">
+        <StackPanel Spacing="3">
+          <TextBlock Classes="sectitle" Text="{Binding Title}" />
+          <TextBlock Classes="faint small" Text="{Binding Detail}" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6">
+          <TextBlock Classes="eyebrow" Text="TRACKS" VerticalAlignment="Center" />
+          <Button Classes="ghost small" Command="{Binding PickAllCommand}" Content="All" />
+          <Button Classes="ghost small" Command="{Binding PickNoneCommand}" Content="None" />
+        </StackPanel>
+        <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Tracks}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ExportTrack">
+                <CheckBox Content="{Binding Label}" IsChecked="{Binding Picked}" Width="160" Margin="0,0,6,4" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <Grid Grid.Row="6" ColumnDefinitions="*,10,Auto,10,Auto">
+          <TextBlock Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center" Text="The recordings stay where they are; this makes copies." />
+          <Button Grid.Column="2" Classes="ghost" Command="{Binding CancelCommand}" Content="Cancel" />
+          <Button Grid.Column="4" Classes="primary" x:Name="ExportToButton" Content="Export to a folder…" />
+        </Grid>
+      </Grid>
+    </Border>
+  </Border>
+  </Panel>
 </UserControl>
