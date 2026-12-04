@@ -16,7 +16,7 @@ public sealed partial class LiveOutputViewModel
     public ObservableCollection<LookScreenEdit> LookScreens { get; } = [];
 
     public static IReadOnlyList<string> PropPlaces { get; } = Enum.GetValues<PropPlace>().Select(PropInfo.PlaceText).ToList();
-    public static IReadOnlyList<string> MessagePlaces { get; } = ["Along the bottom", "Along the top"];
+    public static IReadOnlyList<string> MessagePlaces { get; } = ["Along the bottom", "Along the top", "Scrolling ticker"];
     public static IReadOnlyList<string> TextLooks { get; } = ["As the screen normally does", "Lower third", "Full screen"];
 
     [ObservableProperty] private string _lookName = "Normal";
@@ -262,7 +262,7 @@ public sealed partial class LiveOutputViewModel
     private async Task SaveMessage()
     {
         if (EditingMessage is not { } editing || Live.Client is not { } c || MessageText.Trim().Length == 0) return;
-        var t = new MessageTemplate(editing.Id, MessageName.Trim(), MessageText.Trim(), (int)Math.Clamp(MessageMinutes, 0, 240), (MessagePlace)Math.Clamp(MessagePlaceIndex, 0, 1));
+        var t = new MessageTemplate(editing.Id, MessageName.Trim(), MessageText.Trim(), (int)Math.Clamp(MessageMinutes, 0, 240), (MessagePlace)Math.Clamp(MessagePlaceIndex, 0, 2));
         var list = Live.MessageTemplates.ToList();
         var i = list.FindIndex(m => m.Id == t.Id && t.Id.Length > 0);
         if (i >= 0) list[i] = t;
@@ -324,7 +324,7 @@ public sealed partial class MessageRow(MessageTemplate template) : ObservableObj
     public MessageTemplate Template => template;
     public string Name => template.Name;
     public string Text => template.Text;
-    public string Details => (template.ShowMinutes > 0 ? $"hides after {template.ShowMinutes} min" : "until cleared") + (template.Place == MessagePlace.Top ? " · top" : "");
+    public string Details => (template.ShowMinutes > 0 ? $"hides after {template.ShowMinutes} min" : "until cleared") + template.Place switch { MessagePlace.Top => " · top", MessagePlace.Ticker => " · ticker", _ => "" };
     [ObservableProperty] private bool _isSelected;
 }
 

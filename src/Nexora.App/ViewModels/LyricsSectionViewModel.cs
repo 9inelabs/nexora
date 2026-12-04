@@ -754,6 +754,8 @@ public sealed partial class LyricTile(int index, string label, string code, IRea
     public bool IsFirst => isFirst;
     public string Page => page;
     public string Header => isFirst ? $"{label}" : $"{label}";
+    /// <summary>Verse blue, chorus gold, bridge purple…</summary>
+    public Avalonia.Media.IBrush GroupBrush { get; } = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(SongGroups.Colour(label)));
     [ObservableProperty] private bool _isSelected;
     [ObservableProperty] private bool _isShowing;
 }

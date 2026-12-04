@@ -69,8 +69,10 @@ public sealed partial class CountdownSectionViewModel : SectionBase, IKeyHandler
     public static IReadOnlyList<CountdownLook> Looks { get; } = Enum.GetValues<CountdownLook>();
     public static IReadOnlyList<ZeroAction> ZeroActions { get; } = Enum.GetValues<ZeroAction>();
     public bool ModeDuration { get => !ModeToTime; set => ModeToTime = !value; }
-    public StageLayout Layout => new(StageClock, StageCountdown, StageNext, StagePoints, StageBooth, StageScale, Stage24h);
+    // The hand-made boxes (from the stage layout editor) are kept as they are.
+    public StageLayout Layout => new(StageClock, StageCountdown, StageNext, StagePoints, StageBooth, StageScale, Stage24h, Live.StageLayout.Boxes);
     public bool HasPoints => Points.Count > 0;
+    public string StageLayoutText => Live.StageLayout.Custom ? $"Using a hand-made layout with {Live.StageLayout.Boxes!.Count} boxes. The switches above still turn parts on and off in the classic layout." : "Using the classic layout.";
     public Avalonia.Media.IBrush TimeBrush => State switch
     {
         CountdownState.Warning => Controls.OverlayRenderer.Warn,
@@ -94,6 +96,7 @@ public sealed partial class CountdownSectionViewModel : SectionBase, IKeyHandler
         StageBooth = l.Booth;
         Stage24h = l.Use24Hour;
         StageScale = l.TextScale;
+        OnPropertyChanged(nameof(StageLayoutText));
         if (PointsText.Length == 0 && Live.SermonPoints.Count > 0) PointsText = string.Join("\n", Live.SermonPoints);
         _loading = false;
         StageDirty = false;

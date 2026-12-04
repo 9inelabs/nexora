@@ -110,6 +110,7 @@ public sealed class ScreenView : UserControl
     private int _announcementIndex = -1;
     private readonly List<(TextBlock Text, MediaPlay Play)> _mediaLeft = [];
     private readonly List<(TextBlock Text, MessageShow Show)> _messages = [];
+    private CancellationTokenSource? _tickerRun;
 
     /// <summary>This screen's mask: a picture from the media bin drawn over everything (null: none).</summary>
     public static readonly StyledProperty<string?> MaskProperty =
@@ -162,6 +163,8 @@ public sealed class ScreenView : UserControl
         base.OnDetachedFromVisualTree(e);
         _ticker?.Stop();
         _ticker = null;
+        _tickerRun?.Cancel();
+        _tickerRun = null;
         ReleaseVideo();
         _signature = "";
     }
@@ -217,6 +220,8 @@ public sealed class ScreenView : UserControl
         _ministers.Clear();
         _mediaLeft.Clear();
         _messages.Clear();
+        _tickerRun?.Cancel();
+        _tickerRun = null;
         _announcementIndex = -1;
         var previous = _shown;
         _shown = frame;
@@ -331,7 +336,7 @@ public sealed class ScreenView : UserControl
         var items = f is null ? "" : string.Join("|", f.Items.Select(i => $"{i.Sequence}:{i.Layer}:{i.SourceKey}:{Hash(i.Content)}"));
         var ann = CurrentAnnouncement(f)?.Current(DateTime.UtcNow).Index ?? -1;
         var stage = Kind == ScreenKind.Stage ? $"{StageLayout}/{f?.Booth}" : "";
-        return $"{W}x{H}/{TestPattern}/{Kind}/{ScreenName}/{f?.Master}/{f?.Rehearsal}/{IsOutput}/{Clean}/{items}/{ann}/{stage}/{b.ChurchName}/{b.LogoLine}/{b.LogoWhenIdle}/{b.CornerWatermark}/{b.LogoPngBase64?.Length}/{b.LogoPngBase64?.GetHashCode()}/{Mask}/{f?.Text}/{(f?.Props is { } pr ? string.Join(",", pr.Select(x => x.GetHashCode())) : "")}/{f?.Message?.Id}:{f?.Message?.Text}";
+        return $"{W}x{H}/{TestPattern}/{Kind}/{ScreenName}/{f?.Master}/{f?.Rehearsal}/{IsOutput}/{Clean}/{items}/{ann}/{stage}/{b.ChurchName}/{b.LogoLine}/{b.LogoWhenIdle}/{b.CornerWatermark}/{b.LogoPngBase64?.Length}/{b.LogoPngBase64?.GetHashCode()}/{Mask}/{f?.Text}/{(f?.Props is { } pr ? string.Join(",", pr.Select(x => x.GetHashCode())) : "")}/{f?.Message?.Id}:{f?.Message?.Text}/{(StageLayout?.Boxes is { } bx ? string.Join(",", bx.Select(x => x.GetHashCode())) : "")}";
     }
 
     private static string Hash(SlideContent c) =>
@@ -438,6 +443,44 @@ public sealed class ScreenView : UserControl
         AddPropsAndMessage(root, frame);
     }
 
+    /// <summary>A bar along the bottom with the words scrolling right to left, over and over.</summary>
+    private Control Ticker(TextBlock text)
+    {
+        text.TextWrapping = TextWrapping.NoWrap;
+        text.MaxWidth = double.PositiveInfinity;
+        var size = text.FontSize;
+        var band = new Canvas { Height = size * 1.9, ClipToBounds = true, HorizontalAlignment = HorizontalAlignment.Stretch };
+        Avalonia.Controls.Canvas.SetTop(text, size * 0.4);
+        band.Children.Add(text);
+        if (Animate)
+        {
+            // Words move at a steady reading speed, whatever their length.
+            var width = Math.Max(W * 0.5, text.Text!.Length * size * 0.55);
+            var seconds = (W + width) / (size * 4.2);
+            var anim = new Avalonia.Animation.Animation
+            {
+                Duration = TimeSpan.FromSeconds(seconds),
+                IterationCount = Avalonia.Animation.IterationCount.Infinite,
+                Children =
+                {
+                    new Avalonia.Animation.KeyFrame { Cue = new Avalonia.Animation.Cue(0), Setters = { new Avalonia.Styling.Setter(Avalonia.Controls.Canvas.LeftProperty, W) } },
+                    new Avalonia.Animation.KeyFrame { Cue = new Avalonia.Animation.Cue(1), Setters = { new Avalonia.Styling.Setter(Avalonia.Controls.Canvas.LeftProperty, -width) } },
+                },
+            };
+            _tickerRun?.Cancel();
+            _tickerRun = new CancellationTokenSource();
+            _ = anim.RunAsync(text, _tickerRun.Token);
+        }
+        else Avalonia.Controls.Canvas.SetLeft(text, W * 0.04);
+        return new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#E60C0C0E")),
+            BorderBrush = OutputAccent, BorderThickness = new Thickness(0, 4, 0, 0),
+            VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch,
+            Child = band, IsHitTestVisible = false,
+        };
+    }
+
     /// <summary>Props over the slides, then the audience message on top of everything.</summary>
     private void AddPropsAndMessage(Panel root, ScreenFrame? frame)
     {
@@ -471,6 +514,11 @@ public sealed class ScreenView : UserControl
                 Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxWidth = W * 0.86,
             };
             if (msg.Ticks) _messages.Add((text, msg));
+            if (msg.Place == MessagePlace.Ticker)
+            {
+                root.Children.Add(Ticker(text));
+                return;
+            }
             root.Children.Add(new Border
             {
                 Background = new SolidColorBrush(Color.Parse("#E60C0C0E")),
@@ -829,6 +877,12 @@ public sealed class ScreenView : UserControl
             root = host;
         }
 
+        if (layout.Custom)
+        {
+            BuildStageBoxes(root, frame, layout, branding, k, now);
+            return;
+        }
+
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), Margin = new Thickness(80, minister is null ? 54 : 30, 80, 60) };
         root.Children.Add(grid);
 
@@ -946,6 +1000,120 @@ public sealed class ScreenView : UserControl
             Grid.SetColumn(list, 2);
             body.Children.Add(new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = new Border { Width = 640, Child = list } }.Also(v => Grid.SetColumn(v, 2)));
         }
+    }
+
+    /// <summary>The words on screen now, for the stage (the newest two items, or what is covering the screen).</summary>
+    private static List<LayerItem> StageWords(ScreenFrame? frame) =>
+        (frame?.Items ?? []).Where(i => i.Layer is Layer.Scripture or Layer.Lyrics or Layer.Media || i.Content.Announcement is not null || i.Content.LowerThird is not null)
+            .Where(i => !i.Content.IsBlank).ToList();
+
+    /// <summary>A hand-made stage layout: each box in its own place, its contents shrinking to fit.</summary>
+    private void BuildStageBoxes(Panel root, ScreenFrame? frame, StageLayout layout, Branding branding, double k, DateTime now)
+    {
+        var items = frame?.Items ?? [];
+        foreach (var raw in layout.Boxes!)
+        {
+            var box = raw.Clamped();
+            var s = k * box.Scale;
+            Control? content = box.Kind switch
+            {
+                StageBoxKind.Current => StageCurrent(frame, branding, s, now),
+                StageBoxKind.Next => StageWords(frame).LastOrDefault()?.Content.Next is { Length: > 0 } next ? StageNext(next, s) : null,
+                StageBoxKind.Clock => _clock = new TextBlock
+                {
+                    Text = ClockText(DateTime.Now), FontFamily = Mono, FontWeight = FontWeight.Medium, FontSize = 96 * s, Foreground = Brushes.White,
+                },
+                StageBoxKind.Countdown => StageCountdown(items.LastOrDefault(i => i.Content.Countdown is not null)?.Content.Countdown, s, now),
+                StageBoxKind.SermonPoints => items.LastOrDefault(i => i.Content.Points is not null)?.Content.Points is { Points.Count: > 0 } pts ? StagePoints(pts, s) : null,
+                StageBoxKind.Booth => string.IsNullOrWhiteSpace(frame?.Booth) ? null : new Border
+                {
+                    Background = OutputAccent, CornerRadius = new CornerRadius(14), Padding = new Thickness(36, 16),
+                    Child = new TextBlock { Text = frame!.Booth, FontFamily = Ui, FontWeight = FontWeight.ExtraBold, FontSize = 60 * s, Foreground = OutputBlack, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center },
+                },
+                StageBoxKind.Message => frame?.Message is { } msg ? new Border
+                {
+                    BorderBrush = OutputAccent, BorderThickness = new Thickness(0, 0, 0, 4), Padding = new Thickness(10, 8),
+                    Child = new TextBlock { Text = msg.TextAt(now), FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = 54 * s, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap },
+                }.Also(b => { if (msg.Ticks) _messages.Add(((TextBlock)b.Child!, msg)); }) : null,
+                StageBoxKind.ScreenName => new TextBlock
+                {
+                    Text = (ScreenName ?? "Stage Monitor").ToUpperInvariant(), FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = 28 * s, LetterSpacing = 3, Foreground = Dim,
+                },
+                _ => string.IsNullOrWhiteSpace(box.Text) ? null : new TextBlock
+                {
+                    Text = box.Text, FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = 60 * s, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap,
+                },
+            };
+            if (content is null) continue;
+            // Lay the box out at its real width so words wrap, then shrink the whole box if it is too tall.
+            var inner = new Border { Width = Math.Max(40, box.W * W), Child = content };
+            var fit = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = inner, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+            var cell = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions($"{box.X:0.####}*,{box.W:0.####}*,{Math.Max(0.0001, 1 - box.X - box.W):0.####}*"),
+                RowDefinitions = new RowDefinitions($"{box.Y:0.####}*,{box.H:0.####}*,{Math.Max(0.0001, 1 - box.Y - box.H):0.####}*"),
+            };
+            Grid.SetColumn(fit, 1);
+            Grid.SetRow(fit, 1);
+            cell.Children.Add(fit);
+            root.Children.Add(cell);
+        }
+    }
+
+    private static Control StageCurrent(ScreenFrame? frame, Branding branding, double s, DateTime now)
+    {
+        if (frame?.Master == MasterMode.Logo) return StageLine("ON SCREEN", "Logo", null, s);
+        var words = StageWords(frame);
+        if (words.Count == 0)
+            return new TextBlock { Text = branding.ChurchName, FontFamily = Display, FontSize = 54 * s, Foreground = Dim };
+        var i = words[^1];
+        var label = i.Content.Lyrics is { } ly ? $"{ly.SongTitle} · {ly.PartLabel}".ToUpperInvariant()
+            : i.Content.Media is { } md ? md.Media.Kind switch { MediaKind.Video => "VIDEO PLAYING", MediaKind.Stream => "LIVE STREAM", MediaKind.Audio => "SOUND", _ => "PICTURE" }
+            : Sections.Get(i.Section).Title.ToUpperInvariant();
+        var text = i.Content.Media is { } m ? m.Media.Title : i.Content.Announcement?.Current(now).Slide?.Title ?? i.Content.LowerThird?.Name ?? i.Content.Text;
+        if (i.Content.Logo) text = "Logo";
+        return StageLine(label, text, i.Content.Lyrics is null ? i.Content.Caption : null, s);
+    }
+
+    private Control? StageCountdown(CountdownShow? countdown, double s, DateTime now)
+    {
+        if (countdown is null) return null;
+        var time = new TextBlock { Text = countdown.Text(now), FontFamily = Mono, FontWeight = FontWeight.Bold, FontSize = 110 * s, Foreground = OutputAccent };
+        _countdowns.Add(new OverlayRenderer.CountdownParts(time, time, countdown, OutputAccent));
+        OverlayRenderer.Update(_countdowns[^1], now);
+        return new StackPanel
+        {
+            Children =
+            {
+                new TextBlock { Text = countdown.Label.ToUpperInvariant(), FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = 26 * s, LetterSpacing = 3, Foreground = Dim },
+                time,
+            },
+        };
+    }
+
+    private static Control StagePoints(SermonPoints points, double k)
+    {
+        var list = new StackPanel { Spacing = 16 };
+        list.Children.Add(new TextBlock { Text = "SERMON POINTS", FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = 22 * k, LetterSpacing = 3, Foreground = Dim });
+        for (var n = 0; n < points.Points.Count; n++)
+        {
+            var current = n == points.Current;
+            list.Children.Add(new Border
+            {
+                Background = current ? Panel2 : Brushes.Transparent,
+                BorderBrush = current ? OutputAccent : Brushes.Transparent,
+                BorderThickness = new Thickness(6, 0, 0, 0),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(20, 10),
+                Child = new TextBlock
+                {
+                    Text = $"{n + 1}. {points.Points[n]}", FontFamily = Ui, FontWeight = current ? FontWeight.Bold : FontWeight.Medium,
+                    FontSize = (current ? 40 : 32) * k, Foreground = current ? Brushes.White : n < points.Current ? Dim : new SolidColorBrush(Color.Parse("#C8CAD0")),
+                    TextWrapping = TextWrapping.Wrap,
+                },
+            });
+        }
+        return list;
     }
 
     private static Control StageLine(string label, string text, string? caption, double k)

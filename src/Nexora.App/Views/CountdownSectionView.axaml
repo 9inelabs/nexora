@@ -209,6 +209,9 @@
             <TextBlock Grid.Column="2" Classes="faint small mono" Text="{Binding StageScale, StringFormat={}{0:P0}}" VerticalAlignment="Center" HorizontalAlignment="Right" />
           </Grid>
           <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding SaveStageCommand}" IsEnabled="{Binding StageDirty}" Content="Save layout and points" />
+          <Button x:Name="StageEditorButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Arrange the Stage Monitor…"
+                  ToolTip.Tip="Place each part of the Stage Monitor where you want it: words, next, clock, timer, sermon points, messages and notes." />
+          <TextBlock Classes="faint small" TextWrapping="Wrap" Text="{Binding StageLayoutText}" />
         </StackPanel>
       </Border>
     </Grid>
