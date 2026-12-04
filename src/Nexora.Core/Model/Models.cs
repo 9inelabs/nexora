@@ -181,8 +181,22 @@ public sealed record ScreenInfo(
     /// </summary>
     bool StretchToFill = false,
     /// <summary>A picture from the media bin drawn over everything on this screen (black where the wall has no pixels).</summary>
-    string? MaskFile = null)
+    string? MaskFile = null,
+    /// <summary>Also send this screen's picture over the network as an NDI source called "NEXORA {name}".</summary>
+    bool NdiOut = false,
+    /// <summary>Also send it out of this Blackmagic DeckLink output (its name as the card reports it; null = none).</summary>
+    string? DeckLink = null,
+    /// <summary>The DeckLink signal: "1080p25", "1080p29.97", "1080p30", "1080p50", "1080p59.94", "1080p60", "1080i50", "1080i59.94".</summary>
+    string DeckLinkMode = "1080p30")
 {
+    public static readonly string[] DeckLinkModes = ["1080p25", "1080p29.97", "1080p30", "1080p50", "1080p59.94", "1080p60", "1080i50", "1080i59.94"];
+
+    /// <summary>Whether the picture goes anywhere besides a display (NDI or a DeckLink card).</summary>
+    public bool SendsOut => NdiOut || !string.IsNullOrEmpty(DeckLink);
+
+    /// <summary>How often this screen's picture is drawn for NDI and DeckLink: 25 for PAL-family modes, else 30.</summary>
+    public int OutFps => !string.IsNullOrEmpty(DeckLink) && (DeckLinkMode.EndsWith("25") || DeckLinkMode.EndsWith("50")) ? 25 : 30;
+
     /// <summary>The layout canvas for this screen: the screen's shape with its shorter side 1080, so text sizes stay the same.</summary>
     public (double Width, double Height) Canvas() => CanvasFor(PixelWidth, PixelHeight);
 
@@ -283,7 +297,11 @@ public sealed record EngineStatus(
     /// <summary>The live stream the media player has open (the one on the screens, else the picked one).</summary>
     StreamStatus? LiveStream = null,
     /// <summary>yt-dlp on the Live Output PC: its version and when it last looked for an update.</summary>
-    string? LinkReader = null);
+    string? LinkReader = null,
+    /// <summary>Blackmagic DeckLink outputs on the Live Output PC (empty when Desktop Video is not installed).</summary>
+    IReadOnlyList<string>? DeckLinks = null,
+    /// <summary>A problem with an NDI or DeckLink screen output, in plain words.</summary>
+    string? OutputProblem = null);
 
 /// <summary>How a live stream is doing on the Live Output PC.</summary>
 public sealed record StreamStatus(

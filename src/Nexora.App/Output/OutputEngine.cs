@@ -34,6 +34,9 @@ public sealed class OutputEngine
     private DispatcherTimer? _linkReaderTimer;
     private readonly Recorder _recorder = new();
     private readonly NexAudioLink _nexAudio = new();
+    private readonly ScreenOutputs _outputs = new();
+    private IReadOnlyList<string> _deckLinks = [];
+    private DateTime _deckLinksAt = DateTime.MinValue;
     private StageLayout _stage = StageLayout.Default;
     private DateTime _framesStart;
     private long _framesSent;
@@ -134,7 +137,7 @@ public sealed class OutputEngine
             if (w is null)
             {
                 if (_closedByUser.Contains(screen.Id)) continue;
-                w = new OutputWindow(screen.Display, screen.Kind == ScreenKind.Broadcast);
+                w = new OutputWindow(screen.Display, screen.Kind == ScreenKind.Broadcast, OutputWindow.OffScreen(screen));
                 var id = screen.Id;
                 w.ClosedByUser += () =>
                 {
@@ -162,6 +165,7 @@ public sealed class OutputEngine
                 clean.Frame = frame;
             }
         }
+        _outputs.Apply(screens, id => _windows.TryGetValue(id, out var ow) ? ow.View : null);
     }
 
     private OutputWindow? BroadcastWindow => _windows.Values.FirstOrDefault(w => w.View.Kind == ScreenKind.Broadcast);
@@ -308,6 +312,11 @@ public sealed class OutputEngine
                     _devices = CameraFeeds.Devices();
                     _audio = OperatingSystem.IsWindows() ? DirectShow.AudioDevices() : [];
                     _ndi = Ndi.Sources();
+                    if (now - _deckLinksAt > TimeSpan.FromSeconds(60))
+                    {
+                        _deckLinksAt = now;
+                        _deckLinks = DeckLink.Outputs();
+                    }
                     if (now - _mediaOutputsAt > TimeSpan.FromSeconds(60))
                     {
                         _mediaOutputsAt = now;
@@ -346,7 +355,9 @@ public sealed class OutputEngine
                 MediaOutputs: _mediaOutputs,
                 MediaReady: MediaSync.Ready,
                 LiveStream: MediaSync.StreamNow,
-                LinkReader: LinkReader.Describe());
+                LinkReader: LinkReader.Describe(),
+                DeckLinks: _deckLinks,
+                OutputProblem: _outputs.Problem);
             _ = _client?.SendAsync(new EngineStatusMessage(status));
         }
         catch (Exception ex)
@@ -360,6 +371,7 @@ public sealed class OutputEngine
         _stopWatch?.Stop();
         _statusTimer?.Stop();
         _frameTimer?.Stop();
+        _outputs.Dispose();
         AppLog.Write("Output engine stopping on request");
         _recorder.Dispose();
         _nexAudio.Dispose();
@@ -378,10 +390,11 @@ public sealed class OutputWindow : Window
 {
     private bool _quiet;
 
-    public OutputWindow(int display, bool broadcast = false)
+    public OutputWindow(int display, bool broadcast = false, bool offScreen = false)
     {
         Display = display;
         Broadcast = broadcast;
+        _offScreen = offScreen;
         View = new ScreenView { LiveVideo = true, IsOutput = true };
         if (broadcast)
         {
@@ -403,7 +416,13 @@ public sealed class OutputWindow : Window
     public int Display { get; }
     /// <summary>Where on its display the window was put, to notice a change.</summary>
     public string Placement { get; private set; } = "";
-    public static string PlacementOf(ScreenInfo s) => s.HasArea ? $"{s.AreaX},{s.AreaY},{s.AreaWidth},{s.AreaHeight}" : "full";
+    public static string PlacementOf(ScreenInfo s) =>
+        OffScreen(s) ? "off" : s.HasArea ? $"{s.AreaX},{s.AreaY},{s.AreaWidth},{s.AreaHeight}" : "full";
+
+    /// <summary>A screen on no display that goes out over NDI or a DeckLink card is drawn off screen, like the stream.</summary>
+    public static bool OffScreen(ScreenInfo s) => s.Display == 0 && s.SendsOut;
+
+    private readonly bool _offScreen;
     public bool Broadcast { get; }
     public ScreenView View { get; }
     public ScreenView? CleanView { get; }
@@ -442,7 +461,7 @@ public sealed class OutputWindow : Window
             Show();
             WindowState = WindowState.FullScreen;
         }
-        else if (Broadcast)
+        else if (Broadcast || _offScreen)
         {
             // Not on any display: drawn off screen for the recording and the stream.
             SystemDecorations = SystemDecorations.None;

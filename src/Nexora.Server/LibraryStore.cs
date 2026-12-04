@@ -319,6 +319,24 @@ public sealed class LibraryStore : IDisposable
         set => Set("lyricsSettings", value);
     }
 
+    public IReadOnlyList<Macro> Macros
+    {
+        get => Get<List<Macro>>("macros") ?? [];
+        set => Set("macros", value);
+    }
+
+    public IReadOnlyList<MidiTrigger> MidiTriggers
+    {
+        get => Get<List<MidiTrigger>>("midiTriggers") ?? [];
+        set => Set("midiTriggers", value);
+    }
+
+    public RemoteSettings Remote
+    {
+        get => Get<RemoteSettings>("remote") ?? RemoteSettings.Default;
+        set => Set("remote", value);
+    }
+
     public ServiceOrder ServiceOrder
     {
         get => Get<ServiceOrder>("serviceOrder") ?? ServiceOrder.Empty;

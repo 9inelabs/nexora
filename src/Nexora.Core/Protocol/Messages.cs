@@ -32,6 +32,11 @@ namespace Nexora.Core.Protocol;
 [JsonDerivedType(typeof(DeleteSongs), "deleteSongs")]
 [JsonDerivedType(typeof(SaveSongList), "saveSongList")]
 [JsonDerivedType(typeof(SaveServiceOrder), "saveServiceOrder")]
+[JsonDerivedType(typeof(SaveMacros), "saveMacros")]
+[JsonDerivedType(typeof(RunMacro), "runMacro")]
+[JsonDerivedType(typeof(SaveMidiTriggers), "saveMidiTriggers")]
+[JsonDerivedType(typeof(SaveRemoteSettings), "saveRemoteSettings")]
+[JsonDerivedType(typeof(RemoteSettingsInfo), "remoteSettingsInfo")]
 [JsonDerivedType(typeof(GoToServiceItem), "goToServiceItem")]
 [JsonDerivedType(typeof(LogSongUse), "logSongUse")]
 [JsonDerivedType(typeof(SaveTheme), "saveTheme2")]
@@ -128,6 +133,17 @@ public sealed record SaveSongList(SongList List) : Message;
 
 /// <summary>Saves the shared order of service (the current item is kept as sent).</summary>
 public sealed record SaveServiceOrder(ServiceOrder Order) : Message;
+
+/// <summary>The macros (Live Output operator or admin).</summary>
+public sealed record SaveMacros(IReadOnlyList<Macro> Macros) : Message;
+
+/// <summary>Runs a macro on the Live Output PC, with the rights of the person who asked.</summary>
+public sealed record RunMacro(string MacroId) : Message;
+
+public sealed record SaveMidiTriggers(IReadOnlyList<MidiTrigger> Triggers) : Message;
+
+/// <summary>Admin: turn the web remote on or off, or set a new trigger key (empty: make one).</summary>
+public sealed record SaveRemoteSettings(RemoteSettings Settings) : Message;
 
 /// <summary>Moves the service to an item (null: back to the start). The PCs running its section load it.</summary>
 public sealed record GoToServiceItem(string? Id) : Message;
@@ -260,7 +276,12 @@ public sealed record LibraryInfo(
     IReadOnlyList<PropInfo>? Props = null,
     IReadOnlyList<MessageTemplate>? Messages = null,
     IReadOnlyList<Look>? Looks = null,
-    ServiceOrder? Service = null) : Message;
+    ServiceOrder? Service = null,
+    IReadOnlyList<Macro>? Macros = null,
+    IReadOnlyList<MidiTrigger>? MidiTriggers = null) : Message;
+
+/// <summary>Server → admins only: the remote settings (the key lets anyone on the network run macros).</summary>
+public sealed record RemoteSettingsInfo(RemoteSettings Settings, int Port) : Message;
 
 public static class Wire
 {

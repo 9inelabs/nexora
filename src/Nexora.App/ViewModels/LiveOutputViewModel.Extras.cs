@@ -46,6 +46,7 @@ public sealed partial class LiveOutputViewModel
     public bool TabProps => ExtrasTab == 4;
     public bool TabMessages => ExtrasTab == 5;
     public bool TabLooks => ExtrasTab == 6;
+    public bool TabMacros => ExtrasTab == 7;
 
     partial void OnExtrasTabChanged(int value)
     {
@@ -56,6 +57,7 @@ public sealed partial class LiveOutputViewModel
         OnPropertyChanged(nameof(TabProps));
         OnPropertyChanged(nameof(TabMessages));
         OnPropertyChanged(nameof(TabLooks));
+        OnPropertyChanged(nameof(TabMacros));
     }
 
     [RelayCommand] private void ShowTab(string i) => ExtrasTab = int.Parse(i);

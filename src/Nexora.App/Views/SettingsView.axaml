@@ -271,6 +271,14 @@
                       <TextBlock Grid.Column="4" Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center"
                                  Text="A picture from the media bin drawn over everything on this screen: black where the wall has no pixels, or a frame. Use a PNG with see-through parts." />
                     </Grid>
+                    <Grid ColumnDefinitions="Auto,10,Auto,24,Auto,10,220,10,150,10,*">
+                      <TextBlock Classes="label" Text="Also send as NDI" VerticalAlignment="Center" Margin="0" />
+                      <ToggleSwitch Grid.Column="2" IsChecked="{Binding NdiOut}" OnContent="" OffContent="" ToolTip.Tip="Other PCs, vision mixers and OBS see this screen as an NDI source called NEXORA and the screen's name." />
+                      <TextBlock Grid.Column="4" Classes="label" Text="DeckLink" VerticalAlignment="Center" Margin="0" />
+                      <ComboBox Grid.Column="6" ItemsSource="{Binding DeckLinkNames}" SelectedIndex="{Binding DeckLinkIndex}" HorizontalAlignment="Stretch" />
+                      <ComboBox Grid.Column="8" ItemsSource="{x:Static m:ScreenInfo.DeckLinkModes}" SelectedItem="{Binding DeckLinkMode}" HorizontalAlignment="Stretch" IsEnabled="{Binding HasDeckLink}" />
+                      <TextBlock Grid.Column="10" Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding OutNote}" />
+                    </Grid>
                     <Grid ColumnDefinitions="*,14,*,14,*,14,*" IsVisible="{Binding UseArea}">
                       <StackPanel>
                         <TextBlock Classes="label" Text="From left (pixels)" />
@@ -512,6 +520,39 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </StackPanel>
+          </Border>
+          <!-- Phone remote and trigger links -->
+          <Border Classes="card" Padding="{DynamicResource PadCard}" IsVisible="{Binding HasRemote}">
+            <Grid ColumnDefinitions="*,28,*">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="h3" Text="Phone and tablet remote" VerticalAlignment="Center" />
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding RemoteEnabled}" OnContent="On" OffContent="Off" />
+                </Grid>
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="Open this address in the browser of any phone or tablet on the church Wi-Fi. People sign in with their own name and PIN, then move through the service order, clear screens, switch Looks, run macros and send messages." />
+                <Grid ColumnDefinitions="*,Auto">
+                  <SelectableTextBlock Text="{Binding RemoteAddress}" Classes="mono" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="small" Content="Copy" Command="{Binding CopyRemoteCommand}" CommandParameter="remote" />
+                </Grid>
+                <TextBlock Classes="faint small" TextWrapping="Wrap" Text="Trainee accounts cannot use the remote. Only people who may run Live Output can sign in." />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="h3" Text="Trigger links" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="small" Content="Make a new key" Command="{Binding NewTriggerKeyCommand}" />
+                </Grid>
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="For Bitfocus Companion, a Stream Deck or another program: open one of these links (GET or POST) to press the button. Anyone on the church network with the key can use them, so make a new key if it leaks." />
+                <Border Classes="well" Padding="10">
+                  <SelectableTextBlock Text="{Binding TriggerExamples}" Classes="mono" FontSize="11" TextWrapping="Wrap" />
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <Button Classes="small" Content="Copy links" Command="{Binding CopyRemoteCommand}" CommandParameter="triggers" />
+                  <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding RemoteMessage}" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
           </Border>
         </StackPanel>
 

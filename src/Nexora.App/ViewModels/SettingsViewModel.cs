@@ -33,6 +33,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         NavItems.Add(new NavItem("network", "Network", "network"));
         AddMorePages();
         Live.PropertyChanged += OnLive;
+        LoadRemote();
         S.Bibles.Changed += OnBiblesChanged;
         LoadBranding();
         LoadPc();
@@ -254,6 +255,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ScreenEdits.Clear();
         foreach (var s in Live.Snapshot.Screens) ScreenEdits.Add(new ScreenEdit(s));
         foreach (var e in ScreenEdits) e.SetMaskChoices(Live.Library?.MediaBin ?? []);
+        foreach (var e in ScreenEdits) e.SetDeckLinkChoices(Live.Engine.DeckLinks ?? []);
     }
 
     [RelayCommand]
@@ -262,6 +264,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (ScreenEdits.Count >= 6) { ScreensMessage = "Up to 6 screens are supported."; return; }
         ScreenEdits.Add(new ScreenEdit(new ScreenInfo("s" + Guid.NewGuid().ToString("N")[..6], $"Screen {ScreenEdits.Count + 1}", ScreenKind.Audience, 0, true, ScreenEdits.Count)));
         ScreenEdits[^1].SetMaskChoices(Live.Library?.MediaBin ?? []);
+        ScreenEdits[^1].SetDeckLinkChoices(Live.Engine.DeckLinks ?? []);
     }
 
     [RelayCommand]
@@ -535,6 +538,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             if (!_brandingSave.IsEnabled && SavedText != "Saving…") LoadBranding();
         }
         if (e.PropertyName is nameof(Live.Library) && Page == "bibles") RefreshBibles();
+        if (e.PropertyName is nameof(Live.Remote) or nameof(Live.RemotePort)) LoadRemote();
         if (e.PropertyName == nameof(Live.Snapshot))
         {
             if (Page == "network") LoadNetwork();
@@ -582,7 +586,47 @@ public sealed partial class ScreenEdit : ObservableObject
         _areaHeight = s.HasArea ? s.AreaHeight : 1080;
         _stretchToFill = s.StretchToFill;
         _testPattern = s.TestPattern;
+        _ndiOut = s.NdiOut;
+        _deckLink = s.DeckLink;
+        _deckLinkMode = s.DeckLinkMode;
     }
+
+    // ---------- NDI and DeckLink ----------
+
+    [ObservableProperty] private bool _ndiOut;
+    [ObservableProperty] private int _deckLinkIndex;
+    [ObservableProperty] private string _deckLinkMode = "1080p30";
+    private string? _deckLink;
+
+    public IReadOnlyList<string> DeckLinkNames { get; private set; } = ["None"];
+    public bool HasDeckLink => _deckLink is not null;
+    public string OutNote => !NdiOut && _deckLink is null
+        ? (DisplayIndex == 0 ? "Not sent anywhere else." : "Only on its display.")
+        : DisplayIndex == 0 ? "Drawn off screen, only for these outputs." : "Also on its display.";
+
+    /// <summary>Fills the DeckLink list from the cards the Live Output PC found.</summary>
+    public void SetDeckLinkChoices(IReadOnlyList<string> cards)
+    {
+        var dirty = Dirty;
+        var names = new List<string> { "None" };
+        names.AddRange(cards);
+        if (_deckLink is not null && !cards.Contains(_deckLink)) names.Add(_deckLink + " (not found)");
+        DeckLinkNames = names;
+        OnPropertyChanged(nameof(DeckLinkNames));
+        DeckLinkIndex = _deckLink is null ? 0 : cards.Contains(_deckLink) ? cards.ToList().IndexOf(_deckLink) + 1 : names.Count - 1;
+        Dirty = dirty;
+    }
+
+    partial void OnDeckLinkIndexChanged(int value)
+    {
+        if (value <= 0) _deckLink = null;
+        else if (value < DeckLinkNames.Count && !DeckLinkNames[value].EndsWith(" (not found)")) _deckLink = DeckLinkNames[value];
+        OnPropertyChanged(nameof(HasDeckLink));
+        OnPropertyChanged(nameof(OutNote));
+    }
+
+    partial void OnNdiOutChanged(bool value) => OnPropertyChanged(nameof(OutNote));
+    partial void OnDisplayIndexChanged(int value) => OnPropertyChanged(nameof(OutNote));
 
     private static readonly (string Name, int W, int H)[] Presets =
     [
@@ -672,7 +716,7 @@ public sealed partial class ScreenEdit : ObservableObject
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is not (nameof(Dirty) or nameof(ShapeNote) or nameof(IsCustomShape))) Dirty = true;
+        if (e.PropertyName is not (nameof(Dirty) or nameof(ShapeNote) or nameof(IsCustomShape) or nameof(OutNote) or nameof(HasDeckLink) or nameof(DeckLinkNames))) Dirty = true;
     }
 
     public ScreenInfo ToInfo(int order)
@@ -684,7 +728,8 @@ public sealed partial class ScreenEdit : ObservableObject
             PixelWidth: wide ? 0 : pw, PixelHeight: wide ? 0 : ph,
             AreaX: UseArea ? (int)AreaX : 0, AreaY: UseArea ? (int)AreaY : 0,
             AreaWidth: UseArea ? (int)Math.Max(16, AreaWidth) : 0, AreaHeight: UseArea ? (int)Math.Max(16, AreaHeight) : 0,
-            TestPattern: TestPattern, StretchToFill: StretchToFill, MaskFile: MaskFile);
+            TestPattern: TestPattern, StretchToFill: StretchToFill, MaskFile: MaskFile,
+            NdiOut: NdiOut, DeckLink: _deckLink, DeckLinkMode: DeckLinkMode);
     }
 }
 

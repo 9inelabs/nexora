@@ -4,7 +4,9 @@ using Avalonia.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Nexora.App.Controls;
+using Nexora.App.Services;
 using Nexora.Core.Model;
+using Nexora.Core.Protocol;
 
 namespace Nexora.App.ViewModels;
 
@@ -32,6 +34,8 @@ public sealed partial class ShellViewModel : ViewModelBase
 
         Live.PropertyChanged += OnLive;
         LoadService(first: true);
+        MidiIn.Instance.Pressed += OnMidi;
+        MidiIn.Instance.Start();
         if (settings && SettingsItem is not null) Select(SettingsItem);
         else if (Pages.Count > 0) Select(Pages[0]);
         else if (SettingsItem is not null) Select(SettingsItem);
@@ -106,6 +110,12 @@ public sealed partial class ShellViewModel : ViewModelBase
             _ = ServiceStep(key == Key.PageDown ? "1" : "-1");
             return true;
         }
+        if (key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt)
+            && Shortcuts.Instance.ActionFor(new KeyGesture(key, mods).ToString()) is { } action)
+        {
+            _ = RunShortcut(action);
+            return true;
+        }
         return Page is IKeyHandler h && h.HandleKey(key, mods);
     }
 
@@ -125,8 +135,30 @@ public sealed partial class ShellViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Runs what a key or MIDI pad is set to do. The Live Output PC checks the rights, as for a button.</summary>
+    public Task RunShortcut(string action)
+    {
+        if (Live.Client is not { } c) return Task.CompletedTask;
+        if (action.StartsWith(ShortcutActions.MacroPrefix, StringComparison.Ordinal))
+            return c.SendAsync(new RunMacro(action[ShortcutActions.MacroPrefix.Length..]));
+        if (action == ShortcutActions.ServiceNext) return ServiceStep("1");
+        if (action == ShortcutActions.ServiceBack) return ServiceStep("-1");
+        if (action.StartsWith(ShortcutActions.ScreenPrefix, StringComparison.Ordinal)
+            && Enum.TryParse<ScreenAction>(action[ShortcutActions.ScreenPrefix.Length..], out var a))
+            return Task.WhenAll(Live.Snapshot.Screens.Select(s => c.SendAsync(new ScreenCommand(s.Id, a))));
+        return Task.CompletedTask;
+    }
+
+    private void OnMidi(MidiEvent e)
+    {
+        if (Live.MidiTriggers.FirstOrDefault(t => t.Matches(e.Channel, e.Number, e.Controller)) is { } t && Live.Client is { } c)
+            _ = c.SendAsync(new RunMacro(t.MacroId));
+    }
+
     public override void OnLeave()
     {
+        MidiIn.Instance.Pressed -= OnMidi;
+        MidiIn.Instance.Stop();
         Live.PropertyChanged -= OnLive;
         foreach (var p in Pages) p.Page?.OnLeave();
         SettingsItem?.Page?.OnLeave();

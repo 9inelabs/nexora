@@ -464,6 +464,9 @@
             <Button Classes="tab" Classes.selected="{Binding TabLooks}" Command="{Binding ShowTabCommand}" CommandParameter="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7" Margin="0,4,0,0">
               <StackPanel Spacing="3" HorizontalAlignment="Center"><c:Icon Kind="eye" Width="14" Height="14" HorizontalAlignment="Center" /><TextBlock Text="Looks" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
             </Button>
+            <Button Classes="tab" Classes.selected="{Binding TabMacros}" Command="{Binding ShowTabCommand}" CommandParameter="7" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7" Margin="0,4,0,0">
+              <StackPanel Spacing="3" HorizontalAlignment="Center"><c:Icon Kind="bolt" Width="14" Height="14" HorizontalAlignment="Center" /><TextBlock Text="Macros" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
+            </Button>
           </UniformGrid>
 
           <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,-8,0" Padding="0,0,8,0">
@@ -903,6 +906,70 @@
                       <c:Icon Kind="trash" Width="13" Height="13" />
                     </Button>
                   </Grid>
+                </StackPanel>
+              </StackPanel>
+
+              <!-- Macros -->
+              <StackPanel Spacing="10" IsVisible="{Binding TabMacros}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"
+                             Text="One button, several actions in order. Also from a key, a MIDI pad, the phone remote or a network trigger." />
+                  <Button Grid.Column="1" Classes="small" Command="{Binding NewMacroCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="plus" Width="12" Height="12" /><TextBlock Text="New" /></StackPanel>
+                  </Button>
+                </Grid>
+                <TextBlock Classes="faint" IsVisible="{Binding NoMacros}" TextWrapping="Wrap"
+                           Text="No macros yet. Make one for each moment that needs several buttons, such as Walk-in, Sermon or Offering." />
+                <ItemsControl ItemsSource="{Binding MacroChips}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MacroChip">
+                      <Border Classes="well" Padding="0" Margin="0,0,0,6" BorderBrush="{Binding Colour}" BorderThickness="3,0,0,0">
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                          <Button Classes="ghost" Background="{Binding Tint}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,9"
+                                  Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).RunMacroNowCommand}" CommandParameter="{Binding}">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                              <c:Icon Kind="play" Width="12" Height="12" Foreground="{Binding Colour}" />
+                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                              <TextBlock Text="{Binding StepsText}" Classes="faint small" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Button>
+                          <Button Grid.Column="1" Classes="ghost small" Padding="6" ToolTip.Tip="Tie a MIDI pad to this macro"
+                                  Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).LearnMidiCommand}" CommandParameter="{Binding}">
+                            <TextBlock Text="MIDI" FontSize="10" FontWeight="Bold" />
+                          </Button>
+                          <Button Grid.Column="2" Classes="ghost small" Padding="6" ToolTip.Tip="Change"
+                                  Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).EditMacroCommand}" CommandParameter="{Binding}">
+                            <c:Icon Kind="edit" Width="12" Height="12" />
+                          </Button>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Classes="well" Padding="10" IsVisible="{Binding IsLearning}">
+                  <TextBlock Text="{Binding LearnText}" TextWrapping="Wrap" Foreground="{StaticResource Accent}" />
+                </Border>
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="eyebrow" Text="MIDI PADS" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="link small" Content="Look again" Command="{Binding RefreshMidiCommand}" />
+                  </Grid>
+                  <TextBlock Classes="faint small" Text="{Binding MidiText}" TextWrapping="Wrap" />
+                  <ItemsControl ItemsSource="{Binding MidiRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:MidiRow">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
+                          <TextBlock VerticalAlignment="Center" FontSize="12">
+                            <Run Text="{Binding Text}" FontWeight="SemiBold" /><Run Text="  runs " Foreground="{StaticResource Text3}" /><Run Text="{Binding MacroName}" />
+                          </TextBlock>
+                          <Button Grid.Column="1" Classes="ghost small" Padding="5" ToolTip.Tip="Remove"
+                                  Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).RemoveMidiCommand}" CommandParameter="{Binding}">
+                            <c:Icon Kind="x" Width="11" Height="11" />
+                          </Button>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </StackPanel>
               </StackPanel>
             </Panel>

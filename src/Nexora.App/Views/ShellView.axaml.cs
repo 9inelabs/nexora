@@ -44,5 +44,11 @@ public partial class ShellView : UserControl
     private void OnBigger(object? sender, RoutedEventArgs e) => DisplayPrefs.Instance.Bigger();
     private void OnResetSize(object? sender, RoutedEventArgs e) => DisplayPrefs.Instance.ResetSize();
     private void OnDensity(object? sender, RoutedEventArgs e) { if (sender is Button { Tag: string t }) DisplayPrefs.Instance.Density = t; }
+    private async void OnShortcuts(object? sender, RoutedEventArgs e)
+    {
+        SizeButton.Flyout?.Hide();
+        if (TopLevel.GetTopLevel(this) is Window owner) await new ShortcutsWindow().ShowDialog(owner);
+    }
+
     private void OnResetPanels(object? sender, RoutedEventArgs e) => DisplayPrefs.Instance.ResetPanels();
 }
