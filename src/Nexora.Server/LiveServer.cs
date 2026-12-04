@@ -605,6 +605,15 @@ public sealed partial class LiveServer : IAsyncDisposable
                 case ScreenAction.Normal: _live.SetMaster(c.ScreenId, MasterMode.None); break;
                 case ScreenAction.ClearText: _live.ClearText(c.ScreenId); break;
                 case ScreenAction.ClearAll: _live.ClearAll(c.ScreenId); break;
+                case ScreenAction.ClearMedia: _live.ClearLayer(c.ScreenId, Layer.Media); break;
+                case ScreenAction.ClearCamera: _live.ClearLayer(c.ScreenId, Layer.Camera); break;
+                case ScreenAction.ClearOverlays: _live.ClearLayer(c.ScreenId, Layer.Overlays); break;
+            }
+            // Media taken off its last screen stops (so it does not carry on playing unseen, or come back by surprise).
+            if (c.Action is ScreenAction.ClearAll or ScreenAction.ClearMedia)
+            {
+                var media = Sections.SourceKey(LiveState.LiveOutputPc, SectionKind.Media);
+                if (_live.Source(media)?.Current is not null && !_live.OnAnyScreen(media)) _live.SetContent(media, null);
             }
             Persist();
             _log.Write($"{s.User.Name}: {c.Action} on {_live.Screen(c.ScreenId)?.Name}");
