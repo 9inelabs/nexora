@@ -45,6 +45,14 @@ the address shown on the Remote tab, then use the browser's "Add to Home Screen"
 - The older shared engineer PIN still works, with what it had before (faders, mutes, pans, solos, sends and GO).
 - Every remote change to routing, scenes, cues and recording is written to the desk's event log with the person's name.
 
+## EQ on the graph (added 2026-12-05)
+
+The Channel tab's EQ is now shaped right on the graph, like the PC's EQ page: drag a numbered dot left and right for
+frequency and up and down for boost or cut, pinch with two fingers (or use a mouse wheel) to make the chosen band wider
+or narrower, double-tap a dot to put it back to flat, and slide the LC and HC handles for the low and high cut. Under
+the graph a chip picks a band, and only that band's sliders show, for fine moves. The curve uses the same filter maths
+as the sound PC, so it is the real shape. On a tablet the EQ card is twice as wide as the others.
+
 ## Tests at the church
 
 | # | Do this | You should see |
@@ -62,6 +70,12 @@ the address shown on the Remote tab, then use the browser's "Add to Home Screen"
 | 11 | Switch the iPad's Wi-Fi off for 10 seconds in the middle of moving a fader, then on. | The red bar says nothing has changed. The fader on the PC stays where it was. When Wi-Fi is back the tablet is signed in again by itself. |
 | 12 | Tablets tab (or the PC's Remote tab): Sign out the engineer's phone, then Block it. | Signed out: it is back at the PIN. Blocked: it says it was taken off the remote and cannot come back until Unblock on the PC. |
 | 13 | The musician signs in with their PIN on their phone. | They go straight to their mix and can change only what is in it. |
+| 14 | Channel tab, EQ graph: drag dot 4 up and to the right with one finger. | The curve follows your finger; the top line reads the band's frequency, gain and Q, and the PC's EQ moves with it. |
+| 15 | Put two fingers on the graph and spread them apart, then pinch them together. | The chosen band gets wider (lower Q), then narrower. |
+| 16 | Double-tap dot 4. | It drops back to 0 dB (flat). The frequency stays where it was. |
+| 17 | Slide the LC handle at the bottom of the graph to about 120 Hz. | The low cut follows and the PC's low cut reads about 120 Hz. |
+| 18 | Tap the "2 peak" chip under the graph and use its sliders. | Only band 2's sliders show, for fine moves. The dot on the graph follows. |
+| 19 | Sign in as an engineer without "EQ and dynamics". | The graph shows the EQ but the dots do not move. |
 
 ## Limits
 

@@ -60,6 +60,8 @@ h2 { font-size:12px; letter-spacing:.08em; color:var(--t3); font-weight:700; mar
 h2:first-child { margin-top:4px; }
 .card { background:var(--s1); border:1px solid var(--line); border-radius:12px; padding:14px; }
 .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; align-items:start; }
+.cards .card.wide { grid-column:span 2; }
+@media (max-width:700px) { .cards .card.wide { grid-column:auto; } }
 .card h3 { margin:0 0 10px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--t2); display:flex; align-items:center; gap:8px; }
 .card h3 .sp { flex:1; }
 .pick { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
@@ -134,7 +136,16 @@ input[type=range]::-moz-range-thumb { width:26px; height:26px; border-radius:8px
 .sw { display:inline-flex; align-items:center; gap:8px; }
 .band { border-top:1px solid var(--line); padding-top:8px; margin-top:8px; }
 .band .bh { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--t2); margin-bottom:2px; }
-svg.curve { width:100%; height:110px; background:#101114; border-radius:8px; display:block; margin-bottom:6px; }
+.eqwrap { position:relative; margin-bottom:8px; }
+svg.eqg { width:100%; height:260px; background:#0e0f12; border-radius:8px; display:block; touch-action:none; user-select:none; -webkit-user-select:none; cursor:pointer; }
+svg.eqg text { font:10px ui-monospace,Consolas,monospace; pointer-events:none; }
+svg.eqg .eqlab { fill:#6c6f77; }
+svg.eqg .eqnum { font-weight:700; font-size:12px; fill:#0e0f12; }
+svg.eqg .eqhl { font-weight:700; font-size:10px; }
+svg.eqg .eqread { font-size:12.5px; font-weight:600; fill:#d1a54b; }
+.eqchips { margin-bottom:4px; }
+.eqchips .chip { padding:6px 10px; font-size:12px; }
+.eqchips .chip.dim { opacity:.55; }
 .list { display:flex; flex-direction:column; gap:6px; }
 .item { display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--s2); border:1px solid var(--line); border-radius:10px; }
 .item .t { flex:1; min-width:0; }
@@ -160,7 +171,7 @@ table.grid td button { min-width:64px; }
 .offline-bar { position:fixed; left:0; right:0; bottom:0; background:var(--red); color:#fff; text-align:center; padding:10px; font-weight:700; display:none; z-index:12; }
 body.offline .offline-bar { display:block; }
 body.offline main { pointer-events:none; opacity:.55; }
-@media (max-width:620px) { .row { grid-template-columns:1fr 54px auto; } .row .name { grid-column:1 / -1; } .fz { height:200px; } .strip { width:74px; } }
+@media (max-width:620px) { .row { grid-template-columns:1fr 54px auto; } .row .name { grid-column:1 / -1; } .fz { height:200px; } .strip { width:74px; } svg.eqg { height:220px; } }
 </style>
 </head>
 <body>
@@ -491,17 +502,9 @@ function channel() {
     el("div", { class: "bar", style: "margin-bottom:4px" }, toggle("Low cut", id + ".hpf.on", () => D().hpf.on, { disabled: !P }), toggle("High cut", id + ".lpf.on", () => D().lpf.on, { disabled: !P })),
     ctl("Low cut", id + ".hpf.freq", () => D().hpf.freq, 20, 1000, "Hz", { log: true, disabled: !P }),
     ctl("High cut", id + ".lpf.freq", () => D().lpf.freq, 1000, 20000, "Hz", { log: true, disabled: !P })));
-  // EQ
-  const curve = eqCurve(D);
-  const eq = card("EQ", toggle("On", id + ".eq.on", () => D().eq.on, { label: on => on ? "EQ on" : "EQ off", disabled: !P }), curve);
-  d.eq.bands.forEach((b, i) => {
-    const bp = id + ".eq." + i;
-    eq.append(el("div", { class: "band" }, el("div", { class: "bh" }, el("b", { text: "Band " + (i + 1) }), el("span", { text: b.shape.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase() }), el("span", { class: "sp", style: "flex:1" }), toggle("on", bp + ".on", () => D().eq.bands[i].on, { label: on => on ? "on" : "off", disabled: !P })),
-      ctl("Freq", bp + ".freq", () => D().eq.bands[i].freq, 20, 20000, "Hz", { log: true, disabled: !P }),
-      ["Peak", "LowShelf", "HighShelf"].includes(b.shape) ? ctl("Gain", bp + ".gain", () => D().eq.bands[i].gain, -15, 15, "dB", { reset: 0, disabled: !P, step: .5 }) : null,
-      ctl("Width (Q)", bp + ".q", () => D().eq.bands[i].q, .3, 10, "", { log: true, disabled: !P })));
-  });
-  cards.append(eq);
+  // EQ: shaped right on the graph
+  const eqCard = card("EQ", toggle("On", id + ".eq.on", () => D().eq.on, { label: on => on ? "EQ on" : "EQ off", disabled: !P }), eqGraph(D, id, P));
+  eqCard.classList.add("wide"); cards.append(eqCard);
   // Gate and compressor
   cards.append(card("Gate", toggle("On", id + ".gate.on", () => D().gate.on, { label: on => on ? "Gate on" : "Gate off", disabled: !P }),
     ctl("Threshold", id + ".gate.threshold", () => D().gate.threshold, -80, 0, "dB", { disabled: !P }),
@@ -578,30 +581,209 @@ function faderLine(path, get, label) {
   return box;
 }
 
-/** An approximate picture of the EQ: enough to see what each band is doing. */
-function eqCurve(D) {
-  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"); svg.setAttribute("class", "curve"); svg.setAttribute("viewBox", "0 0 300 110"); svg.setAttribute("preserveAspectRatio", "none");
-  const mid = document.createElementNS(ns, "path"); mid.setAttribute("d", "M0 55H300"); mid.setAttribute("stroke", "#353a43"); svg.append(mid);
-  const p = document.createElementNS(ns, "path"); p.setAttribute("fill", "none"); p.setAttribute("stroke", "#d1a54b"); p.setAttribute("stroke-width", "2"); svg.append(p);
-  bind(() => {
-    const d = D(); let path = "";
-    for (let x = 0; x <= 300; x += 3) {
-      const f = 20 * Math.pow(1000, x / 300); let g = 0;
-      if (d.eq.on) d.eq.bands.forEach(b => {
-        if (!b.on) return; const r = Math.log2(f / b.freq);
-        if (b.shape === "Peak") g += b.gain * Math.exp(-r * r * b.q * b.q * 1.4);
-        else if (b.shape === "LowShelf") g += b.gain / (1 + Math.exp(r * 4));
-        else if (b.shape === "HighShelf") g += b.gain / (1 + Math.exp(-r * 4));
-        else if (b.shape === "HighPass" || b.shape === "HighPass1") g += r < 0 ? r * 12 : 0;
-        else if (b.shape === "LowPass" || b.shape === "LowPass1") g += r > 0 ? -r * 12 : 0;
-      });
-      if (d.hpf.on && f < d.hpf.freq) g += Math.log2(f / d.hpf.freq) * (d.hpf.slope || 12);
-      if (d.lpf.on && f > d.lpf.freq) g -= Math.log2(f / d.lpf.freq) * (d.lpf.slope || 12);
-      const y = 55 - Math.max(-18, Math.min(18, g)) * 2.8; path += (x ? "L" : "M") + x + " " + y.toFixed(1);
+/** The EQ graph you can play with: drag a band's dot to move it (left and right for frequency, up and down for boost
+ *  or cut), pinch or use the wheel to make it wider or narrower, double-tap a dot to put it back to flat. The low and
+ *  high cut handles slide along the bottom. Drawn with the same filter maths as the sound PC, so it is the real shape. */
+const eqSel = {};
+function eqGraph(D, id, P) {
+  const ns = "http://www.w3.org/2000/svg", SR = 48000, RANGE = 18;
+  const mk = (tag, a) => { const e = document.createElementNS(ns, tag); for (const k in a || {}) e.setAttribute(k, a[k]); return e; };
+  const svg = mk("svg", { class: "eqg" });
+  const grid = mk("g"), area = mk("path", { fill: "#d1a54b22", stroke: "none" }), curve = mk("path", { fill: "none", stroke: "#d1a54b", "stroke-width": "2.5", "stroke-linejoin": "round" });
+  const handles = mk("g"), dots = mk("g"), read = mk("text", { class: "eqread", "text-anchor": "end" });
+  svg.append(grid, area, curve, handles, dots, read);
+  const ov = {};
+  const val = (path, real) => { const o = ov[path]; return o && Date.now() - o.t < 700 ? o.v : real; };
+  let settle = 0;
+  // The sliders under the graph wait while a value is moving, then catch up once it rests.
+  const put = (path, v) => { ov[path] = { v, t: Date.now() }; setSoon(path, v); clearTimeout(settle); settle = setTimeout(refresh, 760); };
+  const hasGain = s => s === "Peak" || s === "LowShelf" || s === "HighShelf";
+  const band = i => { const b = D().eq.bands[i], p = id + ".eq." + i; return { shape: b.shape, on: val(p + ".on", b.on), freq: val(p + ".freq", b.freq), gain: val(p + ".gain", b.gain), q: val(p + ".q", b.q) }; };
+  const pass = k => { const f = D()[k], p = id + "." + k; return { on: f.on, freq: val(p + ".freq", f.freq), slope: f.slope || 12 }; };
+  if (eqSel[id] === undefined || eqSel[id] >= D().eq.bands.length) eqSel[id] = 0;
+  let W = 600, H = 220;
+  const xOf = f => W * Math.log(f / 20) / Math.log(1000), fAt = x => 20 * Math.pow(1000, Math.max(0, Math.min(1, x / W)));
+  const yOf = db => H / 2 - db / RANGE * (H / 2 - 16), dbAt = y => (H / 2 - y) / (H / 2 - 16) * RANGE;
+
+  // The cookbook biquad (the same as the sound PC's Biquad.Make) and its gain at a frequency.
+  function coef(shape, f, q, g) {
+    f = Math.max(5, Math.min(SR * .49, f)); q = Math.max(.05, Math.min(40, q));
+    const w0 = 2 * Math.PI * f / SR, c = Math.cos(w0), s = Math.sin(w0), al = s / (2 * q), A = Math.pow(10, g / 40);
+    let b0, b1, b2, a0, a1, a2, sq;
+    switch (shape) {
+      case "Peak": if (Math.abs(g) < 1e-6) return null; b0 = 1 + al * A; b1 = -2 * c; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * c; a2 = 1 - al / A; break;
+      case "LowShelf": if (Math.abs(g) < 1e-6) return null; sq = 2 * Math.sqrt(A) * al;
+        b0 = A * ((A + 1) - (A - 1) * c + sq); b1 = 2 * A * ((A - 1) - (A + 1) * c); b2 = A * ((A + 1) - (A - 1) * c - sq);
+        a0 = (A + 1) + (A - 1) * c + sq; a1 = -2 * ((A - 1) + (A + 1) * c); a2 = (A + 1) + (A - 1) * c - sq; break;
+      case "HighShelf": if (Math.abs(g) < 1e-6) return null; sq = 2 * Math.sqrt(A) * al;
+        b0 = A * ((A + 1) + (A - 1) * c + sq); b1 = -2 * A * ((A - 1) + (A + 1) * c); b2 = A * ((A + 1) + (A - 1) * c - sq);
+        a0 = (A + 1) - (A - 1) * c + sq; a1 = 2 * ((A - 1) - (A + 1) * c); a2 = (A + 1) - (A - 1) * c - sq; break;
+      case "LowPass": b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; break;
+      case "HighPass": b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; break;
+      case "BandPass": b0 = al; b1 = 0; b2 = -al; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; break;
+      case "Notch": b0 = 1; b1 = -2 * c; b2 = 1; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; break;
+      case "LowPass1": { const k = Math.tan(Math.PI * f / SR), n = k / (1 + k); return [n, n, 0, (k - 1) / (k + 1), 0]; }
+      case "HighPass1": { const k = Math.tan(Math.PI * f / SR), n = 1 / (1 + k); return [n, -n, 0, (k - 1) / (k + 1), 0]; }
+      default: return null;
     }
-    p.setAttribute("d", path);
+    return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+  }
+  function mag(k, f) {
+    if (!k) return 0;
+    const w = 2 * Math.PI * f / SR, c1 = Math.cos(w), s1 = -Math.sin(w), c2 = Math.cos(2 * w), s2 = -Math.sin(2 * w);
+    const nr = k[0] + k[1] * c1 + k[2] * c2, ni = k[1] * s1 + k[2] * s2, dr = 1 + k[3] * c1 + k[4] * c2, di = k[3] * s1 + k[4] * s2;
+    const m = Math.sqrt((nr * nr + ni * ni) / (dr * dr + di * di));
+    return m <= 1e-12 ? -240 : 20 * Math.log10(m);
+  }
+  const BW = { 2: [.70710678], 4: [.54119610, 1.30656296] };
+  function sections(onlyBand) {
+    const d = D(), list = [];
+    if (onlyBand !== undefined) { const b = band(onlyBand); if (b.on) list.push(coef(b.shape, b.freq, b.q, b.gain)); return list; }
+    const h = pass("hpf"), l = pass("lpf");
+    if (h.on) BW[h.slope >= 24 ? 4 : 2].forEach(q => list.push(coef("HighPass", h.freq, q, 0)));
+    if (l.on) BW[l.slope >= 24 ? 4 : 2].forEach(q => list.push(coef("LowPass", l.freq, q, 0)));
+    if (d.eq.on) d.eq.bands.forEach((_, i) => { const b = band(i); if (b.on) list.push(coef(b.shape, b.freq, b.q, b.gain)); });
+    return list;
+  }
+  const resp = (list, f) => list.reduce((a, k) => a + mag(k, f), 0);
+  const clampDb = db => Math.max(-RANGE - 8, Math.min(RANGE + 8, db));
+  const dotOf = i => { const b = band(i); return { x: xOf(Math.max(20, Math.min(20000, b.freq))), y: yOf(hasGain(b.shape) ? Math.max(-RANGE, Math.min(RANGE, b.gain)) : 0) }; };
+  const handleOf = k => ({ x: Math.max(17, Math.min(W - 17, xOf(pass(k).freq))), y: H - 34 });
+  const fText = f => f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2).replace(/\.?0+$/, "") + " kHz" : Math.round(f) + " Hz";
+  const nice = s => s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/1$/, " (gentle)").toLowerCase();
+
+  function drawGrid() {
+    grid.innerHTML = "";
+    [50, 100, 200, 500, 1000, 2000, 5000, 10000].forEach(f => {
+      const x = xOf(f); grid.append(mk("line", { x1: x, x2: x, y1: 0, y2: H, stroke: "#ffffff14" }));
+      const t = mk("text", { x: x + 3, y: H - 4, class: "eqlab" }); t.textContent = f >= 1000 ? f / 1000 + "k" : f; grid.append(t);
+    });
+    [-12, -6, 6, 12].forEach(db => {
+      const y = yOf(db); grid.append(mk("line", { x1: 0, x2: W, y1: y, y2: y, stroke: "#ffffff14" }));
+      const t = mk("text", { x: 4, y: y - 3, class: "eqlab" }); t.textContent = (db > 0 ? "+" : "") + db; grid.append(t);
+    });
+    grid.append(mk("line", { x1: 0, x2: W, y1: yOf(0), y2: yOf(0), stroke: "#ffffff33" }));
+  }
+  function draw() {
+    const r = svg.getBoundingClientRect();
+    if (r.width > 0 && (Math.round(r.width) !== W || Math.round(r.height) !== H)) { W = Math.round(r.width); H = Math.round(r.height); svg.setAttribute("viewBox", "0 0 " + W + " " + H); drawGrid(); }
+    const d = D(), sel = eqSel[id], all = sections();
+    let p = "";
+    for (let x = 0; x <= W; x += 2) p += (x ? "L" : "M") + x + " " + yOf(clampDb(resp(all, fAt(x)))).toFixed(1);
+    curve.setAttribute("d", p);
+    curve.setAttribute("stroke-opacity", d.eq.on ? "1" : ".45");
+    // The chosen band on its own, shaded, so it is clear what that band is doing.
+    let a = "";
+    if (d.eq.on && sel >= 0 && band(sel).on) {
+      const one = sections(sel); a = "M0 " + yOf(0);
+      for (let x = 0; x <= W; x += 3) a += "L" + x + " " + yOf(clampDb(resp(one, fAt(x)))).toFixed(1);
+      a += "L" + W + " " + yOf(0) + "Z";
+    }
+    area.setAttribute("d", a);
+    dots.innerHTML = ""; handles.innerHTML = "";
+    ["hpf", "lpf"].forEach(k => {
+      const f = pass(k), hp = handleOf(k), g = mk("g", { opacity: f.on ? "1" : ".4" });
+      g.append(mk("rect", { x: hp.x - 15, y: hp.y - 10, width: 30, height: 20, rx: 5, fill: drag2 && drag2.k === k ? "#d1a54b" : "#30343c", stroke: "#d1a54b" }));
+      const t = mk("text", { x: hp.x, y: hp.y + 4, "text-anchor": "middle", class: "eqhl", fill: drag2 && drag2.k === k ? "#1b1406" : "#eceef2" }); t.textContent = k === "hpf" ? "LC" : "HC";
+      g.append(t); handles.append(g);
+    });
+    d.eq.bands.forEach((_, i) => {
+      const b = band(i), pt = dotOf(i), chosen = i === sel, g = mk("g", { opacity: d.eq.on ? "1" : ".5" });
+      if (chosen) g.append(mk("circle", { cx: pt.x, cy: pt.y, r: 17, fill: "none", stroke: "#d1a54b", "stroke-width": "2" }));
+      g.append(mk("circle", { cx: pt.x, cy: pt.y, r: 12, fill: chosen ? "#d1a54b" : b.on ? "#f2f2f0" : "#55595f", stroke: "#0e0f12", "stroke-width": "1.5" }));
+      const t = mk("text", { x: pt.x, y: pt.y + 4.5, "text-anchor": "middle", class: "eqnum" }); t.textContent = i + 1;
+      g.append(t); dots.append(g);
+    });
+    if (sel >= 0) {
+      const b = band(sel);
+      read.textContent = "Band " + (sel + 1) + "   " + fText(b.freq) + (hasGain(b.shape) ? "   " + (b.gain > 0 ? "+" : "") + b.gain.toFixed(1) + " dB" : "") + "   Q " + (+b.q).toFixed(2) + (b.on ? "" : "   (off)");
+      read.setAttribute("x", W - 10); read.setAttribute("y", 20);
+    }
+  }
+
+  // ---- Touch, pen and mouse ----
+  const pts = new Map();
+  let drag1 = null, drag2 = null, pinch = null, lastTap = { i: -1, t: 0 };
+  const at = e => { const r = svg.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  function hit(p) {
+    let best = null, bestD = 30;
+    ["hpf", "lpf"].forEach(k => { const h = handleOf(k), dd = Math.hypot(h.x - p.x, h.y - p.y); if (dd < bestD) { bestD = dd; best = { k }; } });
+    if (best) return best;
+    D().eq.bands.forEach((_, i) => { const o = dotOf(i), dd = Math.hypot(o.x - p.x, o.y - p.y); if (dd < bestD) { bestD = dd; best = { i }; } });
+    return best;
+  }
+  function pick(i) { if (eqSel[id] === i) return; eqSel[id] = i; showPanel(); draw(); }
+  function scaleQ(i, k) { const p = id + ".eq." + i + ".q", q = Math.max(.3, Math.min(10, band(i).q * k)); put(p, Math.round(q * 100) / 100); draw(); }
+  svg.addEventListener("pointerdown", e => {
+    if (!P) return;
+    const p = at(e); pts.set(e.pointerId, p); try { svg.setPointerCapture(e.pointerId); } catch (x) { } e.preventDefault();
+    if (pts.size === 2 && eqSel[id] >= 0) {
+      const [a, b] = [...pts.values()]; drag1 = drag2 = null;
+      pinch = { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), q: band(eqSel[id]).q, i: eqSel[id] }; draw(); return;
+    }
+    if (pts.size !== 1) return;
+    const h = hit(p); if (!h) return;
+    if (h.k) { drag2 = { k: h.k, dx: handleOf(h.k).x - p.x }; draw(); return; }
+    pick(h.i);
+    const now = Date.now();
+    if (lastTap.i === h.i && now - lastTap.t < 350) { // double-tap: back to flat
+      const bp = id + ".eq." + h.i; if (hasGain(band(h.i).shape)) put(bp + ".gain", 0); lastTap = { i: -1, t: 0 }; draw(); return;
+    }
+    lastTap = { i: h.i, t: now };
+    const o = dotOf(h.i); drag1 = { i: h.i, dx: o.x - p.x, dy: o.y - p.y, moved: false };
   });
-  return svg;
+  svg.addEventListener("pointermove", e => {
+    if (!pts.has(e.pointerId)) return;
+    const p = at(e); pts.set(e.pointerId, p);
+    if (pinch && pts.size >= 2) {
+      const [a, b] = [...pts.values()], dd = Math.max(20, Math.hypot(a.x - b.x, a.y - b.y));
+      const q = Math.max(.3, Math.min(10, pinch.q * pinch.d / dd)); put(id + ".eq." + pinch.i + ".q", Math.round(q * 100) / 100); draw(); return;
+    }
+    if (drag2) {
+      const f = fAt(p.x + drag2.dx), lim = drag2.k === "hpf" ? [20, 1000] : [1000, 20000];
+      put(id + "." + drag2.k + ".freq", Math.round(Math.max(lim[0], Math.min(lim[1], f)))); draw(); return;
+    }
+    if (!drag1) return;
+    const bp = id + ".eq." + drag1.i, b = band(drag1.i);
+    let f = fAt(p.x + drag1.dx); f = Math.round(f * (f < 100 ? 10 : 1)) / (f < 100 ? 10 : 1);
+    put(bp + ".freq", Math.max(20, Math.min(20000, f)));
+    if (hasGain(b.shape)) put(bp + ".gain", Math.round(Math.max(-15, Math.min(15, dbAt(p.y + drag1.dy))) * 2) / 2);
+    draw();
+  });
+  const up = e => {
+    if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (!pts.size) { drag1 = null; if (drag2) { drag2 = null; draw(); } }
+  };
+  svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up); svg.addEventListener("lostpointercapture", up);
+  svg.addEventListener("wheel", e => {
+    if (!P) return; const h = hit(at(e)); const i = h && h.i !== undefined ? h.i : eqSel[id]; if (i < 0) return;
+    e.preventDefault(); pick(i); scaleQ(i, e.deltaY < 0 ? 1.12 : 1 / 1.12);
+  }, { passive: false });
+
+  // ---- Under the graph: pick a band, and fine-tune the chosen one ----
+  const chips = el("div", { class: "bar eqchips" }), panels = [];
+  D().eq.bands.forEach((b0, i) => {
+    const c = el("button", { class: "chip", on: { click: () => pick(i) } });
+    bind(() => { const b = D().eq.bands[i]; c.textContent = (i + 1) + " " + nice(b.shape) + (b.on ? "" : " (off)"); c.className = "chip" + (eqSel[id] === i ? " sel" : "") + (b.on ? "" : " dim"); });
+    chips.append(c);
+    const bp = id + ".eq." + i;
+    const panel = el("div", { class: "band" },
+      el("div", { class: "bh" }, el("b", { text: "Band " + (i + 1) }), el("span", { text: nice(b0.shape) }), el("span", { class: "sp", style: "flex:1" }),
+        hasGain(b0.shape) ? el("button", { class: "small", text: "Flat", disabled: !P || null, on: { click: () => { put(bp + ".gain", 0); draw(); } } }) : null,
+        toggle("on", bp + ".on", () => D().eq.bands[i].on, { label: on => on ? "on" : "off", disabled: !P })),
+      ctl("Freq", bp + ".freq", () => band(i).freq, 20, 20000, "Hz", { log: true, disabled: !P }),
+      hasGain(b0.shape) ? ctl("Gain", bp + ".gain", () => band(i).gain, -15, 15, "dB", { reset: 0, disabled: !P, step: .5 }) : null,
+      ctl("Width (Q)", bp + ".q", () => band(i).q, .3, 10, "", { log: true, disabled: !P }));
+    panels.push(panel);
+  });
+  function showPanel() { panels.forEach((x, i) => x.style.display = i === eqSel[id] ? "" : "none"); refresh(); }
+  const hint = el("p", { class: "faint", text: P ? "Drag a dot: left and right for frequency, up and down for boost or cut. Pinch with two fingers (or use the mouse wheel) to make the chosen band wider or narrower. Double-tap a dot to put it back to flat. LC and HC slide the low and high cut." : "You can see the EQ but not change it. The sound PC decides what each person may change." });
+  const box = el("div", {}, el("div", { class: "eqwrap" }, svg), chips, hint, ...panels);
+  bind(draw);
+  if (window.ResizeObserver) new ResizeObserver(() => draw()).observe(svg);
+  showPanel();
+  return box;
 }
 
 // ---- Tablet: routing grid ------------------------------------------------------------------------------
