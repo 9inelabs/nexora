@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Nexora.Core.Model;
 
 /// <summary>What kind of stream link a URL is, and whether it is one NEXORA can pull.</summary>
@@ -107,4 +109,73 @@ public static class StreamLinks
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return lines.LastOrDefault(l => l.StartsWith("ERROR")) ?? lines.LastOrDefault() ?? "";
     }
+
+    /// <summary>What yt-dlp read from a page: the picture address, a separate sound address, and the headers the site wants.</summary>
+    public sealed record ReadLink(string Video, string? Audio, string? UserAgent, string? Referer, string Detail);
+
+    /// <summary>
+    /// Reads yt-dlp's JSON (-j) for the chosen format. YouTube hands out addresses that only answer the same
+    /// browser identity yt-dlp used to ask for them, so the player must send the same User-Agent and Referer:
+    /// without them the address can refuse the player and the stream never shows.
+    /// </summary>
+    public static ReadLink? ParseInfo(string json)
+    {
+        foreach (var line in json.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!line.StartsWith('{')) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                string? video = null, audio = null;
+                var headers = root;
+                var detail = new List<string>();
+                if (root.TryGetProperty("requested_formats", out var parts) && parts.ValueKind == JsonValueKind.Array && parts.GetArrayLength() > 0)
+                {
+                    foreach (var f in parts.EnumerateArray())
+                    {
+                        var url = Str(f, "url");
+                        if (url is null) continue;
+                        var hasVideo = Str(f, "vcodec") is not ("none" or null);
+                        if (hasVideo && video is null) { video = url; headers = f; }
+                        else if (!hasVideo && audio is null) audio = url;
+                        else if (video is null) { video = url; headers = f; }
+                        detail.Add(Describe(f));
+                    }
+                }
+                else
+                {
+                    video = Str(root, "url");
+                    detail.Add(Describe(root));
+                }
+                if (video is null) continue;
+                string? ua = null, referer = null;
+                if (headers.TryGetProperty("http_headers", out var h) && h.ValueKind == JsonValueKind.Object)
+                {
+                    ua = Str(h, "User-Agent");
+                    referer = Str(h, "Referer");
+                }
+                if (ua is null && root.TryGetProperty("http_headers", out var rh) && rh.ValueKind == JsonValueKind.Object)
+                {
+                    ua = Str(rh, "User-Agent");
+                    referer ??= Str(rh, "Referer");
+                }
+                var live = root.TryGetProperty("is_live", out var il) && il.ValueKind == JsonValueKind.True;
+                return new ReadLink(video, audio, ua, referer, (live ? "live, " : "") + string.Join(" + ", detail));
+            }
+            catch (JsonException) { }
+        }
+        return null;
+    }
+
+    private static string Describe(JsonElement f)
+    {
+        var id = Str(f, "format_id") ?? "?";
+        var proto = Str(f, "protocol") ?? "?";
+        var h = f.TryGetProperty("height", out var he) && he.ValueKind == JsonValueKind.Number ? he.GetInt32() + "p " : "";
+        return $"{id} ({h}{proto})";
+    }
+
+    private static string? Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
 }

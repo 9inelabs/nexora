@@ -73,7 +73,7 @@ public static class MediaLibrary
 
     public static void Remove(MediaInfo m)
     {
-        foreach (var f in new[] { m.File, m.Thumbnail })
+        foreach (var f in new[] { m.File, m.Thumbnail, m.AlphaFile })
         {
             if (string.IsNullOrEmpty(f)) continue;
             try { File.Delete(Path.Combine(AppPaths.VideosDir, f)); } catch { }
@@ -102,12 +102,14 @@ public static class MediaLibrary
 
         double duration = 0;
         int w = 0, h = 0;
-        string? codec = null, problem = null, thumb = null;
+        string? codec = null, problem = null, thumb = null, alpha = null;
         var ffmpeg = Recorder.FfmpegPath;
         var probe = ffmpeg is null ? null : Path.Combine(Path.GetDirectoryName(ffmpeg)!, OperatingSystem.IsWindows() ? "ffprobe.exe" : "ffprobe");
         if (probe is not null && File.Exists(probe))
         {
-            var json = Run(probe, ["-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height", "-of", "json", path], 20000);
+            var json = Run(probe, ["-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height,pix_fmt:stream_tags=alpha_mode", "-of", "json", path], 20000);
+            string? pixFmt = null;
+            var alphaTag = false;
             try
             {
                 using var doc = JsonDocument.Parse(json ?? "{}");
@@ -120,6 +122,8 @@ public static class MediaLibrary
                             codec = s.TryGetProperty("codec_name", out var c) ? c.GetString() : null;
                             w = s.TryGetProperty("width", out var ww) ? ww.GetInt32() : 0;
                             h = s.TryGetProperty("height", out var hh) ? hh.GetInt32() : 0;
+                            pixFmt = s.TryGetProperty("pix_fmt", out var pf) ? pf.GetString() : null;
+                            alphaTag = s.TryGetProperty("tags", out var tags) && tags.TryGetProperty("alpha_mode", out var am) && am.GetString() == "1";
                         }
                 if (w == 0) problem = "No picture found in this file. It may be damaged or audio only.";
                 else if (duration <= 0) problem = "The length could not be read; it may still play.";
@@ -132,10 +136,40 @@ public static class MediaLibrary
                 var at = duration > 6 ? Math.Min(5, duration / 3) : 0;
                 Run(ffmpeg!, ["-v", "error", "-y", "-ss", at.ToString("0.0", CultureInfo.InvariantCulture), "-i", path, "-frames:v", "1", "-vf", "scale=480:-2", Path.Combine(AppPaths.VideosDir, thumb)], 20000);
                 if (!File.Exists(Path.Combine(AppPaths.VideosDir, thumb))) thumb = null;
+                if (SeeThrough.HasAlpha(pixFmt, alphaTag))
+                {
+                    alpha = PackAlpha(ffmpeg!, file, path, codec);
+                    if (alpha is null) problem ??= "The see-through parts of this video could not be read: it will show with a solid background.";
+                }
             }
         }
         else problem = "This file was not checked (the checker is missing). Try it in rehearsal first.";
-        return new MediaInfo(file, title, MediaKind.Video, duration, w, h, codec, problem, thumb);
+        return new MediaInfo(file, title, MediaKind.Video, duration, w, h, codec, problem, thumb, AlphaFile: alpha);
+    }
+
+    private static string? PackAlpha(string ffmpeg, string file, string path, string? codec)
+    {
+        var name = SeeThrough.PackedName(file);
+        var target = Path.Combine(AppPaths.VideosDir, name);
+        var tmp = target + ".tmp.mp4";
+        try
+        {
+            if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(path)) return name;
+            Run(ffmpeg, SeeThrough.PackArgs(path, tmp, codec), 10 * 60_000);
+            if (!File.Exists(tmp) || new FileInfo(tmp).Length < 1000) return null;
+            File.Move(tmp, target, true);
+            AppLog.Write($"Made the see-through copy of {file}");
+            return name;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("See-through copy: " + ex.Message);
+            return null;
+        }
+        finally
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+        }
     }
 
     /// <summary>A sound file: only its length matters.</summary>

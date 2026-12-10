@@ -128,6 +128,7 @@ public sealed class ScreenView : UserControl
     public ScreenView()
     {
         _canvas = new Panel { Width = 1920, Height = 1080, Background = OutputBlack, ClipToBounds = true };
+        _canvas.Children.Add(_breakerLayer);
         Content = _box = new Viewbox { Stretch = Stretch.Uniform, Child = _canvas };
         ClipToBounds = true;
     }
@@ -138,7 +139,8 @@ public sealed class ScreenView : UserControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == FrameProperty || change.Property == KindProperty || change.Property == BrandingProperty ||
+        if (change.Property == FrameProperty) OnFrame();
+        else if (change.Property == KindProperty || change.Property == BrandingProperty ||
             change.Property == ScreenNameProperty || change.Property == StageLayoutProperty || change.Property == CleanProperty ||
             change.Property == IsOutputProperty || change.Property == ShapeProperty || change.Property == TestPatternProperty || change.Property == MaskProperty)
             Rebuild();
@@ -166,6 +168,7 @@ public sealed class ScreenView : UserControl
         _tickerRun?.Cancel();
         _tickerRun = null;
         ReleaseVideo();
+        DropBreakers();
         _signature = "";
     }
 
@@ -179,6 +182,7 @@ public sealed class ScreenView : UserControl
         foreach (var m in _ministers) m.Update(now);
         foreach (var (text, play) in _mediaLeft) text.Text = MediaTimeText(play, now);
         foreach (var (text, show) in _messages) text.Text = show.TextAt(now);
+        if (_breakerMsg is { } bm) bm.Text.Text = bm.Show.TextAt(now);
         // An announcement loop moves on by itself.
         if (_announcementIndex >= 0 && CurrentAnnouncement(Frame) is { } a && a.Current(now).Index != _announcementIndex) Rebuild();
     }
@@ -195,6 +199,8 @@ public sealed class ScreenView : UserControl
 
     private void Rebuild()
     {
+        // A transition is covering the screen: the change shows when it has covered it.
+        if (_stingerHolding) return;
         // Everything below lays out in this screen's own shape.
         var (cw, ch) = CanvasFor();
         using var scope = CanvasSize.Use(cw, ch);
@@ -205,6 +211,7 @@ public sealed class ScreenView : UserControl
             _signature = "";
         }
         RebuildCore();
+        UpdateBreaker();
     }
 
     private void RebuildCore()
@@ -235,8 +242,7 @@ public sealed class ScreenView : UserControl
         {
             next.Children.Add(TestPatternLayer());
             foreach (var r in oldReleases) r();
-            _canvas.Children.Clear();
-            _canvas.Children.Add(next);
+            ReplaceContent(next);
             return;
         }
         // Video backgrounds play on the screens and in the previews; one decoder per loop is shared in each
@@ -264,12 +270,13 @@ public sealed class ScreenView : UserControl
 
         foreach (var r in oldReleases) r();
 
-        var old = _canvas.Children.ToList();
+        var old = _canvas.Children.Where(c => c != _breakerLayer).ToList();
         var (kind, ms, fadeOldOnly) = TransitionFor(previous, frame);
-        if (!Animate || old.Count == 0 || kind == TransitionKind.Cut || ms < 20)
+        var cutNow = _cutNext;
+        _cutNext = false;
+        if (!Animate || old.Count == 0 || kind == TransitionKind.Cut || ms < 20 || cutNow)
         {
-            _canvas.Children.Clear();
-            _canvas.Children.Add(next);
+            ReplaceContent(next);
             return;
         }
 
@@ -298,13 +305,216 @@ public sealed class ScreenView : UserControl
                 next.RenderTransform = shift;
                 Dispatcher.UIThread.Post(() => shift.X = 0, DispatcherPriority.Render);
             }
-            _canvas.Children.Add(next);
+            _canvas.Children.Insert(_canvas.Children.IndexOf(_breakerLayer), next);
             Dispatcher.UIThread.Post(() => next.Opacity = 1, DispatcherPriority.Render);
         }
         DispatcherTimer.RunOnce(() =>
         {
             foreach (var o in old) _canvas.Children.Remove(o);
         }, duration + TimeSpan.FromMilliseconds(60));
+    }
+
+    /// <summary>Puts this picture on the canvas in place of the old one, under the breakers.</summary>
+    private void ReplaceContent(Control next)
+    {
+        _canvas.Children.Clear();
+        _canvas.Children.Add(next);
+        _canvas.Children.Add(_breakerLayer);
+    }
+
+    // ---------- Breakers and transitions ----------
+
+    /// <summary>Breakers and transitions sit over everything the screen shows, in the canvas so the recording has them too.</summary>
+    private readonly Panel _breakerLayer = new() { IsHitTestVisible = false };
+    private BreakerShow? _breakerShown;
+    private Control? _breakerEl;
+    private Action? _breakerRelease;
+    private (double W, double H) _breakerSize;
+    private (TextBlock Text, MessageShow Show)? _breakerMsg;
+    private Control? _breakerMsgEl;
+    private long _cutSeen = -1;
+    private bool _stingerHolding;
+    private bool _cutNext;
+
+    private void OnFrame()
+    {
+        var f = Frame;
+        if (f is not null && _cutSeen >= 0 && f.Cut != _cutSeen && f.Stinger is { } stinger && LiveVideo && Animate && !Clean
+            && Kind != ScreenKind.Stage && this.IsAttachedToVisualTree() && !_stingerHolding)
+        {
+            _cutSeen = f.Cut;
+            PlayStinger(stinger);
+            return;
+        }
+        if (f is not null) _cutSeen = f.Cut;
+        Rebuild();
+    }
+
+    /// <summary>
+    /// Plays the screen's transition over the change: the new picture (and the breaker coming up or down) appears
+    /// at once, underneath, when the transition covers the screen.
+    /// </summary>
+    private void PlayStinger(BreakerShow stinger)
+    {
+        var (feed, key) = BreakerPlayer.AcquireStinger(stinger);
+        var (cw, ch) = CanvasFor();
+        var view = new VideoView { Feed = feed, Fill = true, SeeThrough = true, HoldOnLoss = TimeSpan.Zero, Width = cw, Height = ch };
+        _breakerLayer.Children.Add(view);
+        _stingerHolding = true;
+        var duration = stinger.Media.DurationSeconds > 0 ? stinger.Media.DurationSeconds : 2;
+        var cover = stinger.Breaker.CoverSeconds(duration);
+        DispatcherTimer.RunOnce(() =>
+        {
+            _stingerHolding = false;
+            _cutNext = true;
+            _instantBreaker = true;
+            Rebuild();
+            _instantBreaker = false;
+            _cutNext = false;
+        }, TimeSpan.FromSeconds(cover));
+        DispatcherTimer.RunOnce(() =>
+        {
+            _breakerLayer.Children.Remove(view);
+            VideoFeeds.Release(key);
+        }, TimeSpan.FromSeconds(duration + 0.15));
+    }
+
+    private bool _instantBreaker;
+
+    /// <summary>The breaker this view should show now: none on the Stage Monitor, the clean recording, or the wall in rehearsal.</summary>
+    private BreakerShow? WantedBreaker()
+    {
+        var f = Frame;
+        if (f?.Breaker is not { } b || Kind == ScreenKind.Stage || Clean || TestPattern) return null;
+        if (IsOutput && f.Rehearsal && Kind == ScreenKind.Audience) return null;
+        return f.Master == MasterMode.None ? b : null;
+    }
+
+    /// <summary>Puts the wanted breaker up (fading in) and takes the old one down (fading out), keeping it playing across rebuilds.</summary>
+    private void UpdateBreaker()
+    {
+        var want = WantedBreaker();
+        var size = (W, H);
+        if (want?.Id == _breakerShown?.Id && size == _breakerSize)
+        {
+            UpdateBreakerMessage();
+            return;
+        }
+        var instant = _instantBreaker || !Animate || !this.IsAttachedToVisualTree();
+        if (_breakerEl is { } old)
+        {
+            var release = _breakerRelease;
+            var outMs = _breakerShown?.Breaker.FadeOutMs ?? 0;
+            if (instant || outMs < 20 || want is not null && size == _breakerSize && (want.SeeThrough || want.Breaker.FadeInMs < 20))
+            {
+                // Another breaker straight over it (or a transition covering the change): no fade, the new one is already on top.
+                _breakerLayer.Children.Remove(old);
+                release?.Invoke();
+            }
+            else
+            {
+                old.Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(outMs), Easing = new CubicEaseOut() }];
+                Dispatcher.UIThread.Post(() => old.Opacity = 0, DispatcherPriority.Render);
+                DispatcherTimer.RunOnce(() =>
+                {
+                    _breakerLayer.Children.Remove(old);
+                    release?.Invoke();
+                }, TimeSpan.FromMilliseconds(outMs + 60));
+            }
+        }
+        _breakerShown = want;
+        _breakerEl = null;
+        _breakerRelease = null;
+        _breakerSize = size;
+        if (want is not null)
+        {
+            var el = BreakerElement(want);
+            _breakerEl = el;
+            // Under any transition that is playing, over the breaker going away.
+            var at = _breakerLayer.Children.TakeWhile(c => c is not VideoView && c != _breakerMsgEl).Count();
+            _breakerLayer.Children.Insert(at, el);
+            if (!instant && want.Breaker.FadeInMs >= 20)
+            {
+                el.Opacity = 0;
+                el.Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(want.Breaker.FadeInMs), Easing = new CubicEaseOut() }];
+                Dispatcher.UIThread.Post(() => el.Opacity = 1, DispatcherPriority.Render);
+            }
+        }
+        UpdateBreakerMessage();
+    }
+
+    private Control BreakerElement(BreakerShow show)
+    {
+        var root = new Panel { Width = W, Height = H, IsHitTestVisible = false };
+        if (LiveVideo)
+        {
+            var feed = BreakerPlayer.Acquire(show);
+            _breakerRelease = () => BreakerPlayer.Release(show);
+            root.Children.Add(new VideoView { Feed = feed, Fill = true, SeeThrough = show.SeeThrough, HoldOnLoss = TimeSpan.Zero, Width = W, Height = H });
+            if (feed.Problem is { } problem && !show.SeeThrough) root.Children.Add(Caption(problem));
+            return root;
+        }
+        // Previews: its picture, marked as a breaker.
+        if (!show.SeeThrough) root.Background = Brushes.Black;
+        if (show.Media.Thumbnail is { } th && PictureOf(th) is { } thumb)
+            root.Children.Add(new Image { Source = thumb, Stretch = Stretch.UniformToFill, Width = W, Height = H, Opacity = show.SeeThrough ? 0.6 : 1 });
+        IBrush tag;
+        try { tag = new SolidColorBrush(Color.Parse(show.Breaker.Colour)); }
+        catch (FormatException) { tag = OutputAccent; }
+        root.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#D90C0C0E")),
+            BorderBrush = tag, BorderThickness = new Thickness(0, 0, 0, 8),
+            CornerRadius = new CornerRadius(16),
+            Padding = new Thickness(40, 22),
+            Margin = new Thickness(0, 0, 0, 80),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Child = new TextBlock { Text = "BREAKER  ·  " + show.Breaker.Name, FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = 44, Foreground = Brushes.White },
+        });
+        return root;
+    }
+
+    /// <summary>An audience message stays readable over a breaker ("Parent of child 12" cannot wait).</summary>
+    private void UpdateBreakerMessage()
+    {
+        var msg = _breakerShown is not null && !Clean ? Frame?.Message : null;
+        if (msg is not null && msg.Expired(DateTime.UtcNow)) msg = null;
+        if (msg == _breakerMsg?.Show && _breakerMsgEl is not null == msg is not null) return;
+        if (_breakerMsgEl is not null) _breakerLayer.Children.Remove(_breakerMsgEl);
+        _breakerMsgEl = null;
+        _breakerMsg = null;
+        if (msg is null) return;
+        var text = new TextBlock
+        {
+            Text = msg.TextAt(DateTime.UtcNow), FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = Math.Min(W, H) * 0.042,
+            Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxWidth = W * 0.86,
+        };
+        _breakerMsg = (text, msg);
+        _breakerMsgEl = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#E60C0C0E")),
+            BorderBrush = OutputAccent, BorderThickness = msg.Place == MessagePlace.Top ? new Thickness(0, 0, 0, 4) : new Thickness(0, 4, 0, 0),
+            Padding = new Thickness(40, Math.Min(W, H) * 0.022),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = msg.Place == MessagePlace.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom,
+            Child = text,
+            IsHitTestVisible = false,
+        };
+        _breakerLayer.Children.Add(_breakerMsgEl);
+    }
+
+    private void DropBreakers()
+    {
+        _breakerRelease?.Invoke();
+        _breakerRelease = null;
+        _breakerShown = null;
+        _breakerEl = null;
+        _breakerMsg = null;
+        _breakerMsgEl = null;
+        _breakerLayer.Children.Clear();
+        _stingerHolding = false;
+        _cutSeen = -1;
     }
 
     /// <summary>How to change from what was shown to what is coming: the newest change decides.</summary>

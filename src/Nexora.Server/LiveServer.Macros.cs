@@ -145,6 +145,9 @@ public sealed partial class LiveServer
                 if (info is not null)
                     yield return new MediaCommand(new MediaPlay(info, true, DateTime.UtcNow, 0, false, 500, 500, 100, null, false, DateTime.UtcNow.Ticks));
                 break;
+            case MacroStepKind.Breaker:
+                foreach (var id in ScreensFor(step.ScreenId)) yield return new BreakerCommand(id, step.On ? step.Target : null);
+                break;
             case MacroStepKind.StopMedia:
                 yield return new MediaCommand(null);
                 break;

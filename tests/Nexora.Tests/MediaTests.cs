@@ -348,6 +348,39 @@ public class StreamTests
 public class LinkReaderTests
 {
     [Fact]
+    public void A_live_stream_carries_the_headers_the_site_wants()
+    {
+        const string json = """
+            {"id":"x","is_live":true,"format_id":"96","protocol":"m3u8_native","height":1080,"vcodec":"avc1.640028","url":"https://manifest.googlevideo.com/a.m3u8","http_headers":{"User-Agent":"Mozilla/5.0 (SMART-TV)","Referer":"https://www.youtube.com/"}}
+            """;
+        var r = StreamLinks.ParseInfo("[debug] noise\n" + json);
+        Assert.NotNull(r);
+        Assert.Equal("https://manifest.googlevideo.com/a.m3u8", r!.Video);
+        Assert.Null(r.Audio);
+        Assert.Equal("Mozilla/5.0 (SMART-TV)", r.UserAgent);
+        Assert.Equal("https://www.youtube.com/", r.Referer);
+        Assert.Contains("live", r.Detail);
+    }
+
+    [Fact]
+    public void Separate_picture_and_sound_are_both_read()
+    {
+        const string json = """
+            {"id":"x","url":null,"requested_formats":[
+              {"format_id":"137","protocol":"https","height":1080,"vcodec":"avc1","url":"https://v.example/video","http_headers":{"User-Agent":"UA-1"}},
+              {"format_id":"140","protocol":"https","vcodec":"none","acodec":"mp4a","url":"https://v.example/audio","http_headers":{"User-Agent":"UA-1"}}]}
+            """;
+        var r = StreamLinks.ParseInfo(json.Replace("\r", "").Replace("\n", ""));
+        Assert.NotNull(r);
+        Assert.Equal("https://v.example/video", r!.Video);
+        Assert.Equal("https://v.example/audio", r.Audio);
+        Assert.Equal("UA-1", r.UserAgent);
+    }
+
+    [Fact]
+    public void Nothing_readable_gives_null() => Assert.Null(StreamLinks.ParseInfo("ERROR: nope"));
+
+    [Fact]
     public void Versions_compare_as_dates()
     {
         Assert.True(StreamLinks.Newer("2026.11.23", "2026.11.4"));

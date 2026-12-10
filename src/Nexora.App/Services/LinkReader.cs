@@ -12,7 +12,7 @@ namespace Nexora.App.Services;
 /// </summary>
 public static class LinkReader
 {
-    public sealed record Result(string Video, string? Audio, string? Problem)
+    public sealed record Result(string Video, string? Audio, string? Problem, string? UserAgent = null, string? Referer = null)
     {
         public bool Ok => Problem is null && Video.Length > 0;
     }
@@ -183,14 +183,20 @@ public static class LinkReader
     public static async Task<Result> ReadAsync(string url, int maxHeight, CancellationToken ct = default)
     {
         if (ExePath is not { } exe) return new Result("", null, "yt-dlp is missing on this PC, so this link cannot be read. Reinstall NEXORA, or use the stream's .m3u8 address.");
-        var args = new List<string> { "--no-playlist", "--no-warnings", "--no-progress", "--quiet", "-g", "-f", StreamLinks.Format(maxHeight), "-S", "res,vcodec:h264,acodec:m4a" };
+        // -j gives the addresses with the headers the site wants the player to send (-g gives the addresses alone).
+        var args = new List<string> { "--no-playlist", "--no-warnings", "--no-progress", "-j", "-f", StreamLinks.Format(maxHeight), "-S", "res,vcodec:h264,acodec:m4a" };
         if (DenoPath is { } deno) { args.Add("--js-runtimes"); args.Add("deno:" + deno); }
         args.Add("--");
         args.Add(url);
         var (code, output, error) = await RunAsync(exe, args, TimeSpan.FromSeconds(45), ct);
-        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(l => l.Contains("://")).ToList();
-        if (code == 0 && lines.Count > 0) return new Result(lines[0], lines.Count > 1 ? lines[1] : null, null);
-        return new Result("", null, StreamLinks.Explain(error + "\n" + output));
+        if (code == 0 && StreamLinks.ParseInfo(output) is { } link)
+        {
+            AppLog.Write($"Stream link read: {StreamLinks.Describe(url)}, {link.Detail}{(link.Audio is null ? "" : ", separate sound")}");
+            return new Result(link.Video, link.Audio, null, link.UserAgent, link.Referer);
+        }
+        var why = StreamLinks.Explain(error + "\n" + (code == 0 ? "" : output));
+        AppLog.Write($"Stream link not read ({StreamLinks.Describe(url)}, exit {code}): {StreamLinks.LastLine(error + "\n" + output)}");
+        return new Result("", null, why);
     }
 
     private static async Task<(int Code, string Out, string Err)> RunAsync(string exe, IEnumerable<string> args, TimeSpan timeout, CancellationToken ct = default)

@@ -398,7 +398,12 @@ public sealed record MediaInfo(
     /// <summary>For <see cref="MediaKind.Stream"/>: where the stream comes from.</summary>
     LiveLink? Stream = null,
     /// <summary>Crop, turn and colour set in the media inspector. Null: shown as it is.</summary>
-    MediaAdjust? Adjust = null)
+    MediaAdjust? Adjust = null,
+    /// <summary>
+    /// For a video with see-through parts (ProRes 4444, QuickTime Animation, WebM with alpha): a copy with the
+    /// picture on the left and its see-through mask on the right, which every PC's player plays smoothly.
+    /// </summary>
+    string? AlphaFile = null)
 {
     public bool IsVideo => Kind == MediaKind.Video;
     public bool IsStream => Kind == MediaKind.Stream;
