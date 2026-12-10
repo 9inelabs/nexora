@@ -123,7 +123,15 @@ public sealed class SlideStage : Canvas
     /// <summary>Puts back an object's own look (after a Morph).</summary>
     public void Restore(SlideObject o)
     {
-        if (_items.TryGetValue(o.Id, out var item) && !ReferenceEquals(item.O, o)) Fill(item, o);
+        if (!_items.TryGetValue(o.Id, out var item) || ReferenceEquals(item.O, o)) return;
+        if (Reflows(o.Kind)) Fill(item, o);
+        else
+        {
+            // Never rebuild a picture or video here: a playing video would restart (or lose its picture).
+            var (x, y, bw, bh) = DeckRenderer.Box(o, SW, SH);
+            Position(item.Host, x, y, bw, bh);
+            item.O = o;
+        }
     }
 
     public void Apply(IReadOnlyDictionary<string, Pose>? poses)
