@@ -22,6 +22,7 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(MinisterTimerSectionViewModel)] = () => new Views.MinisterTimerSectionView(),
         [typeof(CameraSectionViewModel)] = () => new Views.CameraSectionView(),
         [typeof(MediaSectionViewModel)] = () => new Views.MediaSectionView(),
+        [typeof(PresentationsSectionViewModel)] = () => new Views.PresentationsSectionView(),
         [typeof(LiveOutputViewModel)] = () => new Views.LiveOutputView(),
         [typeof(SettingsViewModel)] = () => new Views.SettingsView(),
         [typeof(StartupErrorViewModel)] = () => new Views.StartupErrorView(),

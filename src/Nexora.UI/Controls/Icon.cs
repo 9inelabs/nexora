@@ -115,6 +115,7 @@ public static class Icons
         ["logo"] = "M12 3 L21 12 L12 21 L3 12 Z",
         ["moon"] = "M21 12.8 A9 9 0 1 1 11.2 3 A7 7 0 0 0 21 12.8 Z",
         ["faders"] = "M6 3 V21 M12 3 V21 M18 3 V21 M3.5 14 H8.5 M9.5 8 H14.5 M15.5 16 H20.5",
+        ["slides"] = "M3 4 H21 V16 H3 Z M12 16 V20 M8 21 L12 20 L16 21 M7 8 H13 M7 11 H11",
         ["grid"] = "M4 4 H11 V20 H4 Z M14 4 H20 V11 H14 Z M14 14 H20 V20 H14 Z",
         ["heart"] = "M12 21 C12 21 3 15 3 8.5 A4.5 4.5 0 0 1 12 6 A4.5 4.5 0 0 1 21 8.5 C21 15 12 21 12 21 Z",
     };
@@ -141,6 +142,7 @@ public static class Icons
         Nexora.Core.Model.SectionKind.MinisterTimer => "minister",
         Nexora.Core.Model.SectionKind.Audio => "faders",
         Nexora.Core.Model.SectionKind.Media => "film",
+        Nexora.Core.Model.SectionKind.Presentations => "slides",
         _ => "square",
     };
 }

@@ -549,6 +549,7 @@ public sealed partial class ScreenView : UserControl
         if (Kind != ScreenKind.Stage && changed?.Content.Lyrics is { } ly)
             return ly.Animation == LyricAnimation.Cut ? (TransitionKind.Cut, 0, false) : (TransitionKind.Fade, Math.Clamp(ly.AnimationMs / 2, 120, 400), true);
         if (Kind != ScreenKind.Stage && changed?.Content.Announcement is { } an) return (an.Transition, 500, false);
+        if (Kind != ScreenKind.Stage && changed?.Content.Presentation is not null) return (TransitionKind.Fade, 300, false);
         if (Kind != ScreenKind.Stage && changed?.Content.LowerThird is not null) return (TransitionKind.Cut, 0, false); // it animates itself
         var theme = Kind == ScreenKind.Audience ? newItems.LastOrDefault(i => i.Content.Scripture is not null)?.Content.Scripture?.Theme : null;
         return (theme?.Transition ?? TransitionKind.Fade, Math.Clamp(theme?.TransitionMs ?? 220, 0, 3000), false);
@@ -617,6 +618,9 @@ public sealed partial class ScreenView : UserControl
 
         // Overlays: announcements (full screen), then countdowns, then lower thirds on top.
         var overlays = items.Where(i => i.Layer == Layer.Overlays).ToList();
+        // A presentation slide covers the screen (fitted whole; its background fills the rest).
+        var pres = overlays.LastOrDefault(i => i.Content.Presentation is not null)?.Content.Presentation;
+        if (pres is not null) root.Children.Add(DeckRenderer.OnScreen(pres, W, H, LiveVideo || IsOutput));
         var ann = overlays.LastOrDefault(i => i.Content.Announcement is not null)?.Content.Announcement;
         if (ann is not null && ann.Current(now) is ({ } index, { } annSlide))
         {
@@ -1178,16 +1182,23 @@ public sealed partial class ScreenView : UserControl
         if (frame?.Master == MasterMode.Logo) main.Children.Add(StageLine("ON SCREEN", "Logo", null, k));
         else
         {
-            var words = items.Where(i => i.Layer is Layer.Scripture or Layer.Lyrics or Layer.Media || i.Content.Announcement is not null || i.Content.LowerThird is not null)
+            var words = items.Where(i => i.Layer is Layer.Scripture or Layer.Lyrics or Layer.Media || i.Content.Announcement is not null || i.Content.Presentation is not null || i.Content.LowerThird is not null)
                 .Where(i => !i.Content.IsBlank).ToList();
             if (words.Count == 0)
                 main.Children.Add(new TextBlock { Text = branding.ChurchName, FontFamily = Display, FontSize = 54, Foreground = Dim, HorizontalAlignment = HorizontalAlignment.Center });
+            // A presentation: the slide on screen beside the next one, with the speaker notes underneath.
+            if (words.Count > 0 && words[^1].Content.Presentation is { } deck)
+            {
+                main.Children.Add(StagePresentation(deck, k, layout.Next));
+                words = [];
+            }
             foreach (var i in words.TakeLast(2))
             {
                 var label = i.Content.Lyrics is { } ly ? $"{ly.SongTitle} · {ly.PartLabel}".ToUpperInvariant()
                     : i.Content.Media is { } md ? md.Media.Kind switch { MediaKind.Video => "VIDEO PLAYING", MediaKind.Stream => "LIVE STREAM", MediaKind.Audio => "SOUND", _ => "PICTURE" }
+                    : i.Content.Presentation is { } pv ? $"{pv.DeckTitle} · {pv.Position}".ToUpperInvariant()
                     : Sections.Get(i.Section).Title.ToUpperInvariant();
-                var text = i.Content.Media is { } m ? m.Media.Title
+                var text = i.Content.Presentation is { } pt ? pt.Slide.Title : i.Content.Media is { } m ? m.Media.Title
                     : i.Content.Announcement?.Current(now).Slide?.Title ?? i.Content.LowerThird?.Name ?? i.Content.Text;
                 if (i.Content.Logo) text = "Logo";
                 main.Children.Add(StageLine(label, text, i.Content.Lyrics is null ? i.Content.Caption : null, k));
@@ -1231,7 +1242,7 @@ public sealed partial class ScreenView : UserControl
 
     /// <summary>The words on screen now, for the stage (the newest two items, or what is covering the screen).</summary>
     private static List<LayerItem> StageWords(ScreenFrame? frame) =>
-        (frame?.Items ?? []).Where(i => i.Layer is Layer.Scripture or Layer.Lyrics or Layer.Media || i.Content.Announcement is not null || i.Content.LowerThird is not null)
+        (frame?.Items ?? []).Where(i => i.Layer is Layer.Scripture or Layer.Lyrics or Layer.Media || i.Content.Announcement is not null || i.Content.Presentation is not null || i.Content.LowerThird is not null)
             .Where(i => !i.Content.IsBlank).ToList();
 
     /// <summary>A hand-made stage layout: each box in its own place, its contents shrinking to fit.</summary>
@@ -1287,6 +1298,44 @@ public sealed partial class ScreenView : UserControl
         }
     }
 
+    /// <summary>The Stage Monitor during a presentation: the slide on screen, the next slide, and the notes in big type.</summary>
+    private static Control StagePresentation(PresentationShow p, double k, bool showNext)
+    {
+        static Control Framed(Control slide, IBrush ring, string label, double k) => new StackPanel
+        {
+            Spacing = 10,
+            Children =
+            {
+                new TextBlock { Text = label, FontFamily = Ui, FontWeight = FontWeight.Bold, FontSize = 22 * k, LetterSpacing = 3, Foreground = ring },
+                new Border { BorderBrush = ring, BorderThickness = new Thickness(4), CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = slide },
+            },
+        };
+        const double slideW = 760;
+        var slideH = slideW * p.Height / p.Width;
+        Control Small(DeckSlide s) => new Viewbox { Width = slideW, Height = slideH, Stretch = Stretch.Uniform, Child = DeckRenderer.Build(s, p.Look, p.Width, p.Height, false) };
+
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,40,*") };
+        row.Children.Add(Framed(Small(p.Slide), new SolidColorBrush(Color.Parse("#FF5A5F")), $"ON SCREEN · {p.Position}", k));
+        if (showNext)
+        {
+            Control next = p.Next is { } n ? Small(n) : new Border
+            {
+                Width = slideW, Height = slideH, Background = Panel2,
+                Child = new TextBlock { Text = "End of the presentation", FontFamily = Ui, FontSize = 36, Foreground = Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            };
+            row.Children.Add(Framed(next, new SolidColorBrush(Color.Parse("#3DD68C")), "NEXT", k).Also(c => Grid.SetColumn(c, 2)));
+        }
+        var stack = new StackPanel { Spacing = 30 };
+        stack.Children.Add(new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = new Border { Width = slideW * 2 + 40, Child = row } });
+        if (p.Notes.Trim().Length > 0)
+            stack.Children.Add(new TextBlock
+            {
+                Text = p.Notes.Trim(), FontFamily = Ui, FontWeight = FontWeight.SemiBold, FontSize = 46 * k, LineHeight = 46 * k * 1.3,
+                Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, MaxLines = 6, TextTrimming = TextTrimming.WordEllipsis,
+            });
+        return stack;
+    }
+
     private static Control StageCurrent(ScreenFrame? frame, Branding branding, double s, DateTime now)
     {
         if (frame?.Master == MasterMode.Logo) return StageLine("ON SCREEN", "Logo", null, s);
@@ -1296,8 +1345,9 @@ public sealed partial class ScreenView : UserControl
         var i = words[^1];
         var label = i.Content.Lyrics is { } ly ? $"{ly.SongTitle} · {ly.PartLabel}".ToUpperInvariant()
             : i.Content.Media is { } md ? md.Media.Kind switch { MediaKind.Video => "VIDEO PLAYING", MediaKind.Stream => "LIVE STREAM", MediaKind.Audio => "SOUND", _ => "PICTURE" }
+            : i.Content.Presentation is { } pv ? $"{pv.DeckTitle} · {pv.Position}".ToUpperInvariant()
             : Sections.Get(i.Section).Title.ToUpperInvariant();
-        var text = i.Content.Media is { } m ? m.Media.Title : i.Content.Announcement?.Current(now).Slide?.Title ?? i.Content.LowerThird?.Name ?? i.Content.Text;
+        var text = i.Content.Presentation is { } pt ? pt.Slide.Title : i.Content.Media is { } m ? m.Media.Title : i.Content.Announcement?.Current(now).Slide?.Title ?? i.Content.LowerThird?.Name ?? i.Content.Text;
         if (i.Content.Logo) text = "Logo";
         return StageLine(label, text, i.Content.Lyrics is null ? i.Content.Caption : null, s);
     }

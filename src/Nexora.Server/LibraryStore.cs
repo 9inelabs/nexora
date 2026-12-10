@@ -413,6 +413,12 @@ public sealed class LibraryStore : IDisposable
         set => Set("breakers", value);
     }
 
+    public IReadOnlyList<Deck> Decks
+    {
+        get => Get<List<Deck>>("decks") ?? [];
+        set => Set("decks", value);
+    }
+
     public IReadOnlyList<LayoutInfo> Layouts
     {
         get => Get<List<LayoutInfo>>("layouts") ?? [];

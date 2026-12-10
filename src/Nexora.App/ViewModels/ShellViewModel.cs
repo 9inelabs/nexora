@@ -51,6 +51,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         SectionKind.MinisterTimer => new MinisterTimerSectionViewModel(),
         SectionKind.Camera => new CameraSectionViewModel(),
         SectionKind.Media => new MediaSectionViewModel(),
+        SectionKind.Presentations => new PresentationsSectionViewModel(),
         _ => new TestSlideSectionViewModel(k),
     };
 
