@@ -21,6 +21,8 @@ public enum Role
     AudioStream = 1024,
     /// <summary>Media &amp; Playback: videos, pictures and sound sent to the screens from any PC.</summary>
     Media = 2048,
+    /// <summary>Presentations: make slide decks and present them.</summary>
+    Presentations = 4096,
 }
 
 /// <summary>An operator section that a terminal can open.</summary>
@@ -38,6 +40,8 @@ public enum SectionKind
     MinisterTimer,
     /// <summary>NEX-Audio: the mixing desk for the X32. Runs on this PC only and sends nothing to the screens.</summary>
     Audio,
+    /// <summary>Slide decks made in NEXORA (or brought in from PowerPoint), presented live.</summary>
+    Presentations,
 }
 
 /// <summary>Live Output layers, bottom to top (plan section 11).</summary>
@@ -104,6 +108,7 @@ public static class Sections
         new(SectionKind.Scripture, "Scripture", "Fast reference lookup, every translation, styled verses.", Role.Scripture, Layer.Scripture, true),
         new(SectionKind.Lyrics, "Song Lyrics", "Song library, setlists and lyric animations.", Role.Lyrics, Layer.Lyrics, true),
         new(SectionKind.Camera, "Camera Switcher", "Switch the cameras and send the feed over NDI.", Role.Camera, Layer.Camera, false),
+        new(SectionKind.Presentations, "Presentations", "Make slide decks and present them, with notes on the Stage Monitor.", Role.Presentations, Layer.Overlays, false),
         new(SectionKind.Announcements, "Announcements", "Notice slides and loops before and after service.", Role.Announcements, Layer.Overlays, false),
         new(SectionKind.LowerThirds, "Lower Thirds", "Minister names and titles over cameras.", Role.LowerThirds, Layer.Overlays, false),
         new(SectionKind.Countdown, "Countdown", "Timers, sermon points and the Stage Monitor.", Role.Countdown, Layer.Overlays, false),
@@ -231,11 +236,12 @@ public sealed record SlideContent(
     SermonPoints? Points = null,
     MediaPlay? Media = null,
     CameraFeed? Camera = null,
-    MinisterTimerShow? Minister = null)
+    MinisterTimerShow? Minister = null,
+    PresentationShow? Presentation = null)
 {
     /// <summary>True when the content shows nothing (a blanked lyric slide).</summary>
     public bool IsBlank => Text.Length == 0 && Scripture is null && Lyrics is null && !Logo && Announcement is null &&
-        LowerThird is null && Countdown is null && Points is null && Media is null && Camera is null && Minister is null;
+        LowerThird is null && Countdown is null && Points is null && Media is null && Camera is null && Minister is null && Presentation is null;
 }
 
 public sealed record LayerItem(

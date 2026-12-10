@@ -144,6 +144,8 @@ public sealed partial class LiveServer
             case SaveBreakers m: OnSaveBreakers(s, m); break;
             case LayoutCommand m: OnLayout(s, m); break;
             case SaveLayouts m: OnSaveLayouts(s, m); break;
+            case SaveDeck m: OnSaveDeck(s, m); break;
+            case DeleteDeck m: OnDeleteDeck(s, m); break;
             case EngineCommand m: OnEngineCommand(s, m); break;
             case SaveBroadcastSettings m:
                 if (!s.User!.IsAdmin) { Deny(s); return; }

@@ -67,6 +67,8 @@ namespace Nexora.Core.Protocol;
 [JsonDerivedType(typeof(SaveBreakers), "saveBreakers")]
 [JsonDerivedType(typeof(LayoutCommand), "layout")]
 [JsonDerivedType(typeof(SaveLayouts), "saveLayouts")]
+[JsonDerivedType(typeof(SaveDeck), "saveDeck")]
+[JsonDerivedType(typeof(DeleteDeck), "deleteDeck")]
 [JsonDerivedType(typeof(SaveMediaBin), "saveMediaBin")]
 [JsonDerivedType(typeof(CameraCommand), "camera")]
 [JsonDerivedType(typeof(EngineCommand), "engineCommand")]
@@ -231,6 +233,11 @@ public sealed record LayoutCommand(string ScreenId, ScreenLayout? Layout) : Mess
 /// <summary>The church's own layouts (made in the layout editor).</summary>
 public sealed record SaveLayouts(IReadOnlyList<LayoutInfo> Layouts) : Message;
 
+/// <summary>Presentations: saves one deck (new or changed) for every PC.</summary>
+public sealed record SaveDeck(Deck Deck) : Message;
+
+public sealed record DeleteDeck(string Id) : Message;
+
 /// <summary>The breakers library.</summary>
 public sealed record SaveBreakers(IReadOnlyList<BreakerInfo> Breakers) : Message;
 
@@ -305,7 +312,9 @@ public sealed record LibraryInfo(
     IReadOnlyList<Macro>? Macros = null,
     IReadOnlyList<MidiTrigger>? MidiTriggers = null,
     IReadOnlyList<BreakerInfo>? Breakers = null,
-    IReadOnlyList<LayoutInfo>? Layouts = null) : Message;
+    IReadOnlyList<LayoutInfo>? Layouts = null,
+    /// <summary>Presentations, newest first.</summary>
+    IReadOnlyList<Deck>? Decks = null) : Message;
 
 /// <summary>Server → admins only: the remote settings (the key lets anyone on the network run macros).</summary>
 public sealed record RemoteSettingsInfo(RemoteSettings Settings, int Port) : Message;

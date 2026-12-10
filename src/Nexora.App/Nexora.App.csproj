@@ -23,6 +23,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="LibVLCSharp" Version="3.10.2" />
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
     <!-- PowerPoint and PDF import: PDFium draws each page as a picture. -->
     <PackageReference Include="bblanchon.PDFium.Win32" Version="160.0.8193" />
     <PackageReference Include="bblanchon.PDFium.Linux" Version="160.0.8193" />

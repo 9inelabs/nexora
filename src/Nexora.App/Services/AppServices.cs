@@ -326,6 +326,7 @@ public sealed partial class LiveModel : ObservableObject
     public LyricsSettings LyricsSettings => Library?.Lyrics ?? LyricsSettings.Default;
     public IReadOnlyList<ScriptureTheme> AnnouncementThemes => Library?.AnnouncementThemes is { Count: > 0 } t ? t : SectionThemes.Announcements;
     public IReadOnlyList<AnnouncementSlide> Announcements => Library?.Announcements ?? [];
+    public IReadOnlyList<Deck> Decks => Library?.Decks ?? [];
     public IReadOnlyList<Person> People => Library?.People ?? [];
     public IReadOnlyList<string> TodayPeople => Library?.TodayPeople ?? [];
     public LowerThirdDefaults LowerThirdDefaults => Library?.LowerThirds ?? LowerThirdDefaults.Default;
