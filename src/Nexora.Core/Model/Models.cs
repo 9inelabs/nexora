@@ -260,7 +260,9 @@ public sealed record ScreenFrame(string ScreenId, MasterMode Master, IReadOnlyLi
     /// <summary>The see-through breaker that plays over every change the Live Output operator sends here (null: none).</summary>
     BreakerShow? Stinger = null,
     /// <summary>Counts the Live Output operator's sends to this screen; the transition plays when it changes.</summary>
-    long Cut = 0);
+    long Cut = 0,
+    /// <summary>Two or more terminals on this screen at once, each in its own box (null: one picture, as always).</summary>
+    ScreenLayout? Layout = null);
 
 /// <summary>Church-wide switches on the Live Output PC.</summary>
 public sealed record LiveModes(
