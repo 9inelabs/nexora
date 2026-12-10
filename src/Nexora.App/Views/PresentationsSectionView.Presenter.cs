@@ -128,20 +128,27 @@ public sealed partial class PresentationsSectionView
         index = Math.Clamp(index, 0, Math.Max(0, deck.Slides.Count - 1));
         if (deck.Slides.Count == 0) return;
         var now = deck.Slides[index];
-        _nowFrame.Child = DeckRenderer.Build(now, deck.Look, deck.Width, deck.Height, live: true);
         var onScreen = _vm.Showing && _vm.LiveIndex >= 0;
-        _nowLabel!.Text = onScreen ? $"ON SCREEN · SLIDE {index + 1} OF {deck.Slides.Count}" : $"READY · SLIDE {index + 1} OF {deck.Slides.Count} (NOT ON SCREEN)";
+        var steps = SlideMotion.Steps(now);
+        var step = onScreen ? _vm.LiveStep : 0;
+        _nowFrame.Child = DeckRenderer.AtStep(now, deck.Look, deck.Width, deck.Height, step, live: true);
+        var clicks = steps > 0 ? $" · CLICK {step} OF {steps}" : "";
+        _nowLabel!.Text = onScreen ? $"ON SCREEN · SLIDE {index + 1} OF {deck.Slides.Count}{clicks}" : $"READY · SLIDE {index + 1} OF {deck.Slides.Count} (NOT ON SCREEN)";
         _nowLabel.Foreground = onScreen ? Res("Live") : Res("Warn");
         _nowFrame.BorderBrush = onScreen ? Res("Live") : Res("Warn");
         _onAir!.Text = onScreen ? "LIVE" : "NOT ON SCREEN";
         _onAir.Foreground = onScreen ? Res("Live") : Res("Warn");
         var next = deck.NextShown(index);
-        _nextLabel!.Text = next >= 0 ? $"NEXT · SLIDE {next + 1}" : "NEXT · END OF THE PRESENTATION";
-        _nextFrame!.Child = next >= 0 ? DeckRenderer.Build(deck.Slides[next], deck.Look, deck.Width, deck.Height, live: false)
+        var build = onScreen && step < steps;
+        _nextLabel!.Text = build ? $"NEXT · ANIMATION {step + 1} OF {steps} ON THIS SLIDE"
+            : next >= 0 ? $"NEXT · SLIDE {next + 1}" : "NEXT · END OF THE PRESENTATION";
+        _nextFrame!.Child = build ? DeckRenderer.AtStep(now, deck.Look, deck.Width, deck.Height, step + 1)
+            : next >= 0 ? DeckRenderer.AtStep(deck.Slides[next], deck.Look, deck.Width, deck.Height, 0)
             : new Border { Width = deck.Width, Height = deck.Height, Background = Res("Surface2"), Child = new TextBlock { Text = "The end", FontSize = 90, Foreground = Res("Text3"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
         _notesText!.Text = now.Notes.Trim().Length > 0 ? now.Notes : "No notes for this slide.";
         _notesText.Foreground = now.Notes.Trim().Length > 0 ? Res("Text1") : Res("Text3");
-        _nextBtn!.IsEnabled = next >= 0;
+        _nextBtn!.IsEnabled = build || next >= 0;
+        if (_nextBtn.Content is StackPanel { Children: [_, TextBlock nb] }) nb.Text = build ? "Next animation" : "Next slide";
 
         _strip!.Children.Clear();
         for (var i = 0; i < deck.Slides.Count; i++)

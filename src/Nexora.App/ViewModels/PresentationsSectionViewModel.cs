@@ -12,7 +12,7 @@ namespace Nexora.App.ViewModels;
 /// the Live Output PC a moment after each change (every PC gets it). Presenting sends one slide at a time, like the
 /// other sections, so pinning live, routing, layouts, Broadcast and the Stage Monitor all work as they do for lyrics.
 /// </summary>
-public sealed class PresentationsSectionViewModel : SectionBase, IKeyHandler
+public sealed partial class PresentationsSectionViewModel : SectionBase, IKeyHandler
 {
     private const int MaxUndo = 120;
     private readonly List<Deck> _undo = [];
@@ -72,6 +72,12 @@ public sealed class PresentationsSectionViewModel : SectionBase, IKeyHandler
     public bool Presenting { get; private set; }
     /// <summary>The slide on the screens (-1: none).</summary>
     public int LiveIndex { get; private set; } = -1;
+    /// <summary>How many clicks of the live slide's animations have played.</summary>
+    public int LiveStep { get; private set; }
+    /// <summary>How many clicks the live slide has.</summary>
+    public int LiveSteps => Deck is { } d && LiveIndex >= 0 && LiveIndex < d.Slides.Count ? SlideMotion.Steps(d.Slides[LiveIndex]) : 0;
+    /// <summary>The next press of Next plays more of this slide rather than moving on.</summary>
+    public bool NextIsBuild => LiveIndex >= 0 && LiveStep < LiveSteps;
     public TimeSpan PresentTime => Presenting ? DateTime.UtcNow - _presentStarted : TimeSpan.Zero;
     public DeckTheme Theme => Deck?.Look ?? DeckTheme.Default;
     public double SlideW => Deck?.Width ?? 1920;
@@ -298,7 +304,13 @@ public sealed class PresentationsSectionViewModel : SectionBase, IKeyHandler
     public void DuplicateSlide()
     {
         if (Slide is not { } s) return;
-        var copy = s with { Id = DeckTemplates.NewSlideId(), Section = "", Objects = s.Objects.Select(o => o with { Id = DeckTemplates.NewObjectId() }).ToList() };
+        // New ids, same names: duplicate, move things about, and pick Morph to glide between the two.
+        var ids = s.Objects.ToDictionary(o => o.Id, _ => DeckTemplates.NewObjectId());
+        var copy = s with
+        {
+            Id = DeckTemplates.NewSlideId(), Section = "", Objects = s.Objects.Select(o => o with { Id = ids[o.Id] }).ToList(),
+            Builds = s.Builds?.Where(b => ids.ContainsKey(b.ObjectId)).Select(b => b with { ObjectId = ids[b.ObjectId] }).ToList(),
+        };
         var at = SlideIndex + 1;
         Edit(d => d with { Slides = d.Slides.Take(at).Append(copy).Concat(d.Slides.Skip(at)).ToList() });
         GoTo(at);
@@ -402,7 +414,11 @@ public sealed class PresentationsSectionViewModel : SectionBase, IKeyHandler
     {
         if (Selected.Count == 0) return;
         var ids = Selected.ToHashSet();
-        EditSlide(s => s with { Objects = s.Objects.Where(o => !ids.Contains(o.Id)).ToList() });
+        EditSlide(s => s with
+        {
+            Objects = s.Objects.Where(o => !ids.Contains(o.Id)).ToList(),
+            Builds = s.Builds?.Where(b => !ids.Contains(b.ObjectId)).ToList(),
+        });
         Selected.Clear();
         SelectionChanged?.Invoke();
     }
@@ -519,24 +535,38 @@ public sealed class PresentationsSectionViewModel : SectionBase, IKeyHandler
 
     // ---------- Presenting ----------
 
-    public PresentationShow? ShowFor(int index)
+    public PresentationShow? ShowFor(int index, int step = 0, bool animate = true, DeckSlide? before = null, int fromStep = -1)
     {
         if (Deck is not { } d || index < 0 || index >= d.Slides.Count) return null;
         var next = d.NextShown(index);
-        return new PresentationShow(d.Id, d.Title, d.Width, d.Height, d.Slides[index], index, d.Slides.Count, d.Look,
-            next >= 0 ? d.Slides[next] : null, d.Slides[index].Notes);
+        var slide = d.Slides[index];
+        var steps = SlideMotion.Steps(slide);
+        return new PresentationShow(d.Id, d.Title, d.Width, d.Height, slide, index, d.Slides.Count, d.Look,
+            next >= 0 ? d.Slides[next] : null, slide.Notes,
+            Step: Math.Clamp(step, 0, steps), Steps: steps, Animate: animate, Before: before, FromStep: fromStep);
     }
 
     public ScreenFrame? PreviewFor(int index) =>
-        ShowFor(index) is { } show ? PreviewOf(ContentFor(show), Layer.Overlays) : null;
+        ShowFor(index, animate: false) is { } show ? PreviewOf(ContentFor(show), Layer.Overlays) : null;
 
     private static SlideContent ContentFor(PresentationShow show) =>
         new(show.Slide.Title, show.DeckTitle, $"Slide {show.Index + 1}", Next: show.Next?.Title, Presentation: show);
 
-    public async Task SendSlideAsync(int index)
+    /// <summary>
+    /// Puts a slide on the screens. Moving to another slide plays its transition (from the slide on screen) and the
+    /// animations that start by themselves; <paramref name="step"/> &gt; 0 shows that many clicks already played.
+    /// </summary>
+    public async Task SendSlideAsync(int index, int step = 0, bool animate = true)
     {
-        if (ShowFor(index) is not { } show) return;
+        if (Deck is not { } d) return;
+        var onScreen = LiveIndex >= 0 && Showing && LiveIndex < d.Slides.Count;
+        var sameSlide = onScreen && LiveIndex == index;
+        var before = onScreen && !sameSlide ? d.Slides[LiveIndex] : null;
+        var fromStep = sameSlide && animate && step > LiveStep ? LiveStep : -1;
+        if (sameSlide && fromStep < 0 && animate && step == LiveStep) before = d.Slides[LiveIndex]; // sent again: play it in again
+        if (ShowFor(index, step, animate, before, fromStep) is not { } show) return;
         LiveIndex = index;
+        LiveStep = show.Step;
         await SendAsync(ContentFor(show));
         StateChanged?.Invoke();
     }
@@ -565,29 +595,46 @@ public sealed class PresentationsSectionViewModel : SectionBase, IKeyHandler
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// Next (+1) or back (-1). Next plays the live slide's next click of animations before it moves on; back undoes a
+    /// click, or goes to the slide before with all its animations done, straight away.
+    /// </summary>
     public async Task StepAsync(int step)
     {
         if (Deck is null) return;
-        var from = LiveIndex >= 0 && Showing ? LiveIndex : SlideIndex;
+        var live = LiveIndex >= 0 && Showing;
+        var from = live ? LiveIndex : SlideIndex;
+        if (live && step > 0 && LiveStep < LiveSteps)
+        {
+            await SendSlideAsync(from, LiveStep + 1);
+            return;
+        }
+        if (live && step < 0 && LiveStep > 0)
+        {
+            await SendSlideAsync(from, LiveStep - 1, animate: false);
+            return;
+        }
         var to = Deck.NextShown(from, step);
         if (to < 0) return;
         SlideIndex = to;
         Selected.Clear();
         Changed?.Invoke();
         SelectionChanged?.Invoke();
-        await SendSlideAsync(to);
+        if (step > 0) await SendSlideAsync(to);
+        else await SendSlideAsync(to, SlideMotion.Steps(Deck.Slides[to]), animate: false);
     }
 
     public async Task TakeDownAsync()
     {
         LiveIndex = -1;
+        LiveStep = 0;
         await ClearAsync();
         StateChanged?.Invoke();
     }
 
     protected override void ShowingChanged()
     {
-        if (!Showing) LiveIndex = -1;
+        if (!Showing) { LiveIndex = -1; LiveStep = 0; }
         StateChanged?.Invoke();
     }
 

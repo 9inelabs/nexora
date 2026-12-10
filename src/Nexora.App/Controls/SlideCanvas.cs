@@ -30,7 +30,7 @@ public sealed class SlideCanvas : Panel
     private readonly TextBox _typer;
     private string? _typing;
 
-    private enum Drag { None, Move, Resize, Rotate, Marquee }
+    private enum Drag { None, Move, Resize, Rotate, Marquee, PathEnd }
     private Drag _drag;
     private Point _start;
     private List<SlideObject> _from = [];
@@ -38,6 +38,12 @@ public sealed class SlideCanvas : Panel
     private int _dragCount;
     private IReadOnlyList<SlideSnap.Guide> _guides = [];
     private Rect? _marquee;
+    private static readonly IBrush PathBrush = new SolidColorBrush(Color.Parse("#3DD68C"));
+    private Panel? _preview;
+    private Avalonia.Threading.DispatcherTimer? _previewTimer;
+
+    /// <summary>The Animate tab is open: show click numbers on objects and the picked motion path.</summary>
+    public bool ShowMotion { get; set; }
 
     public SlideCanvas(PresentationsSectionViewModel vm)
     {
@@ -157,6 +163,7 @@ public sealed class SlideCanvas : Panel
                 _overlay.Children.Add(dot);
             }
         }
+        if (ShowMotion) DrawMotion(px);
         foreach (var g in _guides)
         {
             var line = g.Vertical
@@ -175,6 +182,113 @@ public sealed class SlideCanvas : Panel
             _overlay.Children.Add(r);
         }
     }
+
+    /// <summary>Click numbers on animated objects, and the picked motion path with a handle on its end.</summary>
+    private void DrawMotion(double px)
+    {
+        if (_vm.Slide is not { } slide) return;
+        foreach (var (id, tag) in _vm.BuildTags())
+        {
+            if (slide.Objects.FirstOrDefault(o => o.Id == id) is not { } o) continue;
+            var (x, y, _, _) = DeckRenderer.Box(o, SW, SH);
+            var chip = new Border
+            {
+                Background = PathBrush, CornerRadius = new CornerRadius(9 * px), Padding = new Thickness(6 * px, 1 * px), IsHitTestVisible = false,
+                Child = new TextBlock { Text = tag, FontSize = 13 * px, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse("#0B2016")) },
+            };
+            // Just left of the object's top corner, clear of its words.
+            chip.Measure(Size.Infinity);
+            Canvas.SetLeft(chip, x - chip.DesiredSize.Width - 6 * px);
+            Canvas.SetTop(chip, y);
+            _overlay.Children.Add(chip);
+        }
+        if (PathEnd() is not { } path) return;
+        var poly = new Polyline
+        {
+            Points = path.Points.Select(q => new Point(q.X, q.Y)).ToList(), Stroke = PathBrush, StrokeThickness = 3 * px,
+            StrokeDashArray = [4, 3], IsHitTestVisible = false,
+        };
+        _overlay.Children.Add(poly);
+        var end = path.Points[^1];
+        var size = 16 * px;
+        var dot = new Ellipse { Width = size, Height = size, Fill = PathBrush, Stroke = Brushes.White, StrokeThickness = 2 * px, IsHitTestVisible = false };
+        Canvas.SetLeft(dot, end.X - size / 2);
+        Canvas.SetTop(dot, end.Y - size / 2);
+        _overlay.Children.Add(dot);
+        // Where the object ends up, as a ghost box.
+        var (bx, by, bw, bh) = DeckRenderer.Box(path.Object, SW, SH);
+        var ghost = new Rectangle
+        {
+            Width = Math.Max(1, bw), Height = Math.Max(1, bh), Stroke = PathBrush, StrokeThickness = 1.5 * px, StrokeDashArray = [3, 3], IsHitTestVisible = false,
+            RenderTransformOrigin = RelativePoint.Center, RenderTransform = new RotateTransform(path.Object.Rotation),
+        };
+        Canvas.SetLeft(ghost, bx + (end.X - path.Points[0].X));
+        Canvas.SetTop(ghost, by + (end.Y - path.Points[0].Y));
+        _overlay.Children.Add(ghost);
+    }
+
+    /// <summary>The picked motion path in slide units, from the object's centre.</summary>
+    private (SlideObject Object, IReadOnlyList<Point> Points)? PathEnd()
+    {
+        if (!ShowMotion || _vm.PickedBuild < 0 || _vm.PickedBuild >= _vm.Builds.Count) return null;
+        var b = _vm.Builds[_vm.PickedBuild];
+        if (b.Type != BuildType.Path || _vm.Slide?.Objects.FirstOrDefault(o => o.Id == b.ObjectId) is not { } o) return null;
+        var (x, y, w, h) = DeckRenderer.Box(o, SW, SH);
+        var c = new Point(x + w / 2, y + h / 2);
+        return (o, (b.Path ?? SlideMotion.LinePath(0.2, 0)).Select(q => new Point(c.X + q.X * SW, c.Y + q.Y * SH)).ToList());
+    }
+
+    // ---------- Preview ----------
+
+    /// <summary>Plays the slide here as the screens will: its transition from the slide before, then every click in turn.</summary>
+    public void PlayPreview()
+    {
+        StopPreview();
+        if (_vm.Deck is not { } deck || _vm.Slide is not { } slide) return;
+        var before = _vm.SlideIndex > 0 ? deck.Slides[_vm.SlideIndex - 1] : null;
+        var steps = SlideMotion.Steps(slide);
+        var host = new Panel { Background = new SolidColorBrush(Color.Parse("#0E0F11")), Cursor = new Cursor(StandardCursorType.Hand) };
+        var label = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#CC000000")), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 5),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(30),
+            Child = new TextBlock { Foreground = PathBrush, FontWeight = FontWeight.Bold, FontSize = 12 },
+        };
+        _preview = host;
+        Children.Add(host);
+        host.PointerPressed += (_, e) => { e.Handled = true; StopPreview(); };
+        var step = 0;
+        void Show(int at, int from)
+        {
+            var show = new PresentationShow(deck.Id, deck.Title, deck.Width, deck.Height, slide, _vm.SlideIndex, deck.Slides.Count, deck.Look,
+                Step: at, Steps: steps, Animate: true, StartUtc: SlidePlayer.Now(), Before: from < 0 ? before : null, FromStep: from);
+            var player = new SlidePlayer(show, SW, SH, live: false);
+            host.Children.Clear();
+            host.Children.Add(new Viewbox { Stretch = Stretch.Uniform, Margin = new Thickness(24), Child = player });
+            ((TextBlock)label.Child!).Text = steps == 0 ? "PREVIEW · CLICK TO CLOSE" : $"PREVIEW · CLICK {at} OF {steps} · CLICK TO CLOSE";
+            host.Children.Add(label);
+            _previewTimer?.Stop();
+            _previewTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Max(player.TotalMs, 0) + (at < steps ? 700 : 1400)) };
+            _previewTimer.Tick += (_, _) =>
+            {
+                _previewTimer?.Stop();
+                if (step < steps) { step++; Show(step, step - 1); }
+                else StopPreview();
+            };
+            _previewTimer.Start();
+        }
+        Show(0, -1);
+    }
+
+    public void StopPreview()
+    {
+        _previewTimer?.Stop();
+        _previewTimer = null;
+        if (_preview is not null) Children.Remove(_preview);
+        _preview = null;
+    }
+
+    public bool Previewing => _preview is not null;
 
     /// <summary>The 8 sizing handles (0 top-left, clockwise) and the turning handle (8), unturned.</summary>
     private IEnumerable<(double X, double Y, int I)> Handles(SlideObject o)
@@ -236,6 +350,13 @@ public sealed class SlideCanvas : Panel
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         if (!_vm.MayEdit) return;
 
+        if (PathEnd() is { } path && Math.Abs(p.X - path.Points[^1].X) < 14 * Px && Math.Abs(p.Y - path.Points[^1].Y) < 14 * Px)
+        {
+            _drag = Drag.PathEnd;
+            _dragCount++;
+            e.Pointer.Capture(_overlay);
+            return;
+        }
         if (_vm.One is { Locked: false } one)
         {
             foreach (var (hx, hy, i) in Handles(one))
@@ -313,6 +434,17 @@ public sealed class SlideCanvas : Panel
                 _vm.Replace([o with { Rotation = angle }], "drag" + _dragCount);
                 break;
             }
+            case Drag.PathEnd:
+                if (PathEnd() is { } path)
+                {
+                    var (x, y, w, h) = DeckRenderer.Box(path.Object, SW, SH);
+                    var ex = (p.X - (x + w / 2)) / SW;
+                    var ey = (p.Y - (y + h / 2)) / SH;
+                    if (shift) { if (Math.Abs(ex) * SW > Math.Abs(ey) * SH) ey = 0; else ex = 0; }
+                    _vm.MovePathEnd(ex, ey);
+                    DrawOverlay();
+                }
+                break;
             case Drag.Marquee:
                 _marquee = new Rect(Math.Min(_start.X, p.X), Math.Min(_start.Y, p.Y), Math.Abs(p.X - _start.X), Math.Abs(p.Y - _start.Y));
                 DrawOverlay();

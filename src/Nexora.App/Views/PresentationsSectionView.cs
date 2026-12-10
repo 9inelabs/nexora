@@ -66,6 +66,7 @@ public sealed partial class PresentationsSectionView : UserControl
             _vm.Changed -= OnChanged;
             _vm.SelectionChanged -= OnSelection;
             _vm.StateChanged -= OnState;
+            _vm.PreviewRequested -= OnPreview;
         }
         _vm = DataContext as PresentationsSectionViewModel;
         _body.Children.Clear();
@@ -75,6 +76,7 @@ public sealed partial class PresentationsSectionView : UserControl
         _vm.Changed += OnChanged;
         _vm.SelectionChanged += OnSelection;
         _vm.StateChanged += OnState;
+        _vm.PreviewRequested += OnPreview;
         BuildMode();
     }
 
@@ -111,6 +113,8 @@ public sealed partial class PresentationsSectionView : UserControl
     }
 
     // ---------- Events from the view model ----------
+
+    private void OnPreview() => _canvas?.PlayPreview();
 
     private void OnChanged()
     {
