@@ -226,7 +226,7 @@ public sealed partial class LiveServer : IAsyncDisposable
         var user = _tokens.TryGetValue(token, out var uid) ? _store.User(uid) : null;
         var allowed = user is not null && !user.IsTrainee && (kind == "bibles"
             ? user.IsAdmin
-            : user.IsAdmin || user.Roles.HasFlag(Role.Scripture) || user.Roles.HasFlag(Role.Lyrics) || user.Roles.HasFlag(Role.Announcements));
+            : user.IsAdmin || user.Roles.HasFlag(Role.Scripture) || user.Roles.HasFlag(Role.Lyrics) || user.Roles.HasFlag(Role.Announcements) || user.Roles.HasFlag(Role.Presentations));
         if (!allowed)
         {
             ctx.Response.StatusCode = 403;

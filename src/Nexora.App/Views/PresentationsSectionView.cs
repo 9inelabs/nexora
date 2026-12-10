@@ -163,6 +163,13 @@ public sealed partial class PresentationsSectionView : UserControl
             _sizeChip.Text = _vm.Deck is null ? "" : $"{AspectText(_vm.SlideW, _vm.SlideH)}{(same ? " · fits " + _vm.ScreenName : " · not the screen's shape")}";
             _sizeChip.Foreground = same ? Res("Text2") : Res("Warn");
         }
+        if (_banner is not null && _bannerText is not null)
+        {
+            var text = _vm.Busy ?? _vm.FileReport;
+            _banner.IsVisible = text is not null;
+            _bannerText.Text = text;
+            if (_bannerClose is not null) _bannerClose.IsVisible = _vm.Busy is null;
+        }
         if (_show is not null) _show.IsEnabled = _vm.Slide is not null;
         if (_present is not null) _present.IsEnabled = _vm.Slide is not null;
         _railTimer.Stop();

@@ -4,7 +4,9 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Nexora.App.Controls;
+using Nexora.App.Services;
 using Nexora.App.ViewModels;
 using Nexora.Core.Model;
 
@@ -38,7 +40,20 @@ public sealed partial class PresentationsSectionView
         del.Click += (_, _) => ConfirmDelete();
         var fit = new MenuItem { Header = "Make the slides the main screen's shape" };
         fit.Click += (_, _) => vm.FitToScreen();
-        more.Flyout = new MenuFlyout { Items = { dup, fit, new Separator(), del } };
+        var savePptx = new MenuItem { Header = "Save as PowerPoint (.pptx)…" };
+        savePptx.Click += (_, _) => SaveAs("PowerPoint", "pptx", vm.ExportPptx);
+        var savePdf = new MenuItem { Header = "Save as PDF…" };
+        savePdf.Click += (_, _) => SaveAs("PDF", "pdf", vm.ExportPdf);
+        more.Flyout = new MenuFlyout { Items = { dup, fit, new Separator(), savePptx, savePdf, new Separator(), del } };
+        ToolTip.SetTip(more, "Duplicate, save as PowerPoint or PDF, or delete this presentation");
+
+        var open = Btn("Open", "upload", "small", "Bring in a PowerPoint file");
+        var openEditable = new MenuItem { Header = "PowerPoint, to edit here (.pptx)…" };
+        openEditable.Click += (_, _) => Pick("PowerPoint", DeckFiles.ImportPatterns, path => vm.ImportAsync(path, asPictures: false));
+        var openPictures = new MenuItem { Header = "A picture of each slide (PowerPoint, PDF, Keynote)…" };
+        openPictures.Click += (_, _) => Pick("Slides", SlideImport.Extensions.Select(e => "*" + e).ToArray(), path => vm.ImportAsync(path, asPictures: true));
+        open.Flyout = new MenuFlyout { Items = { openEditable, openPictures } };
+        open.IsEnabled = vm.MayEdit;
 
         _undo = Btn("", "left", "small ghost", "Undo (Ctrl+Z)");
         _undo.Click += (_, _) => vm.Undo();
@@ -58,7 +73,7 @@ public sealed partial class PresentationsSectionView
         take.Click += async (_, _) => await vm.TakeDownAsync();
 
         var top = new DockPanel { LastChildFill = false };
-        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _deckPick, newBtn, more, _title, _undo, _redo, _saved } };
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _deckPick, newBtn, open, more, _title, _undo, _redo, _saved } };
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _show, _present, take } };
         DockPanel.SetDock(right, Dock.Right);
         top.Children.Add(right);
@@ -177,6 +192,18 @@ public sealed partial class PresentationsSectionView
         TrackTyping(_notes);
         var centre = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), RowSpacing = 10 };
         centre.Children.Add(new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Child = _canvas, BorderBrush = Res("Line"), BorderThickness = new Thickness(1) });
+        _bannerText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+        var closeBanner = Btn("", "x", "small ghost", "Close");
+        closeBanner.Click += (_, _) => vm.ClearFileReport();
+        DockPanel.SetDock(closeBanner, Dock.Right);
+        _banner = new Border
+        {
+            IsVisible = false, Margin = new Thickness(12), Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8),
+            Background = Res("Surface3"), BorderBrush = Res("Accent"), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Top,
+            Child = new DockPanel { Children = { closeBanner, _bannerText } },
+        };
+        _bannerClose = closeBanner;
+        centre.Children.Add(_banner);
         Grid.SetRow(_notes, 1);
         centre.Children.Add(_notes);
         Grid.SetRow(centre, 2);
@@ -326,6 +353,25 @@ public sealed partial class PresentationsSectionView
     }
 
     private static string Signature(Deck d) => $"{d.Width}x{d.Height}/{d.Look.GetHashCode()}";
+
+    private Border? _banner;
+    private TextBlock? _bannerText;
+    private Button? _bannerClose;
+
+    private void SaveAs(string what, string ext, Action<string> save)
+    {
+        _ = Run();
+        async Task Run()
+        {
+            if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } sp || _vm?.Deck is not { } d) return;
+            var file = await sp.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+            {
+                Title = "Save as " + what, SuggestedFileName = SlideImport.SafeName(d.Title) + "." + ext, DefaultExtension = ext,
+                FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType(what) { Patterns = ["*." + ext] }],
+            });
+            if (file?.TryGetLocalPath() is { } path) save(path);
+        }
+    }
 
     private static Control Tag(string text, string brush) => new Border
     {
