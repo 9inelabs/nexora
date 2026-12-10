@@ -111,6 +111,11 @@
       <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
       <Setter Property="Foreground" Value="{StaticResource Accent}" />
     </Style>
+    <!-- A layout waiting in Preview -->
+    <Style Selector="Button.clear.pending">
+      <Setter Property="BorderBrush" Value="{StaticResource PreviewBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource PreviewBrush}" />
+    </Style>
     <Style Selector="Button.clear.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
       <Setter Property="Foreground" Value="{StaticResource Accent}" />
@@ -416,7 +421,7 @@
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:LayoutRow">
-                    <Button Classes="clear" Classes.active="{Binding IsOn}" ToolTip.Tip="{Binding Name}" Padding="7,6"
+                    <Button Classes="clear" Classes.active="{Binding IsOn}" Classes.pending="{Binding IsPending}" ToolTip.Tip="{Binding Tip}" Padding="7,6"
                             Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).ApplyLayoutCommand}" CommandParameter="{Binding}">
                       <c:LayoutGlyph Layout="{Binding Info}" Width="30" Height="17" Fill="{StaticResource Text2}" />
                     </Button>
@@ -465,7 +470,7 @@
               </StackPanel>
             </Border>
             <TextBlock Classes="faint small" TextWrapping="Wrap"
-                       Text="Click a terminal to preview it, then GO LIVE for a one-off. Pin it (or click a screen pill) and its changes follow live. Tab picks the next screen; A works on all screens." />
+                       Text="Click a terminal to preview it, then GO LIVE for a one-off. Pin it (or click a screen pill) and its changes follow live. Tab picks the next screen; A works on all screens; Shift+1 to 9 pick a layout." />
           </StackPanel>
         </ScrollViewer>
       </Border>
@@ -814,34 +819,50 @@
               <StackPanel Spacing="10" IsVisible="{Binding TabLayouts}">
                 <TextBlock Classes="faint small" TextWrapping="Wrap"
                            Text="{Binding TargetText, StringFormat='Pick a layout to put terminals side by side on {0}. The boxes glide into place, and each box follows its terminal live.'}" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <CheckBox IsChecked="{Binding LayoutPreviewFirst}" Content="Prepare in Preview, then GO LIVE" />
+                  <Button Grid.Column="1" Classes="small" Command="{Binding NewLayoutCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="plus" Width="12" Height="12" /><TextBlock Text="New layout" /></StackPanel>
+                  </Button>
+                </Grid>
                 <ItemsControl ItemsSource="{Binding LayoutRows}">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:LayoutRow">
-                      <Button Classes="clear" Classes.active="{Binding IsOn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,6,6" Padding="8,7"
-                              Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).ApplyLayoutCommand}" CommandParameter="{Binding}">
-                        <StackPanel Orientation="Horizontal" Spacing="9">
-                          <c:LayoutGlyph Layout="{Binding Info}" Width="36" Height="20" Fill="{StaticResource Text2}" VerticalAlignment="Center" />
-                          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                        </StackPanel>
-                      </Button>
+                      <Grid ColumnDefinitions="*,Auto" Margin="0,0,6,6">
+                        <Button Classes="clear" Classes.active="{Binding IsOn}" Classes.pending="{Binding IsPending}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,7"
+                                ToolTip.Tip="{Binding Tip}"
+                                Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).ApplyLayoutCommand}" CommandParameter="{Binding}">
+                          <Grid ColumnDefinitions="Auto,*">
+                            <c:LayoutGlyph Layout="{Binding Info}" Width="36" Height="20" Fill="{StaticResource Text2}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="9,0,0,0" />
+                          </Grid>
+                        </Button>
+                        <Button Grid.Column="1" Classes="link small" Padding="6,0" IsVisible="{Binding IsCustom}" ToolTip.Tip="Edit this layout"
+                                Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).EditLayoutCommand}" CommandParameter="{Binding}">
+                          <c:Icon Kind="edit" Width="13" Height="13" />
+                        </Button>
+                      </Grid>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <TextBlock Classes="small" TextWrapping="Wrap" Text="{Binding LayoutNow}" />
-                <Border Classes="well" Padding="10" IsVisible="{Binding LayoutIsUp}">
+                <Border Classes="well" Padding="10" IsVisible="{Binding !!LayoutBoxes.Count}">
                   <StackPanel Spacing="8">
-                    <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Classes="eyebrow" Text="BOXES" VerticalAlignment="Center" />
-                      <Button Grid.Column="1" Classes="link small" Content="Swap A and B" Command="{Binding SwapBoxesCommand}" />
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                      <TextBlock Classes="eyebrow" Text="{Binding BoxesTitle}" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Classes="link small" Content="Swap A and B" Command="{Binding SwapBoxesCommand}" Margin="0,0,10,0" />
+                      <Button Grid.Column="2" Classes="link small" Content="Cancel" Command="{Binding CancelPendingLayoutCommand}" IsVisible="{Binding HasPendingLayout}" />
                     </Grid>
                     <ItemsControl ItemsSource="{Binding LayoutBoxes}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:LayoutBoxRow">
-                          <Grid ColumnDefinitions="52,*" RowDefinitions="Auto,Auto" Margin="0,0,0,8">
+                          <Grid ColumnDefinitions="52,*" RowDefinitions="Auto,Auto,Auto" Margin="0,0,0,8">
                             <TextBlock Text="{Binding Letter}" FontWeight="SemiBold" VerticalAlignment="Center" />
                             <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedIndex="{Binding SelectedIndex}" HorizontalAlignment="Stretch" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" Classes="faint small" Text="{Binding Showing}" TextTrimming="CharacterEllipsis" Margin="2,3,0,0" />
+                            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{x:Static vm:LiveOutputViewModel.BoxFitChoices}" SelectedIndex="{Binding FitIndex}"
+                                      HorizontalAlignment="Stretch" Margin="0,4,0,0" IsVisible="{Binding IsPicture}" ToolTip.Tip="How the camera or video sits in its box" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Classes="faint small" Text="{Binding Showing}" TextTrimming="CharacterEllipsis" Margin="2,3,0,0" />
                           </Grid>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
@@ -851,7 +872,7 @@
                       <Slider Grid.Column="1" Minimum="0" Maximum="1500" SmallChange="50" LargeChange="250" TickFrequency="50" IsSnapToTickEnabled="True" Value="{Binding LayoutSpeed}" />
                       <TextBlock Grid.Column="2" Classes="faint small" Text="{Binding LayoutSpeedText}" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="70" />
                     </Grid>
-                    <Button Classes="small" Command="{Binding LayoutOffCommand}" HorizontalAlignment="Left">
+                    <Button Classes="small" Command="{Binding LayoutOffCommand}" HorizontalAlignment="Left" IsVisible="{Binding LayoutIsUp}">
                       <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="square" Width="12" Height="12" /><TextBlock Text="Back to one picture" /></StackPanel>
                     </Button>
                   </StackPanel>

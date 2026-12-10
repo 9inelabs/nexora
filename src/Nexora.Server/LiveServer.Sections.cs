@@ -143,6 +143,7 @@ public sealed partial class LiveServer
             case StingerCommand m: OnStinger(s, m); break;
             case SaveBreakers m: OnSaveBreakers(s, m); break;
             case LayoutCommand m: OnLayout(s, m); break;
+            case SaveLayouts m: OnSaveLayouts(s, m); break;
             case EngineCommand m: OnEngineCommand(s, m); break;
             case SaveBroadcastSettings m:
                 if (!s.User!.IsAdmin) { Deny(s); return; }

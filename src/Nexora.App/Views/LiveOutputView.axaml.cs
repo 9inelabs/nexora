@@ -44,13 +44,27 @@ public partial class LiveOutputView : UserControl
         };
         DataContextChanged += (_, _) =>
         {
-            if (_vm is not null) _vm.EditMacroRequested -= OnEditMacro;
+            if (_vm is not null)
+            {
+                _vm.EditMacroRequested -= OnEditMacro;
+                _vm.EditLayoutRequested -= OnEditLayout;
+            }
             _vm = DataContext as LiveOutputViewModel;
-            if (_vm is not null) _vm.EditMacroRequested += OnEditMacro;
+            if (_vm is not null)
+            {
+                _vm.EditMacroRequested += OnEditMacro;
+                _vm.EditLayoutRequested += OnEditLayout;
+            }
         };
     }
 
     private LiveOutputViewModel? _vm;
+
+    private async void OnEditLayout(Nexora.Core.Model.LayoutInfo? layout)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        await new LayoutEditorWindow(layout).ShowDialog(owner);
+    }
 
     private async void OnEditMacro(Nexora.Core.Model.Macro macro)
     {

@@ -305,7 +305,7 @@ public sealed partial class LiveServer : IAsyncDisposable
             _store.Themes(ThemeKind.Announcements), _store.Announcements, _store.People, _store.TodayPeople,
             _store.LowerThirdDefaults, _store.CountdownPresets, _store.StageLayout, _store.SermonPoints,
             OfferedVersion(), !string.IsNullOrWhiteSpace(_store.Broadcast.StreamUrl), _store.Ministers,
-            _store.MediaBin, _store.MediaPlaylist, _store.Props, _store.Messages, _store.Looks, _store.ServiceOrder, _store.Macros, _store.MidiTriggers, _store.Breakers);
+            _store.MediaBin, _store.MediaPlaylist, _store.Props, _store.Messages, _store.Looks, _store.ServiceOrder, _store.Macros, _store.MidiTriggers, _store.Breakers, _store.Layouts);
         _libraryCache = lib;
         return lib;
     }

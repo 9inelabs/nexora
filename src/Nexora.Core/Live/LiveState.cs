@@ -194,6 +194,21 @@ public sealed class LiveState
         Touch();
     }
 
+    /// <summary>The church's layouts changed: screens showing one of them take its new boxes and look (not a send).</summary>
+    public void UpdateLayouts(IReadOnlyList<LayoutInfo> custom)
+    {
+        var changed = false;
+        foreach (var f in _frames.Values)
+        {
+            if (f.Layout is not { } now || custom.FirstOrDefault(l => l.Id == now.Layout.Id) is not { } info) continue;
+            var next = (now with { Layout = info }).Clamped();
+            if (ScreenLayout.Same(next, now)) continue;
+            f.Layout = next;
+            changed = true;
+        }
+        if (changed) Touch();
+    }
+
     /// <summary>The layout on a screen now (null: none).</summary>
     public ScreenLayout? LayoutOn(string screenId) => _frames.GetValueOrDefault(screenId)?.Layout;
 
