@@ -169,6 +169,9 @@ public sealed class LiveStream
             if (await LinkReader.UpdateAsync(ifOlderThan: TimeSpan.FromHours(1))) r = await LinkReader.ReadAsync(url, src.MaxHeight, ct);
         }
         if (!r.Ok) return (null, options, r.Problem);
+        // The player must look like the browser yt-dlp asked as, or YouTube's servers can refuse it (403).
+        if (r.UserAgent is { } ua) options.Add(":http-user-agent=" + ua);
+        if (r.Referer is { } referer) options.Add(":http-referrer=" + referer);
         if (r.Audio is { } audio) options.Add(":input-slave=" + audio);
         return (r.Video, options, null);
     }
@@ -226,7 +229,7 @@ public sealed class LiveStream
         switch (player.State)
         {
             case VLCState.Error:
-                Drop("The stream stopped with an error.");
+                Drop(_hadPicture ? "The stream stopped with an error." : "The link was read, but the player could not open the stream.");
                 return;
             case VLCState.Ended or VLCState.Stopped when now - _openedAt > TimeSpan.FromSeconds(2):
                 Drop("The stream ended or dropped.");
