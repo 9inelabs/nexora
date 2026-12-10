@@ -381,6 +381,31 @@
               </ItemsControl>
             </StackPanel>
 
+            <!-- Breakers: click one to cover the screen until the next send -->
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto,Auto">
+                <TextBlock Classes="eyebrow" Text="BREAKERS" />
+                <Button Grid.Column="1" Classes="link small" Content="Take it down" Command="{Binding BreakerOffCommand}" IsVisible="{Binding BreakerIsUp}" Margin="0,0,12,0"
+                        ToolTip.Tip="Take the breaker off (sending the next thing does this too)" />
+                <Button Grid.Column="2" Classes="link small" Content="Edit breakers" Command="{Binding ShowTabCommand}" CommandParameter="8" />
+              </Grid>
+              <TextBlock Classes="faint small" Text="No breakers yet. Add a video in the Breakers tab." IsVisible="{Binding NoBreakers}" />
+              <ItemsControl ItemsSource="{Binding BreakerRows}" IsVisible="{Binding HasBreakers}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:BreakerRow">
+                    <Button Classes="clear" Classes.active="{Binding IsOn}" ToolTip.Tip="{Binding Detail}"
+                            Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).ToggleBreakerCommand}" CommandParameter="{Binding}">
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Border Width="9" Height="9" CornerRadius="5" Background="{Binding Colour}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
             <!-- Clear bar: always here -->
             <Border Classes="well" Padding="10,10,4,4">
               <StackPanel Spacing="6">
@@ -429,7 +454,7 @@
       <!-- Tools: media, cameras, record & stream, service -->
       <Border Grid.Column="4" Classes="card" Padding="12">
         <Grid RowDefinitions="Auto,*">
-          <UniformGrid Columns="4" Margin="0,0,0,10">
+          <UniformGrid Columns="5" Margin="0,0,0,10">
             <Button Classes="tab" Classes.selected="{Binding TabMedia}" Command="{Binding ShowTabCommand}" CommandParameter="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7" ToolTip.Tip="Video &amp; pictures">
               <StackPanel Spacing="3" HorizontalAlignment="Center"><c:Icon Kind="film" Width="14" Height="14" HorizontalAlignment="Center" /><TextBlock Text="Media" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
             </Button>
@@ -455,7 +480,7 @@
                 <TextBlock Text="Service" FontSize="11" HorizontalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Classes="tab" Classes.selected="{Binding TabProps}" Command="{Binding ShowTabCommand}" CommandParameter="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7" Margin="0,4,0,0">
+            <Button Classes="tab" Classes.selected="{Binding TabProps}" Command="{Binding ShowTabCommand}" CommandParameter="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7">
               <StackPanel Spacing="3" HorizontalAlignment="Center"><c:Icon Kind="image" Width="14" Height="14" HorizontalAlignment="Center" /><TextBlock Text="Props" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
             </Button>
             <Button Classes="tab" Classes.selected="{Binding TabMessages}" Command="{Binding ShowTabCommand}" CommandParameter="5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7" Margin="0,4,0,0">
@@ -466,6 +491,10 @@
             </Button>
             <Button Classes="tab" Classes.selected="{Binding TabMacros}" Command="{Binding ShowTabCommand}" CommandParameter="7" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7" Margin="0,4,0,0">
               <StackPanel Spacing="3" HorizontalAlignment="Center"><c:Icon Kind="bolt" Width="14" Height="14" HorizontalAlignment="Center" /><TextBlock Text="Macros" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
+            </Button>
+            <Button Classes="tab" Classes.selected="{Binding TabBreakers}" Command="{Binding ShowTabCommand}" CommandParameter="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="4,7" Margin="0,4,0,0"
+                    ToolTip.Tip="Breakers: videos that cover the screen until the next send">
+              <StackPanel Spacing="3" HorizontalAlignment="Center"><c:Icon Kind="film" Width="14" Height="14" HorizontalAlignment="Center" /><TextBlock Text="Breakers" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
             </Button>
           </UniformGrid>
 
@@ -751,6 +780,120 @@
                       <Button Classes="small primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Save" Command="{Binding SavePropCommand}" />
                       <Button Grid.Column="2" Classes="small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Cancel" Command="{Binding CancelPropCommand}" />
                       <Button Grid.Column="4" Classes="ghost small" Padding="6" ToolTip.Tip="Delete this prop" Command="{Binding DeletePropCommand}">
+                        <c:Icon Kind="trash" Width="13" Height="13" />
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- Breakers -->
+              <StackPanel Spacing="10" IsVisible="{Binding TabBreakers}">
+                <StackPanel Spacing="10" IsVisible="{Binding !IsEditingBreaker}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"
+                               Text="{Binding TargetText, StringFormat='Click a breaker to cover {0} until you send the next thing there.'}" />
+                    <Button x:Name="AddBreakerButton" Grid.Column="1" Classes="small" IsEnabled="{Binding !AddingBreaker}">
+                      <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="plus" Width="12" Height="12" /><TextBlock Text="Add video" /></StackPanel>
+                    </Button>
+                  </Grid>
+                  <TextBlock Classes="small" TextWrapping="Wrap" Text="{Binding BreakerStatus}" IsVisible="{Binding BreakerStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding NoBreakers}"
+                             Text="No breakers yet. Add a video (from After Effects or anywhere). It is copied to the Live Output PC and loaded ahead, so it starts at once. Export with see-through parts (ProRes 4444, QuickTime Animation or WebM with alpha) and it can be a transition too." />
+                  <ItemsControl ItemsSource="{Binding BreakerRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:BreakerRow">
+                        <Border Classes="mediarow" Classes.on="{Binding IsOn}">
+                          <Grid ColumnDefinitions="Auto,8,*,Auto">
+                            <Button Classes="ghost" Padding="0" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).ToggleBreakerCommand}" CommandParameter="{Binding}">
+                              <Border Width="64" Height="36" CornerRadius="5" ClipToBounds="True" Background="{StaticResource Surface3}" BorderBrush="{Binding Colour}" BorderThickness="0,0,0,3">
+                                <Panel>
+                                  <c:Icon Kind="film" Width="15" Height="15" Foreground="{StaticResource Text3}" />
+                                  <Image Source="{Binding Thumb}" Stretch="UniformToFill" />
+                                </Panel>
+                              </Border>
+                            </Button>
+                            <Button Grid.Column="2" Classes="ghost" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).ToggleBreakerCommand}" CommandParameter="{Binding}">
+                              <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Detail}" Classes="faint small" TextTrimming="CharacterEllipsis" />
+                              </StackPanel>
+                            </Button>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                              <Border Classes="chip live" IsVisible="{Binding IsOn}"><TextBlock Text="UP" /></Border>
+                              <Button Classes="ghost small" Padding="5" ToolTip.Tip="Move up" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).MoveBreakerUpCommand}" CommandParameter="{Binding}">
+                                <c:Icon Kind="arrowup" Width="12" Height="12" />
+                              </Button>
+                              <Button Classes="ghost small" Padding="5" ToolTip.Tip="Change" Command="{Binding $parent[UserControl].((vm:LiveOutputViewModel)DataContext).EditBreakerCommand}" CommandParameter="{Binding}">
+                                <c:Icon Kind="edit" Width="12" Height="12" />
+                              </Button>
+                            </StackPanel>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="faint small" TextWrapping="Wrap" Text="{Binding BreakerNow}" />
+                  <Border Classes="well" Padding="10">
+                    <StackPanel Spacing="6">
+                      <TextBlock Classes="flabel" Text="{Binding TargetText, StringFormat='Transition on {0}'}" />
+                      <ComboBox ItemsSource="{Binding StingerChoices}" SelectedIndex="{Binding StingerIndex}" HorizontalAlignment="Stretch" />
+                      <TextBlock Classes="faint small" TextWrapping="Wrap"
+                                 Text="A see-through breaker plays over every send to this screen, and the change happens underneath while it covers the screen." />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+                <Border Classes="well" Padding="10" IsVisible="{Binding IsEditingBreaker}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="h3" Text="Breaker" />
+                    <TextBlock Classes="faint small" TextWrapping="Wrap" Text="{Binding EditingVideoText}" />
+                    <TextBlock Classes="flabel" Text="Name" />
+                    <TextBox Text="{Binding BreakerName}" Watermark="e.g. Sermon intro" MaxLength="60" />
+                    <TextBlock Classes="flabel" Text="Colour tag" />
+                    <ListBox ItemsSource="{x:Static vm:LiveOutputViewModel.BreakerColourBrushes}" SelectedIndex="{Binding BreakerColourIndex}" Background="Transparent">
+                      <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate><Border Width="20" Height="20" CornerRadius="10" Background="{Binding}" /></DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Classes="flabel" Text="When the video ends" />
+                    <ComboBox ItemsSource="{x:Static vm:LiveOutputViewModel.BreakerEnds}" SelectedIndex="{Binding BreakerEndIndex}" HorizontalAlignment="Stretch" />
+                    <Grid ColumnDefinitions="Auto,10,*" IsVisible="{Binding BreakerLoopsPart}">
+                      <TextBlock Classes="flabel" Text="Loop from (seconds)" VerticalAlignment="Center" />
+                      <NumericUpDown Grid.Column="2" Value="{Binding BreakerLoopFrom}" Minimum="0" Maximum="36000" Increment="0.1" FormatString="0.0" />
+                    </Grid>
+                    <CheckBox Content="Play its sound" IsChecked="{Binding BreakerSound}" />
+                    <StackPanel Spacing="8" IsVisible="{Binding BreakerSound}">
+                      <Grid ColumnDefinitions="Auto,10,*,10,Auto">
+                        <TextBlock Classes="flabel" Text="Volume" VerticalAlignment="Center" />
+                        <Slider Grid.Column="2" Minimum="0" Maximum="125" Value="{Binding BreakerVolume}" />
+                        <TextBlock Grid.Column="4" Classes="mono small" Text="{Binding BreakerVolume, StringFormat='{}{0:0} %'}" VerticalAlignment="Center" Width="40" />
+                      </Grid>
+                      <ComboBox ItemsSource="{Binding BreakerOutputs}" SelectedItem="{Binding BreakerOutput}" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="Auto,10,*,10,Auto">
+                      <TextBlock Classes="flabel" Text="Fade in" VerticalAlignment="Center" />
+                      <Slider Grid.Column="2" Minimum="0" Maximum="2000" Value="{Binding BreakerFadeIn}" />
+                      <TextBlock Grid.Column="4" Classes="mono small" Text="{Binding BreakerFadeIn, StringFormat='{}{0:0} ms'}" VerticalAlignment="Center" Width="56" />
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,10,*,10,Auto">
+                      <TextBlock Classes="flabel" Text="Fade out" VerticalAlignment="Center" />
+                      <Slider Grid.Column="2" Minimum="0" Maximum="2000" Value="{Binding BreakerFadeOut}" />
+                      <TextBlock Grid.Column="4" Classes="mono small" Text="{Binding BreakerFadeOut, StringFormat='{}{0:0} ms'}" VerticalAlignment="Center" Width="56" />
+                    </Grid>
+                    <StackPanel Spacing="4" IsVisible="{Binding EditingSeeThrough}">
+                      <Grid ColumnDefinitions="Auto,10,*">
+                        <TextBlock Classes="flabel" Text="As a transition, covers the screen at (s)" VerticalAlignment="Center" />
+                        <NumericUpDown Grid.Column="2" Value="{Binding BreakerCoverAt}" Minimum="0" Maximum="60" Increment="0.1" FormatString="0.0" />
+                      </Grid>
+                      <TextBlock Classes="faint small" TextWrapping="Wrap" Text="The change happens underneath at this moment. 0 means halfway through." />
+                    </StackPanel>
+                    <TextBlock Classes="small" Foreground="{StaticResource Warn}" TextWrapping="Wrap" Text="{Binding BreakerProblem}" IsVisible="{Binding BreakerProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <Grid ColumnDefinitions="*,6,*,6,Auto">
+                      <Button Classes="small primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Save" Command="{Binding SaveBreakerCommand}" />
+                      <Button Grid.Column="2" Classes="small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Cancel" Command="{Binding CancelBreakerCommand}" />
+                      <Button Grid.Column="4" Classes="ghost small" Padding="6" ToolTip.Tip="Delete this breaker (its video stays in the media bin)" Command="{Binding DeleteBreakerCommand}">
                         <c:Icon Kind="trash" Width="13" Height="13" />
                       </Button>
                     </Grid>

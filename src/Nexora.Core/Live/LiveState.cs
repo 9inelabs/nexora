@@ -52,6 +52,9 @@ public sealed class LiveState
         public List<LayerItem> Items { get; } = [];
         public List<PropInfo> Props { get; } = [];
         public MessageShow? Message { get; set; }
+        public BreakerShow? Breaker { get; set; }
+        public BreakerShow? Stinger { get; set; }
+        public long Cut { get; set; }
     }
 
     // ---------- Looks, props and messages ----------
@@ -104,6 +107,70 @@ public sealed class LiveState
         if (!_frames.TryGetValue(screenId, out var f) || f.Props.Count == 0) return;
         f.Props.Clear();
         Touch();
+    }
+
+    // ---------- Breakers ----------
+
+    /// <summary>Puts a breaker up on a screen until the next send there (null: takes it down). Not on the Stage Monitor.</summary>
+    public void SetBreaker(string screenId, BreakerShow? show)
+    {
+        if (!_frames.TryGetValue(screenId, out var f) || Screen(screenId) is not { Kind: not ScreenKind.Stage }) return;
+        if (f.Breaker?.Id == show?.Id && show is not null) return;
+        if (f.Breaker is null && show is null) return;
+        f.Breaker = show;
+        // Up or down is a change the operator made: the screen's transition plays over it.
+        f.Cut++;
+        // A breaker covers the logo or black too: the operator chose it over them.
+        if (show is not null) f.Master = MasterMode.None;
+        Touch();
+    }
+
+    /// <summary>The breaker on a screen now (null: none).</summary>
+    public BreakerShow? BreakerOn(string screenId) => _frames.GetValueOrDefault(screenId)?.Breaker;
+
+    /// <summary>Makes a see-through breaker play over every send to this screen (null: none).</summary>
+    public void SetStinger(string screenId, BreakerShow? show)
+    {
+        if (!_frames.TryGetValue(screenId, out var f) || Screen(screenId) is not { Kind: not ScreenKind.Stage }) return;
+        f.Stinger = show;
+        Touch();
+    }
+
+    /// <summary>
+    /// The Live Output operator sent something to this screen (a pin, a take, media, a camera, logo or black):
+    /// the breaker comes down, and the screen's transition plays.
+    /// </summary>
+    public void NoteSend(string screenId)
+    {
+        if (!_frames.TryGetValue(screenId, out var f)) return;
+        f.Breaker = null;
+        f.Cut++;
+        Touch();
+    }
+
+    /// <summary>The breakers library or the media bin changed: shows follow their new settings, deleted ones come down.</summary>
+    public void UpdateBreakers(IReadOnlyList<BreakerInfo> library, IReadOnlyList<MediaInfo> bin)
+    {
+        BreakerShow? Fresh(BreakerShow? show)
+        {
+            if (show is null) return null;
+            var info = library.FirstOrDefault(b => b.Id == show.Breaker.Id);
+            var media = info is null ? null : bin.FirstOrDefault(m => m.File == info.File);
+            if (info is null || media is null) return null;
+            return info == show.Breaker && media == show.Media ? show : show with { Breaker = info, Media = media };
+        }
+        var changed = false;
+        foreach (var f in _frames.Values)
+        {
+            var b = Fresh(f.Breaker);
+            var st = Fresh(f.Stinger);
+            if (st is not null && !st.SeeThrough) st = null;
+            if (b == f.Breaker && st == f.Stinger) continue;
+            f.Breaker = b;
+            f.Stinger = st;
+            changed = true;
+        }
+        if (changed) Touch();
     }
 
     // ---------- Screens ----------
@@ -205,6 +272,7 @@ public sealed class LiveState
 
         src.Routes[screenId] = RouteState.Live;
         if (src.Current is { } content) Place(screenId, src, content, follows: true);
+        NoteSend(screenId);
         Touch();
     }
 
@@ -233,6 +301,7 @@ public sealed class LiveState
         if (screen.OneTextSource && src.Definition.IsText)
             _frames[screenId].Items.RemoveAll(i => Sections.Get(i.Section).IsText);
         Place(screenId, src, src.Current, follows: false);
+        NoteSend(screenId);
         Touch();
     }
 
@@ -241,13 +310,16 @@ public sealed class LiveState
     {
         if (!_frames.TryGetValue(screenId, out var f)) return;
         f.Master = f.Master == mode ? MasterMode.None : mode;
+        NoteSend(screenId);
         Touch();
     }
 
     public void SetMaster(string screenId, MasterMode mode)
     {
         if (!_frames.TryGetValue(screenId, out var f)) return;
+        if (f.Master == mode) return;
         f.Master = mode;
+        NoteSend(screenId);
         Touch();
     }
 
@@ -277,6 +349,7 @@ public sealed class LiveState
         f.Items.Clear();
         f.Props.Clear();
         f.Message = null;
+        NoteSend(screenId);
         Touch();
     }
 
@@ -291,7 +364,7 @@ public sealed class LiveState
             f.Items.Where(i => look.Shows(i.Layer)).OrderBy(i => i.Layer).ThenBy(i => i.Sequence).ToList(), Modes.Booth, Modes.Rehearsal,
             f.Props.Count > 0 && look.Shows(Layer.Props) ? f.Props.ToList() : null,
             look.Shows(Layer.Messages) ? f.Message : null,
-            look.Text);
+            look.Text, f.Breaker, f.Stinger, f.Cut);
     }
 
     /// <summary>Everything on a screen, whatever the Look (for the operator's "On air now").</summary>
@@ -299,7 +372,7 @@ public sealed class LiveState
     {
         var f = _frames.GetValueOrDefault(screenId) ?? new FrameState();
         return new ScreenFrame(screenId, f.Master, f.Items.OrderBy(i => i.Layer).ThenBy(i => i.Sequence).ToList(), Modes.Booth, Modes.Rehearsal,
-            f.Props.Count > 0 ? f.Props.ToList() : null, f.Message);
+            f.Props.Count > 0 ? f.Props.ToList() : null, f.Message, Breaker: f.Breaker, Stinger: f.Stinger, Cut: f.Cut);
     }
 
     public LiveSnapshot Snapshot(IReadOnlyList<ClientInfo> clients) => new(
@@ -320,14 +393,16 @@ public sealed class LiveState
     public sealed record SavedSource(string Key, string PcId, string PcName, SectionKind Section, string? UserName,
         SlideContent? Current, Dictionary<string, RouteState> Routes);
 
-    public sealed record SavedFrame(string ScreenId, MasterMode Master, List<LayerItem> Items, List<PropInfo>? Props = null, MessageShow? Message = null);
+    public sealed record SavedFrame(string ScreenId, MasterMode Master, List<LayerItem> Items, List<PropInfo>? Props = null, MessageShow? Message = null,
+        BreakerShow? Breaker = null, BreakerShow? Stinger = null, long Cut = 0);
 
     public sealed record Saved(List<SavedSource> Sources, List<SavedFrame> Frames, long Sequence, LiveModes? Modes = null, Look? Look = null);
 
     public Saved Export() => new(
         _sources.Values.Select(s => new SavedSource(s.Key, s.PcId, s.PcName, s.Section, s.UserName, s.Current,
             new Dictionary<string, RouteState>(s.Routes))).ToList(),
-        _frames.Select(kv => new SavedFrame(kv.Key, kv.Value.Master, kv.Value.Items.ToList(), kv.Value.Props.ToList(), kv.Value.Message)).ToList(),
+        _frames.Select(kv => new SavedFrame(kv.Key, kv.Value.Master, kv.Value.Items.ToList(), kv.Value.Props.ToList(), kv.Value.Message,
+            kv.Value.Breaker, kv.Value.Stinger, kv.Value.Cut)).ToList(),
         _sequence,
         Modes,
         Look.Id == Look.NormalId ? null : Look);
@@ -352,6 +427,9 @@ public sealed class LiveState
             frame.Props.Clear();
             if (f.Props is { } props) frame.Props.AddRange(props);
             frame.Message = f.Message;
+            frame.Breaker = f.Breaker;
+            frame.Stinger = f.Stinger;
+            frame.Cut = f.Cut;
         }
         _sequence = saved.Sequence;
         Look = saved.Look ?? Look.Normal;

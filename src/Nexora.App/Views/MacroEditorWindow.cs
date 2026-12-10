@@ -154,6 +154,7 @@ public sealed class MacroEditorWindow : Window
             MacroStepKind.Prop => live.Props.Select(p => (p.Id, p.Name)).ToList(),
             MacroStepKind.Message => live.MessageTemplates.Select(m => (m.Id, m.Name)).ToList(),
             MacroStepKind.PlayMedia => (live.Library?.MediaBin ?? []).Select(m => (m.File, m.Title)).ToList(),
+            MacroStepKind.Breaker => live.Breakers.Select(b => (b.Id, b.Name)).ToList(),
             _ => [],
         };
     }
@@ -179,11 +180,17 @@ public sealed class MacroEditorWindow : Window
             MacroStepKind.Prop => _targets.Count > 0 ? "Prop" : "Prop (make one in the Props tab first)",
             MacroStepKind.Message => _targets.Count > 0 ? "Message" : "Message (make one in the Messages tab first)",
             MacroStepKind.PlayMedia => _targets.Count > 0 ? "File from the media bin" : "File (add one to the media bin first)",
+            MacroStepKind.Breaker => _targets.Count > 0 ? "Breaker" : "Breaker (add one in the Breakers tab first)",
             _ => "",
         };
         _targetLabel.IsVisible = _target.IsVisible = MacroText.HasTarget(k);
-        _onOff.IsVisible = k is MacroStepKind.Prop or MacroStepKind.Message;
-        _onOff.ItemsSource = k == MacroStepKind.Prop ? new[] { "Put it up", "Take it down" } : new[] { "Show it", "Take messages off" };
+        _onOff.IsVisible = k is MacroStepKind.Prop or MacroStepKind.Message or MacroStepKind.Breaker;
+        _onOff.ItemsSource = k switch
+        {
+            MacroStepKind.Prop => new[] { "Put it up", "Take it down" },
+            MacroStepKind.Breaker => new[] { "Put it up", "Take the breaker down" },
+            _ => new[] { "Show it", "Take messages off" },
+        };
         _onOff.SelectedIndex = 0;
         _actionLabel.IsVisible = _action.IsVisible = k == MacroStepKind.Screen;
         _screenLabel.IsVisible = _screen.IsVisible = MacroText.HasScreen(k);

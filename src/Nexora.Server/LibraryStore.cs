@@ -407,6 +407,12 @@ public sealed class LibraryStore : IDisposable
         set => Set("props", value);
     }
 
+    public IReadOnlyList<BreakerInfo> Breakers
+    {
+        get => Get<List<BreakerInfo>>("breakers") ?? [];
+        set => Set("breakers", value);
+    }
+
     public IReadOnlyList<MessageTemplate> Messages
     {
         get => Get<List<MessageTemplate>>("messages") ?? [];

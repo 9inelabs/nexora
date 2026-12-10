@@ -29,6 +29,9 @@ public abstract class VideoFeed : IDisposable
     public string? Problem { get; protected set; }
     public bool HasSignal => DateTime.UtcNow - LastFrameUtc < TimeSpan.FromSeconds(2);
 
+    /// <summary>The frames carry see-through parts (premultiplied BGRA), so what is underneath shows through.</summary>
+    public bool SeeThrough { get; protected set; }
+
     /// <summary>Raised on the UI thread after a new frame was copied into <see cref="Bitmap"/>.</summary>
     public event Action? Updated;
 
@@ -63,7 +66,7 @@ public abstract class VideoFeed : IDisposable
             if (!_dirty || _back is null) return;
             _dirty = false;
             if (Bitmap is null || Bitmap.PixelSize.Width != _bw || Bitmap.PixelSize.Height != _bh)
-                Bitmap = new WriteableBitmap(new PixelSize(_bw, _bh), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+                Bitmap = new WriteableBitmap(new PixelSize(_bw, _bh), new Vector(96, 96), PixelFormat.Bgra8888, SeeThrough ? AlphaFormat.Premul : AlphaFormat.Opaque);
             using var fb = Bitmap.Lock();
             fixed (byte* src = _back)
             {
@@ -158,6 +161,9 @@ public sealed class VideoView : Control
 
     public bool Fill { get; set; } = true;
 
+    /// <summary>Draw no black behind the picture: a see-through video shows what is underneath.</summary>
+    public bool SeeThrough { get; set; }
+
     /// <summary>Draw nothing (not black) until a frame arrives, so what is underneath shows.</summary>
     public bool ClearWhenEmpty { get; set; }
 
@@ -218,8 +224,8 @@ public sealed class VideoView : Control
     {
         var bmp = _feed?.Bitmap;
         var bounds = new Rect(Bounds.Size);
-        if (bmp is null && ClearWhenEmpty) return;
-        context.FillRectangle(Brushes.Black, bounds);
+        if (bmp is null && (ClearWhenEmpty || SeeThrough)) return;
+        if (!SeeThrough) context.FillRectangle(Brushes.Black, bounds);
         if (bmp is null) return;
         var src = new Rect(0, 0, bmp.PixelSize.Width, bmp.PixelSize.Height);
         var scale = Fill
@@ -283,6 +289,20 @@ public sealed class VlcFeed : VideoFeed
     public VlcFeed(string mrl, IEnumerable<string>? options = null, bool mute = false, int maxWidth = 1920, int maxHeight = 1080)
         : this(MakeMedia(mrl, options), mute, maxWidth, maxHeight) { }
 
+    /// <summary>
+    /// A packed see-through video (picture on the left, mask on the right, as NEXORA makes them): each frame is put
+    /// back together into one see-through picture as it arrives.
+    /// </summary>
+    public static VlcFeed PackedAlpha(string mrl, IEnumerable<string>? options = null, bool mute = false)
+    {
+        var feed = new VlcFeed(MakeMedia(mrl, options), mute, 3840, 1080, packed: true);
+        return feed;
+    }
+
+    private readonly bool _packed;
+    private IntPtr _unpacked;
+    private int _unpackedSize;
+
     /// <summary>A player with nothing open yet (a stream whose address is still being read): see <see cref="Open"/>.</summary>
     public VlcFeed(bool mute = false, int maxWidth = 1920, int maxHeight = 1080) : this(null, mute, maxWidth, maxHeight) { }
 
@@ -294,9 +314,11 @@ public sealed class VlcFeed : VideoFeed
         return media;
     }
 
-    private VlcFeed(Media? media, bool mute, int maxWidth, int maxHeight)
+    private VlcFeed(Media? media, bool mute, int maxWidth, int maxHeight, bool packed = false)
     {
         var vlc = Vlc ?? throw new InvalidOperationException(_initProblem ?? "Video playback is not available.");
+        _packed = packed;
+        SeeThrough = packed;
         _media = media;
         _player = media is null ? new MediaPlayer(vlc) : new MediaPlayer(media);
         _player.EnableHardwareDecoding = true;
@@ -326,6 +348,9 @@ public sealed class VlcFeed : VideoFeed
         {
             if (_buffer != IntPtr.Zero) Marshal.FreeHGlobal(_buffer);
             _buffer = IntPtr.Zero;
+            if (_unpacked != IntPtr.Zero) Marshal.FreeHGlobal(_unpacked);
+            _unpacked = IntPtr.Zero;
+            _unpackedSize = 0;
         };
         _lock = (IntPtr opaque, IntPtr planes) =>
         {
@@ -334,12 +359,31 @@ public sealed class VlcFeed : VideoFeed
         };
         _display = (IntPtr opaque, IntPtr picture) =>
         {
-            if (!_disposed) Publish(_buffer, _w, _h, _w * 4);
+            if (_disposed) return;
+            if (_packed) PublishUnpacked();
+            else Publish(_buffer, _w, _h, _w * 4);
         };
         _player.SetVideoFormatCallbacks(_format, _cleanup);
         _player.SetVideoCallbacks(_lock, null, _display);
         _player.EncounteredError += (_, _) => Problem = "This video could not be played.";
         _player.EndReached += (_, _) => Ended?.Invoke();
+    }
+
+    /// <summary>Puts a packed frame (picture | mask) back together as one premultiplied see-through picture.</summary>
+    private unsafe void PublishUnpacked()
+    {
+        var w = _w / 2;
+        var h = _h;
+        if (w <= 0 || h <= 0 || _buffer == IntPtr.Zero) return;
+        var size = w * h * 4;
+        if (_unpackedSize != size)
+        {
+            if (_unpacked != IntPtr.Zero) Marshal.FreeHGlobal(_unpacked);
+            _unpacked = Marshal.AllocHGlobal(size);
+            _unpackedSize = size;
+        }
+        Nexora.Core.Model.SeeThrough.Unpack(new ReadOnlySpan<byte>((byte*)_buffer, _w * 4 * h), _w * 4, new Span<byte>((byte*)_unpacked, size), w, h);
+        Publish(_unpacked, w, h, w * 4);
     }
 
     /// <summary>The file reached its end (raised on LibVLC's thread: never call the player from it).</summary>

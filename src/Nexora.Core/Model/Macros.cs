@@ -24,6 +24,8 @@ public enum MacroStepKind
     StopStream,
     /// <summary>Wait before the next step (<see cref="MacroStep.Ms"/>).</summary>
     Wait,
+    /// <summary>Put a breaker up (<see cref="MacroStep.Target"/> is its id) or take the breaker down.</summary>
+    Breaker,
 }
 
 /// <summary>One step. <see cref="ScreenId"/> null means every screen.</summary>
@@ -99,6 +101,7 @@ public static class MacroText
         MacroStepKind.StartStream => "Start streaming",
         MacroStepKind.StopStream => "Stop streaming",
         MacroStepKind.Wait => "Wait",
+        MacroStepKind.Breaker => "Breaker up or down",
         _ => k.ToString(),
     };
 
@@ -118,10 +121,10 @@ public static class MacroText
     };
 
     /// <summary>Whether a step of this kind names a screen (or all screens).</summary>
-    public static bool HasScreen(MacroStepKind k) => k is MacroStepKind.Screen or MacroStepKind.Prop or MacroStepKind.Message;
+    public static bool HasScreen(MacroStepKind k) => k is MacroStepKind.Screen or MacroStepKind.Prop or MacroStepKind.Message or MacroStepKind.Breaker;
 
     /// <summary>Whether a step of this kind has a thing to pick (a Look, prop, message or file).</summary>
-    public static bool HasTarget(MacroStepKind k) => k is MacroStepKind.Look or MacroStepKind.Prop or MacroStepKind.Message or MacroStepKind.PlayMedia;
+    public static bool HasTarget(MacroStepKind k) => k is MacroStepKind.Look or MacroStepKind.Prop or MacroStepKind.Message or MacroStepKind.PlayMedia or MacroStepKind.Breaker;
 
     /// <summary>One line for a step. <paramref name="name"/> turns an id into a name; <paramref name="screen"/> a screen id.</summary>
     public static string Describe(MacroStep s, Func<MacroStepKind, string?, string> name, Func<string?, string> screen)
@@ -134,6 +137,7 @@ public static class MacroText
             MacroStepKind.Prop => (s.On ? "Put up " : "Take down ") + name(s.Kind, s.Target) + where,
             MacroStepKind.Message => (s.On ? "Show message " : "Take off message ") + name(s.Kind, s.Target) + where,
             MacroStepKind.PlayMedia => "Play " + name(s.Kind, s.Target),
+            MacroStepKind.Breaker => (s.On ? "Breaker " + name(s.Kind, s.Target) : "Take the breaker down") + where,
             MacroStepKind.Wait => $"Wait {s.Ms / 1000.0:0.#} s",
             _ => KindName(s.Kind),
         };

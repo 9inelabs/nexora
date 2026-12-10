@@ -26,6 +26,22 @@ public partial class LiveOutputView : UserControl
             var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
             await vm.AddMediaAsync(paths);
         };
+        AddBreakerButton.Click += async (_, _) =>
+        {
+            if (DataContext is not LiveOutputViewModel vm || TopLevel.GetTopLevel(this)?.StorageProvider is not { } sp) return;
+            var files = await sp.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Add breaker videos",
+                AllowMultiple = true,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Videos") { Patterns = Nexora.Server.LiveServer.MediaVideo.Where(e => e != ".gif").Select(e => "*" + e).ToList() },
+                    FilePickerFileTypes.All,
+                ],
+            });
+            var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+            await vm.AddBreakersAsync(paths);
+        };
         DataContextChanged += (_, _) =>
         {
             if (_vm is not null) _vm.EditMacroRequested -= OnEditMacro;

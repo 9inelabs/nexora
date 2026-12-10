@@ -139,6 +139,9 @@ public sealed partial class LiveServer
             case SaveMessages m: OnSaveMessages(s, m); break;
             case SaveLooks m: OnSaveLooks(s, m); break;
             case SetLook m: OnSetLook(s, m); break;
+            case BreakerCommand m: OnBreaker(s, m); break;
+            case StingerCommand m: OnStinger(s, m); break;
+            case SaveBreakers m: OnSaveBreakers(s, m); break;
             case EngineCommand m: OnEngineCommand(s, m); break;
             case SaveBroadcastSettings m:
                 if (!s.User!.IsAdmin) { Deny(s); return; }
@@ -309,7 +312,12 @@ public sealed partial class LiveServer
                 }
                 play = play with { Media = saved };
             }
+            var before = _live.Source(src.Key)?.Current?.Media;
             if (play is { Playing: true }) play = play with { StartUtc = DateTime.UtcNow.AddSeconds(-Math.Max(0, play.PausedAt)) };
+            // Starting something new is a send: a breaker on those screens comes down (pause and carry on are not).
+            if (play is { Playing: true } && (before is null || before.Id != play.Id || before.Media.File != play.Media.File))
+                foreach (var sc in _live.Screens.Where(x => x.Kind == ScreenKind.Stage ? play.Stage : play.Audience))
+                    if (_live.BreakerOn(sc.Id) is not null) _live.NoteSend(sc.Id);
             if (play is not null)
                 foreach (var sc in _live.Screens)
                 {
@@ -342,6 +350,11 @@ public sealed partial class LiveServer
             foreach (var file in m.RemovedFiles ?? [])
             {
                 if (file == playing || !known.TryGetValue(file, out var gone)) continue;
+                if (_store.Breakers.FirstOrDefault(b => b.File == file) is { } used)
+                {
+                    s.Send(new Notice($"{gone.Title} is the video of the breaker {used.Name}. Delete the breaker first.", true));
+                    continue;
+                }
                 removed.Add(file);
                 items.RemoveAll(x => x.File == file);
                 if (!gone.IsStream)
@@ -352,6 +365,7 @@ public sealed partial class LiveServer
             foreach (var x in known.Values) if (items.All(i => i.File != x.File) && !removed.Contains(x.File)) items.Add(x);
             _store.MediaBin = items;
             _store.MediaPlaylist = m.Playlist.Where(f => items.Any(i => i.File == f)).Take(200).ToList();
+            RefreshBreakers();
         }
         LibraryChanged();
     }
@@ -411,6 +425,7 @@ public sealed partial class LiveServer
             var old = _store.MediaBin.FirstOrDefault(x => x.File == info.File);
             bin.Add(info with { Folder = info.Folder ?? old?.Folder, Title = old?.Title ?? info.Title, Adjust = old?.Adjust });
             _store.MediaBin = bin;
+            RefreshBreakers();
         }
         LibraryChanged();
     }
@@ -422,6 +437,10 @@ public sealed partial class LiveServer
         {
             var src = EnsureLiveSource(SectionKind.Camera, s.User.Name);
             _live.SetContent(src.Key, m.Feed is null ? null : new SlideContent(m.Feed.Label, Caption: m.Feed.Source, Camera: m.Feed));
+            // A camera put up from Live Output is a send to the screens it is on.
+            if (m.Feed is not null)
+                foreach (var (screenId, state) in _live.Source(src.Key)!.Routes)
+                    if (state == RouteState.Live && _live.BreakerOn(screenId) is not null) _live.NoteSend(screenId);
             Persist();
             _log.Write($"{s.User.Name}: direct camera {m.Feed?.Label ?? "off"}");
         }

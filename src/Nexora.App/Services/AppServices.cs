@@ -333,6 +333,7 @@ public sealed partial class LiveModel : ObservableObject
     public StageLayout StageLayout => Library?.Stage ?? StageLayout.Default;
     public IReadOnlyList<MinisterEntry> Ministers => Library?.Ministers ?? [];
     public IReadOnlyList<PropInfo> Props => Library?.Props ?? [];
+    public IReadOnlyList<BreakerInfo> Breakers => Library?.Breakers ?? [];
     public IReadOnlyList<MessageTemplate> MessageTemplates => Library?.Messages ?? [];
     public IReadOnlyList<Look> Looks => Library?.Looks ?? [];
     public IReadOnlyList<Macro> Macros => Library?.Macros ?? [];

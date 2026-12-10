@@ -62,6 +62,9 @@ namespace Nexora.Core.Protocol;
 [JsonDerivedType(typeof(SaveMessages), "saveMessages")]
 [JsonDerivedType(typeof(SaveLooks), "saveLooks")]
 [JsonDerivedType(typeof(SetLook), "setLook")]
+[JsonDerivedType(typeof(BreakerCommand), "breaker")]
+[JsonDerivedType(typeof(StingerCommand), "stinger")]
+[JsonDerivedType(typeof(SaveBreakers), "saveBreakers")]
 [JsonDerivedType(typeof(SaveMediaBin), "saveMediaBin")]
 [JsonDerivedType(typeof(CameraCommand), "camera")]
 [JsonDerivedType(typeof(EngineCommand), "engineCommand")]
@@ -214,6 +217,15 @@ public sealed record SaveLooks(IReadOnlyList<Look> Looks) : Message;
 /// <summary>Switches every screen to a Look (null or "normal": Normal).</summary>
 public sealed record SetLook(string? LookId) : Message;
 
+/// <summary>Puts a breaker up on a screen until the next send (null: takes the breaker down).</summary>
+public sealed record BreakerCommand(string ScreenId, string? BreakerId) : Message;
+
+/// <summary>Makes a see-through breaker the screen's transition for every send (null: no transition).</summary>
+public sealed record StingerCommand(string ScreenId, string? BreakerId) : Message;
+
+/// <summary>The breakers library.</summary>
+public sealed record SaveBreakers(IReadOnlyList<BreakerInfo> Breakers) : Message;
+
 /// <summary>The Live Output operator puts a camera straight on the camera layer. Null clears it.</summary>
 public sealed record CameraCommand(CameraFeed? Feed) : Message;
 
@@ -283,7 +295,8 @@ public sealed record LibraryInfo(
     IReadOnlyList<Look>? Looks = null,
     ServiceOrder? Service = null,
     IReadOnlyList<Macro>? Macros = null,
-    IReadOnlyList<MidiTrigger>? MidiTriggers = null) : Message;
+    IReadOnlyList<MidiTrigger>? MidiTriggers = null,
+    IReadOnlyList<BreakerInfo>? Breakers = null) : Message;
 
 /// <summary>Server → admins only: the remote settings (the key lets anyone on the network run macros).</summary>
 public sealed record RemoteSettingsInfo(RemoteSettings Settings, int Port) : Message;

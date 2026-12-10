@@ -254,7 +254,13 @@ public sealed record ScreenFrame(string ScreenId, MasterMode Master, IReadOnlyLi
     /// <summary>The audience message on this screen.</summary>
     MessageShow? Message = null,
     /// <summary>How the words are drawn here under the current Look.</summary>
-    TextLook Text = TextLook.Normal);
+    TextLook Text = TextLook.Normal,
+    /// <summary>A breaker covering this screen until the next thing is sent to it.</summary>
+    BreakerShow? Breaker = null,
+    /// <summary>The see-through breaker that plays over every change the Live Output operator sends here (null: none).</summary>
+    BreakerShow? Stinger = null,
+    /// <summary>Counts the Live Output operator's sends to this screen; the transition plays when it changes.</summary>
+    long Cut = 0);
 
 /// <summary>Church-wide switches on the Live Output PC.</summary>
 public sealed record LiveModes(
