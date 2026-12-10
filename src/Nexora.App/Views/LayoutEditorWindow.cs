@@ -121,6 +121,7 @@ public sealed class LayoutEditorWindow : Window
         {
             Spacing = 8,
             Width = 320,
+            Margin = new Thickness(0, 0, 16, 0),
             Children =
             {
                 new TextBlock { Text = editing is null ? "New layout" : "Edit layout", Classes = { "h2" } },
