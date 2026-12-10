@@ -34,4 +34,31 @@ public sealed partial class LiveServer
         }
         BroadcastSnapshot();
     }
+
+    private void OnSaveLayouts(Session s, SaveLayouts m)
+    {
+        if (!s.User!.MayRunLiveOutput) { Deny(s); return; }
+        lock (_gate)
+        {
+            var layouts = m.Layouts.Take(LayoutInfo.MaxCustom)
+                .Where(l => l.Boxes.Count > 0)
+                .Select(l => l.Clamped() with
+                {
+                    Id = l.IsCustom ? Cut(l.Id, 40) : "lay-" + Guid.NewGuid().ToString("N")[..10],
+                    // Box ids are letters in order, so a terminal stays in "box A" when the boxes move.
+                    Boxes = l.Clamped().Boxes.Select((b, i) => b with { Id = ((char)('a' + i)).ToString() }).ToList(),
+                    // A drawn layout keeps its boxes where they were drawn, on any screen shape.
+                    Turns = false,
+                })
+                .DistinctBy(l => l.Id)
+                .ToList();
+            _store.Layouts = layouts;
+            // Screens showing a layout that changed follow it; one that was deleted stays as it was until changed.
+            _live.UpdateLayouts(layouts);
+            Persist();
+            _log.Write($"{s.User.Name}: saved {layouts.Count} layout(s)");
+        }
+        LibraryChanged();
+        BroadcastSnapshot();
+    }
 }

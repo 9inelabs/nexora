@@ -413,6 +413,12 @@ public sealed class LibraryStore : IDisposable
         set => Set("breakers", value);
     }
 
+    public IReadOnlyList<LayoutInfo> Layouts
+    {
+        get => Get<List<LayoutInfo>>("layouts") ?? [];
+        set => Set("layouts", value);
+    }
+
     public IReadOnlyList<MessageTemplate> Messages
     {
         get => Get<List<MessageTemplate>>("messages") ?? [];

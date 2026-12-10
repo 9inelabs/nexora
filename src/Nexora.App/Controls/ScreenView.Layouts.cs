@@ -33,6 +33,7 @@ public sealed partial class ScreenView
         public readonly List<Action> Releases = [];
         public readonly List<Action> Ticks = [];
         public int AnnouncementIndex = -1;
+        public BoxFit Fit;
     }
 
     private static readonly Easing Glide = new CubicEaseInOut();
@@ -178,9 +179,12 @@ public sealed partial class ScreenView
                 }
                 else
                 {
-                    // Joins the layout: slides a little and fades in once the others have made room.
-                    var (dx, dy) = EnterFrom(lb);
-                    SetRect(box, (rect.X + dx * W * 0.06, rect.Y + dy * H * 0.06, rect.W, rect.H));
+                    // Joins the layout once the others have made room: slides a little, grows or just fades in.
+                    var (dx, dy) = want.Layout.Enter == LayoutEnter.Slide ? EnterFrom(lb) : (0, 0);
+                    var start = want.Layout.Enter == LayoutEnter.Scale
+                        ? (rect.X + rect.W * 0.08, rect.Y + rect.H * 0.08, rect.W * 0.84, rect.H * 0.84)
+                        : (rect.X + dx * W * 0.06, rect.Y + dy * H * 0.06, rect.W, rect.H);
+                    SetRect(box, start);
                     box.Frame.CornerRadius = new CornerRadius(corner);
                     box.Frame.Opacity = 0;
                     var delay = ms * 0.5;
@@ -202,7 +206,10 @@ public sealed partial class ScreenView
             else if (box.Rect != rect) MoveBox(box, rect, corner, ms);
             box.Frame.ZIndex = full ? 0 : ++order;
             box.Rect = rect;
-            SetBoxContent(box, slot.Item, rect.W, rect.H, branding, instant ? 0 : ms);
+            var border = full ? 0 : want.Layout.Border;
+            box.Frame.BorderThickness = new Thickness(border);
+            box.Frame.BorderBrush = border > 0 ? BrushOf(want.Layout.BorderColour, OutputAccent) : null;
+            SetBoxContent(box, slot.Item, rect.W, rect.H, branding, instant ? 0 : ms, slot.Fit);
         }
 
         // Terminals that left the layout fade away.
@@ -310,15 +317,22 @@ public sealed partial class ScreenView
     /// Fills a box with its terminal's picture. Cameras and videos draw straight into the box at any size, so they
     /// move smoothly; words are laid out for the box's size (again when it changes) and cross-fade.
     /// </summary>
-    private void SetBoxContent(BoxView box, LayerItem? item, double w, double h, Branding branding, double ms)
+    private static IBrush BrushOf(string hex, IBrush fallback)
+    {
+        try { return new SolidColorBrush(Color.Parse(hex)); }
+        catch (FormatException) { return fallback; }
+    }
+
+    private void SetBoxContent(BoxView box, LayerItem? item, double w, double h, Branding branding, double ms, BoxFit fit = BoxFit.Auto)
     {
         var liveVideo = LiveVideo && item?.Content is { Camera: not null } or { Media.Media.Kind: MediaKind.Video or MediaKind.Stream };
         var sig = item is null ? $"empty/{LiveVideo}/{IsOutput}"
-            : liveVideo ? $"video/{item.SourceKey}/{Hash(item.Content)}"
+            : liveVideo ? $"video/{item.SourceKey}/{Hash(item.Content)}/{fit}"
             : $"{(int)w}x{(int)h}/{item.SourceKey}/{Hash(item.Content)}/{Clean}/{Kind}/{branding.ChurchName}/{branding.LogoPngBase64?.Length}";
         if (sig == box.Sig) return;
         box.Sig = sig;
         box.Item = item;
+        box.Fit = fit;
 
         var oldReleases = box.Releases.ToList();
         box.Releases.Clear();
@@ -331,7 +345,7 @@ public sealed partial class ScreenView
         {
             var feed = CameraFeeds.Acquire(cam);
             box.Releases.Add(() => CameraFeeds.Release(cam));
-            content = new VideoView { Feed = feed, Fill = true };
+            content = new VideoView { Feed = feed, Fill = fit != BoxFit.Whole };
         }
         else if (liveVideo && item.Content.Media is { } play)
         {
@@ -339,7 +353,8 @@ public sealed partial class ScreenView
             box.Releases.Add(() => MediaSync.Release(play));
             if (feed is VlcFeed vf) vf.SetAdjust(play.Media.Adjust);
             var panel = new Panel { Background = Brushes.Black };
-            panel.Children.Add(new VideoView { Feed = feed, Fill = false, HoldOnLoss = TimeSpan.Zero });
+            // A video shows whole unless the box asks to be filled; a camera fills unless it asks to show whole.
+            panel.Children.Add(new VideoView { Feed = feed, Fill = fit == BoxFit.Fill, HoldOnLoss = TimeSpan.Zero });
             content = panel;
         }
         else content = new Viewbox { Stretch = Stretch.UniformToFill, Child = BoxPicture(box, item, w, h, branding) };
@@ -428,7 +443,7 @@ public sealed partial class ScreenView
             box.Sig = "";
             var (cw, ch) = CanvasFor();
             using var scope = CanvasSize.Use(cw, ch);
-            SetBoxContent(box, box.Item, box.Rect.W, box.Rect.H, Branding ?? Core.Model.Branding.Default, 400);
+            SetBoxContent(box, box.Item, box.Rect.W, box.Rect.H, Branding ?? Core.Model.Branding.Default, 400, box.Fit);
         }
     }
 }

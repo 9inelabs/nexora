@@ -66,6 +66,7 @@ namespace Nexora.Core.Protocol;
 [JsonDerivedType(typeof(StingerCommand), "stinger")]
 [JsonDerivedType(typeof(SaveBreakers), "saveBreakers")]
 [JsonDerivedType(typeof(LayoutCommand), "layout")]
+[JsonDerivedType(typeof(SaveLayouts), "saveLayouts")]
 [JsonDerivedType(typeof(SaveMediaBin), "saveMediaBin")]
 [JsonDerivedType(typeof(CameraCommand), "camera")]
 [JsonDerivedType(typeof(EngineCommand), "engineCommand")]
@@ -227,6 +228,9 @@ public sealed record StingerCommand(string ScreenId, string? BreakerId) : Messag
 /// <summary>Puts a multi-view layout up on a screen, with a terminal in each box (null: back to one picture).</summary>
 public sealed record LayoutCommand(string ScreenId, ScreenLayout? Layout) : Message;
 
+/// <summary>The church's own layouts (made in the layout editor).</summary>
+public sealed record SaveLayouts(IReadOnlyList<LayoutInfo> Layouts) : Message;
+
 /// <summary>The breakers library.</summary>
 public sealed record SaveBreakers(IReadOnlyList<BreakerInfo> Breakers) : Message;
 
@@ -300,7 +304,8 @@ public sealed record LibraryInfo(
     ServiceOrder? Service = null,
     IReadOnlyList<Macro>? Macros = null,
     IReadOnlyList<MidiTrigger>? MidiTriggers = null,
-    IReadOnlyList<BreakerInfo>? Breakers = null) : Message;
+    IReadOnlyList<BreakerInfo>? Breakers = null,
+    IReadOnlyList<LayoutInfo>? Layouts = null) : Message;
 
 /// <summary>Server → admins only: the remote settings (the key lets anyone on the network run macros).</summary>
 public sealed record RemoteSettingsInfo(RemoteSettings Settings, int Port) : Message;

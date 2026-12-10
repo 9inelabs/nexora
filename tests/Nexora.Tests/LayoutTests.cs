@@ -237,4 +237,66 @@ public class LayoutTests
         await admin.SendAsync(new LayoutCommand(main, null));
         await WaitFor(() => admin.Snapshot.FrameFor(main)?.Layout is null);
     }
+
+    [Fact]
+    public void Boxes_snap_to_edges_and_each_other()
+    {
+        var other = new LayoutBox("a", 0, 0, 0.5, 1);
+        // Dragged close to the other box's right edge: it lines up.
+        var moved = LayoutBox.Snap(new LayoutBox("b", 0.508, 0.003, 0.4, 0.4), [other], resize: false);
+        Assert.Equal(0.5, moved.X, 6);
+        Assert.Equal(0, moved.Y, 6);
+        // Resized to near the right edge of the screen: it reaches it.
+        var sized = LayoutBox.Snap(new LayoutBox("b", 0.5, 0, 0.493, 0.5), [other], resize: true);
+        Assert.Equal(1, sized.X + sized.W, 6);
+        // Far from any line: 1 % steps.
+        var free = LayoutBox.Snap(new LayoutBox("b", 0.2234, 0.3366, 0.2, 0.2), [], resize: false);
+        Assert.Equal((0.22, 0.34), (Math.Round(free.X, 6), Math.Round(free.Y, 6)));
+    }
+
+    [Fact]
+    public void Editing_a_church_layout_moves_the_screens_showing_it_without_a_send()
+    {
+        var (live, cam, s, _) = Setup();
+        var mine = new LayoutInfo("lay-1", "Sermon", [new("a", 0, 0, 0.7, 1), new("b", 0.7, 0, 0.3, 1)], Turns: false);
+        live.SetLayout("main", new ScreenLayout(mine, [new("a", cam, null, BoxFit.Whole), new("b", s)]));
+        var cut = live.Frame("main").Cut;
+        live.UpdateLayouts([mine with { Boxes = [new("a", 0, 0, 0.6, 1), new("b", 0.6, 0, 0.4, 1)], Border = 4 }]);
+        var layout = live.Frame("main").Layout!;
+        Assert.Equal(0.6, layout.Layout.Boxes[0].W);
+        Assert.Equal(4, layout.Layout.Border);
+        Assert.Equal(BoxFit.Whole, layout.Slots[0].Fit);
+        Assert.Equal(cut, live.Frame("main").Cut);
+    }
+
+    [Fact]
+    public void Changing_how_a_camera_sits_is_a_change()
+    {
+        var (live, cam, s, _) = Setup();
+        live.SetLayout("main", SideBySide(cam, s));
+        var whole = SideBySide(cam, s) with { Slots = [new("a", cam, null, BoxFit.Whole), new("b", s)] };
+        Assert.False(ScreenLayout.Same(live.LayoutOn("main"), whole));
+        live.SetLayout("main", whole);
+        Assert.Equal(BoxFit.Whole, live.Frame("main").Layout!.Slots[0].Fit);
+    }
+
+    [Fact]
+    public async Task The_church_saves_its_own_layouts()
+    {
+        await using var f = new ServerFixture();
+        await f.Server.StartAsync();
+        await using var admin = await SignedIn(f, "live", f.Admin, "1111");
+        var drawn = new LayoutInfo("", "  Sermon with notes  ", [new("x", 0, 0, 0.7, 1), new("y", 0.7, 0, 0.3, 1)], 30, 12, "#000000", Turns: true, Border: 3, BorderColour: "nope", Enter: LayoutEnter.Scale);
+        await admin.SendAsync(new SaveLayouts([drawn, drawn with { Id = "side", Boxes = [] }]));
+        await WaitFor(() => admin.Library?.Layouts is { Count: 1 });
+        var saved = admin.Library!.Layouts![0];
+        Assert.StartsWith("lay-", saved.Id);
+        Assert.True(saved.IsCustom);
+        Assert.Equal("Sermon with notes", saved.Name);
+        Assert.Equal(["a", "b"], saved.Boxes.Select(b => b.Id));
+        Assert.False(saved.Turns);
+        Assert.Equal(LayoutInfo.DefaultBorderColour, saved.BorderColour);
+        Assert.Equal(LayoutEnter.Scale, saved.Enter);
+        Assert.Same(saved, LayoutInfo.Find(saved.Id, admin.Library.Layouts));
+    }
 }

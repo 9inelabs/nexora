@@ -68,7 +68,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
     public string Clock => DateTime.Now.ToString("hh:mm tt");
     public bool HasSources => Sources.Count > 0;
     public bool NoSources => Sources.Count == 0;
-    public bool CanTake => PreviewSource?.HasContent == true && SelectedScreen is not null;
+    public bool CanTake => (PendingLayout is not null || PreviewSource?.HasContent == true) && SelectedScreen is not null;
     public bool CanClear => ProgramFrame is { Items.Count: > 0 } or { Props.Count: > 0 } or { Message: not null } or { Breaker: not null } || Screens.Any(s => s.IsLive && (AllScreens || s == SelectedScreen));
 
     public string ConnectedText
@@ -154,12 +154,15 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
     {
         PreviewSource = card;
         foreach (var s in Sources) s.IsPreviewed = s == card;
+        PendingLayout = null;
         UpdatePreview();
     }
 
     [RelayCommand]
     private async Task Take()
     {
+        // A layout prepared in Preview goes live.
+        if (PendingLayout is not null) { await TakeLayout(); return; }
         if (PreviewSource is null || SelectedScreen is null || Live.Client is not { } c) return;
         foreach (var t in Targets) await c.RouteAsync(PreviewSource.Key, t.Id, RouteAction.Take);
     }
@@ -197,6 +200,13 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
     /// <summary>F1–F8: pin / take down terminal 1–8 on the selected screen (or all). Tab: next screen. A: all screens.</summary>
     public bool HandleKey(Key key, KeyModifiers mods)
     {
+        // Shift+1..9: the layouts in the order of their buttons (1 = full screen).
+        if (mods == KeyModifiers.Shift && key is >= Key.D1 and <= Key.D9)
+        {
+            var i = key - Key.D1;
+            if (i < LayoutRows.Count) _ = ApplyLayout(LayoutRows[i]);
+            return true;
+        }
         if (key is >= Key.F1 and <= Key.F8)
         {
             var i = key - Key.F1;
@@ -229,6 +239,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
             LoadLooksLibrary();
             LoadMacros();
             LoadBreakers();
+            LoadLayouts();
         }
         if (e.PropertyName is nameof(Live.Engine)) SyncExtras(fromSnapshot: false);
         if (e.PropertyName is nameof(Live.Info))
@@ -326,6 +337,12 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
     {
         OnPropertyChanged(nameof(CanTake));
         TakeCommand.NotifyCanExecuteChanged();
+        if (PendingLayout is { } pending)
+        {
+            PreviewFrame = new ScreenFrame("preview", MasterMode.None, [], Layout: FillForPreview(pending));
+            PreviewInfo = $"Layout ready · {pending.Layout.Name} · press GO LIVE to take it";
+            return;
+        }
         if (PreviewSource?.Info is not { } src)
         {
             PreviewFrame = null;
