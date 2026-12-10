@@ -767,6 +767,9 @@ public sealed class EngineServer : IDisposable
             case "backup.now":
                 if (desk.BackupNow("by hand", by) is null) throw new InvalidOperationException("The backup could not be saved.");
                 return true;
+            case "x32.apply":
+                desk.ApplyX32Scene(Data<MixState>("X32 scene"), m.Arg("file"), m.Arg("name") ?? "", by);
+                return true;
             case "backup.restore":
                 desk.RestoreBackup(m.Arg("name") ?? "", Bool(m.Arg("mix")), by);
                 return true;
