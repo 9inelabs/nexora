@@ -12,7 +12,7 @@ namespace Nexora.App.Views;
 
 public sealed partial class PresentationsSectionView
 {
-    private static readonly string[] TabNames = ["Design", "Slide", "Arrange"];
+    private static readonly string[] TabNames = ["Design", "Slide", "Animate", "Arrange"];
 
     /// <summary>Builds the inspector again. Without <paramref name="force"/>, only when the selection or the slide changed.</summary>
     private void BuildInspector(bool force)
@@ -42,8 +42,14 @@ public sealed partial class PresentationsSectionView
             {
                 case 0: DesignTab(stack); break;
                 case 1: SlideTab(stack); break;
+                case 2: AnimateTab(stack); break;
                 default: ArrangeTab(stack); break;
             }
+        if (_canvas is not null && _canvas.ShowMotion != (_tab == 2))
+        {
+            _canvas.ShowMotion = _tab == 2;
+            _canvas.Refresh();
+        }
         stack.IsEnabled = _vm.MayEdit;
         _inspectorHost.Child = new ScrollViewer { Content = new Border { Padding = new Thickness(0, 0, 14, 0), Child = stack }, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
@@ -261,6 +267,159 @@ public sealed partial class PresentationsSectionView
             Text = $"Slides are {vm.SlideW:0} × {vm.SlideH:0}. {vm.ScreenName} is {vm.ScreenShape.W:0} × {vm.ScreenShape.H:0}; a slide of another shape shows whole, with its background round it.",
             FontSize = 12, Foreground = Res("Text3"), TextWrapping = TextWrapping.Wrap,
         });
+    }
+
+    // ---------- Animate ----------
+
+    private static readonly (SlideTransitionKind Kind, string Name, string Icon)[] Transitions =
+    [
+        (SlideTransitionKind.Cut, "Cut", "x"), (SlideTransitionKind.Fade, "Fade", "eye"), (SlideTransitionKind.Push, "Push", "right"),
+        (SlideTransitionKind.Wipe, "Wipe", "square"), (SlideTransitionKind.Zoom, "Zoom", "plus"), (SlideTransitionKind.Morph, "Morph", "slides"),
+    ];
+
+    private void AnimateTab(StackPanel s)
+    {
+        var vm = _vm!;
+        if (vm.Slide is not { } slide) return;
+        var t = slide.Arrival;
+
+        s.Children.Add(Label("HOW THIS SLIDE COMES IN"));
+        var grid = new UniformGrid { Columns = 3 };
+        foreach (var (kind, name, icon) in Transitions)
+        {
+            var on = t.Kind == kind;
+            var b = new Button
+            {
+                Margin = new Thickness(2), Padding = new Thickness(4, 8), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
+                Background = on ? Res("TintAccent") : Res("Surface2"), BorderBrush = on ? Res("Accent") : Res("Line"), BorderThickness = new Thickness(on ? 1.5 : 1),
+                Content = new StackPanel
+                {
+                    Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center,
+                    Children =
+                    {
+                        new Icon { Kind = icon, Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Center },
+                        new TextBlock { Text = name, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, Foreground = on ? Res("Accent") : Res("Text1") },
+                    },
+                },
+            };
+            b.Click += (_, _) => vm.SetTransition(t with { Kind = kind, Ms = kind == SlideTransitionKind.Morph && t.Ms < 800 ? 1000 : t.Ms });
+            grid.Children.Add(b);
+        }
+        s.Children.Add(grid);
+        if (t.Kind != SlideTransitionKind.Cut)
+            s.Children.Add(Row(Field("Length"), Slide(t.Ms / 1000.0, 0.1, 5, v => vm.SetTransition(t with { Ms = (int)Math.Round(v * 1000) }, "transition-ms"), "0.0 s")));
+        if (t.Kind is SlideTransitionKind.Push or SlideTransitionKind.Wipe)
+            s.Children.Add(Row(Field("From"), Choice(["The left", "The right", "The top", "The bottom"], (int)t.Direction, i => vm.SetTransition(t with { Direction = (MotionDirection)i }))));
+        if (t.Kind == SlideTransitionKind.Morph)
+        {
+            var before = vm.SlideIndex > 0 ? vm.Deck!.Slides[vm.SlideIndex - 1] : null;
+            var pairs = before is null ? 0 : SlideMotion.Matches(before, slide).Count;
+            s.Children.Add(new TextBlock
+            {
+                Text = before is null
+                    ? "Morph glides from the slide before. This is the first slide, so it will fade."
+                    : $"{pairs} object{(pairs == 1 ? "" : "s")} glide from slide {vm.SlideIndex}: objects with the same name on both slides move, resize, turn and change colour. The rest fade. Tip: duplicate a slide, move things, then pick Morph.",
+                FontSize = 12, Foreground = Res("Text3"), TextWrapping = TextWrapping.Wrap,
+            });
+        }
+        var all = Btn("Use on every slide", "check");
+        all.Click += (_, _) => vm.TransitionForAll();
+        var play = Btn("Preview", "play", "small primary", "Play this slide here, as the screens will");
+        play.Click += (_, _) => vm.Preview();
+        s.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { play, all } });
+
+        s.Children.Add(Label("ANIMATE THE SELECTED OBJECT"));
+        var sel = vm.SelectedObjects;
+        if (sel.Count == 0)
+            s.Children.Add(new TextBlock { Text = "Pick something on the slide to animate it.", FontSize = 12, Foreground = Res("Text3"), TextWrapping = TextWrapping.Wrap });
+        var adds = new UniformGrid { Columns = 2 };
+        foreach (var (type, name, icon) in new[] { (BuildType.Entrance, "Comes in", "plus"), (BuildType.Emphasis, "Stands out", "bolt"), (BuildType.Exit, "Goes", "x"), (BuildType.Path, "Moves on a path", "right") })
+        {
+            var b = Btn(name, icon);
+            b.Margin = new Thickness(2);
+            b.HorizontalAlignment = HorizontalAlignment.Stretch;
+            b.IsEnabled = sel.Count > 0;
+            b.Click += (_, _) => { vm.AddBuild(type); BuildInspector(true); };
+            adds.Children.Add(b);
+        }
+        s.Children.Add(adds);
+
+        var plan = SlideMotion.Plan(slide);
+        // Plan leaves out builds whose object has gone; line the rest up with the list.
+        var stepOf = new int[vm.Builds.Count];
+        var ids = slide.Objects.Select(o => o.Id).ToHashSet();
+        for (int i = 0, k = 0; i < vm.Builds.Count; i++)
+            stepOf[i] = ids.Contains(vm.Builds[i].ObjectId) && k < plan.Count ? plan[k++].Step : 0;
+        s.Children.Add(Label(vm.Builds.Count == 0 ? "ORDER" : $"ORDER · {SlideMotion.Steps(slide)} CLICK{(SlideMotion.Steps(slide) == 1 ? "" : "S")}"));
+        if (vm.Builds.Count == 0)
+        {
+            s.Children.Add(new TextBlock { Text = "No animations on this slide.", FontSize = 12, Foreground = Res("Text3") });
+            return;
+        }
+        for (var i = 0; i < vm.Builds.Count; i++)
+        {
+            var n = i;
+            var b = vm.Builds[i];
+            var obj = slide.Objects.FirstOrDefault(o => o.Id == b.ObjectId);
+            var picked = vm.PickedBuild == i;
+            var colour = b.Type switch { BuildType.Entrance => "PreviewBrush", BuildType.Emphasis => "Accent", BuildType.Exit => "Live", _ => "Text2" };
+            var head = new Button
+            {
+                Background = picked ? Res("TintAccent") : Res("Surface2"), BorderBrush = picked ? Res("Accent") : Res("Line"), BorderThickness = new Thickness(1),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(8, 6),
+                Content = new DockPanel
+                {
+                    Children =
+                    {
+                        new Border
+                        {
+                            [DockPanel.DockProperty] = Dock.Left, Width = 26, Height = 22, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 8, 0),
+                            Background = b.Start == BuildStart.OnClick ? Res(colour) : Brushes.Transparent, BorderBrush = Res(colour), BorderThickness = new Thickness(1),
+                            Child = new TextBlock
+                            {
+                                Text = b.Start == BuildStart.OnClick ? $"{stepOf[n]}" : b.Start == BuildStart.WithPrevious ? "+" : "»",
+                                FontSize = 11, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                                Foreground = b.Start == BuildStart.OnClick ? Brushes.Black : Res(colour),
+                            },
+                        },
+                        new StackPanel
+                        {
+                            Children =
+                            {
+                                new TextBlock { Text = $"{SlideMotion.Name(b.Effect)} · {obj?.Name ?? "(gone)"}", FontSize = 12.5, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+                                new TextBlock { Text = $"{SlideMotion.StartName(b.Start)} · {b.Ms / 1000.0:0.0} s{(b.DelayMs > 0 ? $" after {b.DelayMs / 1000.0:0.0} s" : "")}", FontSize = 11, Foreground = Res("Text3") },
+                            },
+                        },
+                    },
+                },
+            };
+            head.Click += (_, _) => { vm.PickBuild(vm.PickedBuild == n ? -1 : n); BuildInspector(true); };
+            s.Children.Add(head);
+            if (!picked) continue;
+
+            var box = new StackPanel { Spacing = 6, Margin = new Thickness(8, 2, 0, 8) };
+            var effects = SlideMotion.EffectsFor(b.Type);
+            if (effects.Count > 1)
+                box.Children.Add(Row(Field("Effect"), Choice(effects.Select(SlideMotion.Name).ToList(), Math.Max(0, effects.ToList().IndexOf(b.Effect)), k => vm.EditBuild(n, x => x with { Effect = effects[k] }))));
+            box.Children.Add(Row(Field("Starts"), Choice(["On click", "With the one before", "After the one before"], (int)b.Start, k => vm.EditBuild(n, x => x with { Start = (BuildStart)k }))));
+            box.Children.Add(Row(Field("Length"), Slide(b.Ms / 1000.0, 0.1, 5, v => vm.EditBuild(n, x => x with { Ms = (int)Math.Round(v * 1000) }, "build-ms" + n), "0.0 s")));
+            box.Children.Add(Row(Field("Wait"), Slide(b.DelayMs / 1000.0, 0, 5, v => vm.EditBuild(n, x => x with { DelayMs = (int)Math.Round(v * 1000) }, "build-delay" + n), "0.0 s")));
+            if (b.Effect is BuildEffect.FlyIn or BuildEffect.FlyOut or BuildEffect.WipeIn or BuildEffect.WipeOut)
+                box.Children.Add(Row(Field("From"), Choice(["The left", "The right", "The top", "The bottom"], (int)b.Direction, k => vm.EditBuild(n, x => x with { Direction = (MotionDirection)k }))));
+            if (b.Type == BuildType.Path)
+            {
+                var end = b.Path is { Count: > 0 } p ? p[^1] : new PathPoint(0.2, 0);
+                box.Children.Add(Row(Field("Path"), Wrap(
+                    Act("Straight", () => vm.EditBuild(n, x => x with { Path = SlideMotion.LinePath(end.X, end.Y) }), true),
+                    Act("Curve", () => vm.EditBuild(n, x => x with { Path = SlideMotion.ArcPath(end.X, end.Y) }), true))));
+                box.Children.Add(new TextBlock { Text = "Drag the green dot on the slide to where it should end. Shift keeps it straight across or down.", FontSize = 12, Foreground = Res("Text3"), TextWrapping = TextWrapping.Wrap });
+            }
+            box.Children.Add(Wrap(
+                Act("Earlier", () => vm.MoveBuild(n, -1), n > 0),
+                Act("Later", () => vm.MoveBuild(n, 1), n < vm.Builds.Count - 1),
+                Act("Remove", () => vm.RemoveBuild(n), true)));
+            s.Children.Add(box);
+        }
     }
 
     // ---------- Arrange ----------

@@ -15,16 +15,19 @@ namespace Nexora.App.Controls;
 /// </summary>
 public static class DeckRenderer
 {
-    /// <summary>A slide on a screen of another shape: the slide fits whole, and its background fills the rest.</summary>
-    public static Control OnScreen(PresentationShow show, double screenW, double screenH, bool live = true)
+    /// <summary>
+    /// A slide on a screen of another shape: the slide fits whole, and its background fills the rest. It plays its own
+    /// transition and animations.
+    /// </summary>
+    public static Control OnScreen(PresentationShow show, double screenW, double screenH, bool live = true) =>
+        new SlidePlayer(show, screenW, screenH, live);
+
+    /// <summary>The slide as it looks after <paramref name="step"/> clicks, standing still (Stage Monitor, presenter view).</summary>
+    public static Panel AtStep(DeckSlide slide, DeckTheme theme, double w, double h, int step, bool live = false)
     {
-        var slide = Build(show.Slide, show.Look, show.Width, show.Height, live);
-        var bg = Brush(show.Slide.Background ?? show.Look.Background);
-        return new Panel
-        {
-            Width = screenW, Height = screenH, Background = bg, ClipToBounds = true,
-            Children = { new Viewbox { Stretch = Stretch.Uniform, Width = screenW, Height = screenH, Child = slide } },
-        };
+        var stage = new SlideStage(slide, theme, w, h, live);
+        stage.Apply(SlideMotion.Poses(slide, step, 1e12));
+        return stage;
     }
 
     /// <summary>The slide at its own size in slide units (<paramref name="w"/> × <paramref name="h"/>).</summary>

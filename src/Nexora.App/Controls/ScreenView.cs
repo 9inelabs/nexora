@@ -549,7 +549,9 @@ public sealed partial class ScreenView : UserControl
         if (Kind != ScreenKind.Stage && changed?.Content.Lyrics is { } ly)
             return ly.Animation == LyricAnimation.Cut ? (TransitionKind.Cut, 0, false) : (TransitionKind.Fade, Math.Clamp(ly.AnimationMs / 2, 120, 400), true);
         if (Kind != ScreenKind.Stage && changed?.Content.Announcement is { } an) return (an.Transition, 500, false);
-        if (Kind != ScreenKind.Stage && changed?.Content.Presentation is not null) return (TransitionKind.Fade, 300, false);
+        if (Kind != ScreenKind.Stage && changed?.Content.Presentation is { } pres)
+            // From one slide to the next the slide plays its own transition; only coming up from something else fades.
+            return oldItems.Any(i => i.Content.Presentation?.DeckId == pres.DeckId) ? (TransitionKind.Cut, 0, false) : (TransitionKind.Fade, 300, false);
         if (Kind != ScreenKind.Stage && changed?.Content.LowerThird is not null) return (TransitionKind.Cut, 0, false); // it animates itself
         var theme = Kind == ScreenKind.Audience ? newItems.LastOrDefault(i => i.Content.Scripture is not null)?.Content.Scripture?.Theme : null;
         return (theme?.Transition ?? TransitionKind.Fade, Math.Clamp(theme?.TransitionMs ?? 220, 0, 3000), false);
@@ -1312,18 +1314,19 @@ public sealed partial class ScreenView : UserControl
         };
         const double slideW = 760;
         var slideH = slideW * p.Height / p.Width;
-        Control Small(DeckSlide s) => new Viewbox { Width = slideW, Height = slideH, Stretch = Stretch.Uniform, Child = DeckRenderer.Build(s, p.Look, p.Width, p.Height, false) };
+        Control Small(DeckSlide s, int step) => new Viewbox { Width = slideW, Height = slideH, Stretch = Stretch.Uniform, Child = DeckRenderer.AtStep(s, p.Look, p.Width, p.Height, step) };
 
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,40,*") };
-        row.Children.Add(Framed(Small(p.Slide), new SolidColorBrush(Color.Parse("#FF5A5F")), $"ON SCREEN · {p.Position}", k));
+        row.Children.Add(Framed(Small(p.Slide, p.Step), new SolidColorBrush(Color.Parse("#FF5A5F")), $"ON SCREEN · {p.Position}", k));
         if (showNext)
         {
-            Control next = p.Next is { } n ? Small(n) : new Border
+            // The next click: more of this slide while it still has animations, otherwise the next slide.
+            Control next = p.Step < p.Steps ? Small(p.Slide, p.Step + 1) : p.Next is { } n ? Small(n, 0) : new Border
             {
                 Width = slideW, Height = slideH, Background = Panel2,
                 Child = new TextBlock { Text = "End of the presentation", FontFamily = Ui, FontSize = 36, Foreground = Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
             };
-            row.Children.Add(Framed(next, new SolidColorBrush(Color.Parse("#3DD68C")), "NEXT", k).Also(c => Grid.SetColumn(c, 2)));
+            row.Children.Add(Framed(next, new SolidColorBrush(Color.Parse("#3DD68C")), p.Step < p.Steps ? $"NEXT · ANIMATION {p.Step + 1} OF {p.Steps}" : "NEXT", k).Also(c => Grid.SetColumn(c, 2)));
         }
         var stack = new StackPanel { Spacing = 30 };
         stack.Children.Add(new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = new Border { Width = slideW * 2 + 40, Child = row } });

@@ -134,16 +134,29 @@ public sealed record DeckSlide(
     /// <summary>Skipped when presenting.</summary>
     bool Hidden = false,
     /// <summary>The section this slide starts ("Welcome", "Sermon"); empty: it carries on the one before.</summary>
-    string Section = "")
+    string Section = "",
+    /// <summary>How this slide comes in; null: a short fade.</summary>
+    SlideTransition? Transition = null,
+    /// <summary>Animations on this slide's objects, in order.</summary>
+    IReadOnlyList<SlideBuild>? Builds = null)
 {
     public const int MaxObjects = 120;
+    public const int MaxBuilds = 120;
 
     public DeckSlide Clamped() => this with
     {
         Objects = Objects.Take(MaxObjects).Select(o => o.Clamped()).ToList(),
         Notes = Notes.Length > 6000 ? Notes[..6000] : Notes,
         Section = Section.Length > 60 ? Section[..60] : Section,
+        Transition = Transition?.Clamped(),
+        Builds = Builds is null ? null : Builds.Take(MaxBuilds).Select(b => b.Clamped()).ToList(),
     };
+
+    /// <summary>The way this slide comes in.</summary>
+    [JsonIgnore] public SlideTransition Arrival => Transition ?? SlideTransition.Default;
+
+    /// <summary>The animations, never null.</summary>
+    [JsonIgnore] public IReadOnlyList<SlideBuild> AllBuilds => Builds ?? [];
 
     /// <summary>The title of the slide: its first text, for lists and the Stage Monitor.</summary>
     [JsonIgnore]
@@ -310,9 +323,24 @@ public sealed record PresentationShow(
     int Count,
     DeckTheme? Theme = null,
     DeckSlide? Next = null,
-    string Notes = "")
+    string Notes = "",
+    /// <summary>How many clicks of this slide's animations have played (0: none, only the ones that start on their own).</summary>
+    int Step = 0,
+    /// <summary>How many clicks this slide has in all.</summary>
+    int Steps = 0,
+    /// <summary>False: show the slide at <see cref="Step"/> straight away, with no transition or animation (going back, or a screen joining late).</summary>
+    bool Animate = true,
+    /// <summary>When this change started, stamped by the Live Output PC, so every screen plays it at the same moment and a redraw picks up where it was.</summary>
+    DateTime StartUtc = default,
+    /// <summary>The slide on screen before, for the transition (Morph needs both).</summary>
+    DeckSlide? Before = null,
+    /// <summary>The step that was showing before, when the click only played this slide's next animations.</summary>
+    int FromStep = -1)
 {
     [JsonIgnore] public DeckTheme Look => Theme ?? DeckTheme.Default;
+
+    /// <summary>A click played animations on the same slide (no transition).</summary>
+    [JsonIgnore] public bool IsBuildStep => FromStep >= 0 && FromStep < Step;
 
     public string Position => $"{Index + 1} of {Count}";
 }

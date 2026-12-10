@@ -304,6 +304,9 @@ public sealed partial class PresentationsSectionView
             var tags = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             if (live) tags.Children.Add(Tag("LIVE", "Live"));
             if (slide.Hidden) tags.Children.Add(Tag("HIDDEN", "Text3"));
+            if (slide.Transition?.Kind == SlideTransitionKind.Morph) tags.Children.Add(Tag("MORPH", "PreviewBrush"));
+            if (SlideMotion.Steps(slide) is var clicks and > 0) tags.Children.Add(Tag($"{clicks} CLICK{(clicks == 1 ? "" : "S")}", "PreviewBrush"));
+            else if (slide.Builds is { Count: > 0 }) tags.Children.Add(Tag("ANIMATED", "PreviewBrush"));
             DockPanel.SetDock(tags, Dock.Right);
             label.Children.Add(tags);
             label.Children.Add(new TextBlock { Text = $"{i + 1}", FontSize = 11, Foreground = current ? Res("Text1") : Res("Text3") });

@@ -860,6 +860,10 @@ public sealed partial class LiveServer : IAsyncDisposable
             {
                 Slide = pr.Slide.Clamped(), Next = pr.Next?.Clamped(), Notes = Trim(pr.Notes, 6000) ?? "",
                 DeckTitle = Trim(pr.DeckTitle, 80) ?? "", Width = Deck.Size(pr.Width, pr.Height).W, Height = Deck.Size(pr.Width, pr.Height).H,
+                Before = pr.Before?.Clamped(), StartUtc = now,
+                Steps = SlideMotion.Steps(pr.Slide.Clamped()),
+                Step = Math.Clamp(pr.Step, 0, SlideMotion.Steps(pr.Slide.Clamped())),
+                FromStep = pr.FromStep >= 0 && pr.FromStep < Math.Min(pr.Step, SlideMotion.Steps(pr.Slide.Clamped())) ? pr.FromStep : -1,
             } : null);
     }
 
