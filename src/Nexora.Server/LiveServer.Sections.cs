@@ -142,6 +142,7 @@ public sealed partial class LiveServer
             case BreakerCommand m: OnBreaker(s, m); break;
             case StingerCommand m: OnStinger(s, m); break;
             case SaveBreakers m: OnSaveBreakers(s, m); break;
+            case LayoutCommand m: OnLayout(s, m); break;
             case EngineCommand m: OnEngineCommand(s, m); break;
             case SaveBroadcastSettings m:
                 if (!s.User!.IsAdmin) { Deny(s); return; }
@@ -317,7 +318,11 @@ public sealed partial class LiveServer
             // Starting something new is a send: a breaker on those screens comes down (pause and carry on are not).
             if (play is { Playing: true } && (before is null || before.Id != play.Id || before.Media.File != play.Media.File))
                 foreach (var sc in _live.Screens.Where(x => x.Kind == ScreenKind.Stage ? play.Stage : play.Audience))
+                {
                     if (_live.BreakerOn(sc.Id) is not null) _live.NoteSend(sc.Id);
+                    // A layout without the media in it comes down, so the video is seen.
+                    if (play.Media.Kind != MediaKind.Audio) _live.Showing(sc.Id, src.Key);
+                }
             if (play is not null)
                 foreach (var sc in _live.Screens)
                 {
@@ -440,7 +445,11 @@ public sealed partial class LiveServer
             // A camera put up from Live Output is a send to the screens it is on.
             if (m.Feed is not null)
                 foreach (var (screenId, state) in _live.Source(src.Key)!.Routes)
-                    if (state == RouteState.Live && _live.BreakerOn(screenId) is not null) _live.NoteSend(screenId);
+                {
+                    if (state != RouteState.Live) continue;
+                    if (_live.BreakerOn(screenId) is not null) _live.NoteSend(screenId);
+                    _live.Showing(screenId, src.Key);
+                }
             Persist();
             _log.Write($"{s.User.Name}: direct camera {m.Feed?.Label ?? "off"}");
         }

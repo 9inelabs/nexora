@@ -128,6 +128,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
         foreach (var t in Targets)
         {
             if (chip.Breaker is not null) await c.SendAsync(new BreakerCommand(t.Id, null));
+            else if (chip.Layout is not null) await c.SendAsync(new LayoutCommand(t.Id, null));
             else if (chip.Prop is { } prop) await c.SendAsync(new PropCommand(t.Id, prop.Id, false));
             else if (chip.Message is not null) await c.ScreenAsync(t.Id, ScreenAction.ClearMessages);
             else await c.RouteAsync(chip.SourceKey, t.Id, RouteAction.TakeDown);
@@ -293,7 +294,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
             ProgramKind = SelectedScreen.Kind;
             LogoActive = frame?.Master == MasterMode.Logo;
             BlackActive = frame?.Master == MasterMode.Black;
-            ProgramIsLive = frame is { Master: MasterMode.None } && (frame.Items.Count > 0 || frame.Props is { Count: > 0 } || frame.Message is not null || frame.Breaker is not null);
+            ProgramIsLive = frame is { Master: MasterMode.None } && (frame.Items.Count > 0 || frame.Layout is not null || frame.Props is { Count: > 0 } || frame.Message is not null || frame.Breaker is not null);
             ProgramInfo = frame switch
             {
                 { Master: MasterMode.Black } => "Black on screen",
@@ -305,6 +306,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
             if (frame is { Master: MasterMode.None })
             {
                 if (frame.Breaker is { } brk) OnAir.Add(new LiveItemChip(brk));
+                if (frame.Layout is { } lay) OnAir.Add(new LiveItemChip(lay));
                 foreach (var i in frame.Items) OnAir.Add(new LiveItemChip(i));
                 foreach (var p in frame.Props ?? []) OnAir.Add(new LiveItemChip(p));
                 if (frame.Message is { } m) OnAir.Add(new LiveItemChip(m));
@@ -317,6 +319,7 @@ public sealed partial class LiveOutputViewModel : ViewModelBase, IKeyHandler
         SyncExtras();
         SyncLooks();
         SyncBreakers();
+        SyncLayouts();
     }
 
     private void UpdatePreview()
@@ -441,6 +444,17 @@ public sealed class LiveItemChip
         How = "Breaker";
     }
 
+    public LiveItemChip(ScreenLayout layout)
+    {
+        Layout = layout;
+        SourceKey = "";
+        Label = layout.Layout.Name;
+        var n = layout.Slots.Count(x => x.SourceKey is not null);
+        What = $"Layout: {n} terminal{(n == 1 ? "" : "s")} side by side";
+        Icon = "grid";
+        How = "Layout";
+    }
+
     public LiveItemChip(MessageShow message)
     {
         Message = message;
@@ -455,6 +469,7 @@ public sealed class LiveItemChip
     public PropInfo? Prop { get; }
     public MessageShow? Message { get; }
     public BreakerShow? Breaker { get; }
+    public ScreenLayout? Layout { get; }
     public string Label { get; }
     public string What { get; }
     public string Icon { get; }

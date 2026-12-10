@@ -17,7 +17,7 @@ namespace Nexora.App.Controls;
 /// Broadcast picture and every preview, so a preview always looks exactly like the screen.
 /// Everything is laid out on a fixed 1920×1080 canvas and scaled.
 /// </summary>
-public sealed class ScreenView : UserControl
+public sealed partial class ScreenView : UserControl
 {
     public static readonly StyledProperty<ScreenFrame?> FrameProperty =
         AvaloniaProperty.Register<ScreenView, ScreenFrame?>(nameof(Frame));
@@ -128,6 +128,7 @@ public sealed class ScreenView : UserControl
     public ScreenView()
     {
         _canvas = new Panel { Width = 1920, Height = 1080, Background = OutputBlack, ClipToBounds = true };
+        _canvas.Children.Add(_layoutLayer);
         _canvas.Children.Add(_breakerLayer);
         Content = _box = new Viewbox { Stretch = Stretch.Uniform, Child = _canvas };
         ClipToBounds = true;
@@ -169,6 +170,8 @@ public sealed class ScreenView : UserControl
         _tickerRun = null;
         ReleaseVideo();
         DropBreakers();
+        DropLayout();
+        _layoutHolding = false;
         _signature = "";
     }
 
@@ -183,6 +186,7 @@ public sealed class ScreenView : UserControl
         foreach (var (text, play) in _mediaLeft) text.Text = MediaTimeText(play, now);
         foreach (var (text, show) in _messages) text.Text = show.TextAt(now);
         if (_breakerMsg is { } bm) bm.Text.Text = bm.Show.TextAt(now);
+        TickLayout();
         // An announcement loop moves on by itself.
         if (_announcementIndex >= 0 && CurrentAnnouncement(Frame) is { } a && a.Current(now).Index != _announcementIndex) Rebuild();
     }
@@ -199,8 +203,8 @@ public sealed class ScreenView : UserControl
 
     private void Rebuild()
     {
-        // A transition is covering the screen: the change shows when it has covered it.
-        if (_stingerHolding) return;
+        // A transition is covering the screen (or the boxes are gliding back to one picture): the change shows when it is done.
+        if (_stingerHolding || _layoutHolding) return;
         // Everything below lays out in this screen's own shape.
         var (cw, ch) = CanvasFor();
         using var scope = CanvasSize.Use(cw, ch);
@@ -209,18 +213,26 @@ public sealed class ScreenView : UserControl
             _canvas.Width = cw;
             _canvas.Height = ch;
             _signature = "";
+            DropLayout();
         }
+        if (CollapseLayout()) return;
+        var before = _shown;
+        // A layout coming up takes the pictures into its boxes at once: the boxes do the moving.
+        if (WantedLayout() is not null && _layoutShown is null) _cutNext = true;
         RebuildCore();
+        _cutNext = false;
+        UpdateLayout(before);
         UpdateBreaker();
     }
 
     private void RebuildCore()
     {
-        if (!this.IsAttachedToVisualTree() && _canvas.Children.Count > 0) return;
-        var frame = Frame;
+        if (!this.IsAttachedToVisualTree() && _canvas.Children.Count > 2) return;
+        // While a layout is up, the pictures and words are in its boxes; the rest is drawn here over them.
+        var frame = BaseFrame(Frame);
         var branding = Branding ?? Core.Model.Branding.Default;
         var sig = Signature(frame, branding);
-        if (sig == _signature && _canvas.Children.Count > 0) return;
+        if (sig == _signature && _canvas.Children.Count > 2) return;
         _signature = sig;
         _clock = null;
         _countdowns.Clear();
@@ -270,7 +282,7 @@ public sealed class ScreenView : UserControl
 
         foreach (var r in oldReleases) r();
 
-        var old = _canvas.Children.Where(c => c != _breakerLayer).ToList();
+        var old = _canvas.Children.Where(c => c != _breakerLayer && c != _layoutLayer).ToList();
         var (kind, ms, fadeOldOnly) = TransitionFor(previous, frame);
         var cutNow = _cutNext;
         _cutNext = false;
@@ -285,7 +297,7 @@ public sealed class ScreenView : UserControl
         if (fadeOldOnly)
         {
             // Lyrics animate their own words in: the new slide sits underneath and the old one fades away.
-            _canvas.Children.Insert(0, next);
+            _canvas.Children.Insert(_canvas.Children.IndexOf(_layoutLayer) + 1, next);
             foreach (var o in old)
             {
                 o.Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = duration, Easing = ease }];
@@ -318,6 +330,7 @@ public sealed class ScreenView : UserControl
     private void ReplaceContent(Control next)
     {
         _canvas.Children.Clear();
+        _canvas.Children.Add(_layoutLayer);
         _canvas.Children.Add(next);
         _canvas.Children.Add(_breakerLayer);
     }
@@ -557,7 +570,7 @@ public sealed class ScreenView : UserControl
 
     // ---------- Audience and Broadcast ----------
 
-    private void BuildAudience(Panel root, ScreenFrame? frame, Branding branding, bool broadcast)
+    private void BuildAudience(Panel root, ScreenFrame? frame, Branding branding, bool broadcast, bool inBox = false)
     {
         if (frame?.Master == MasterMode.Black) return;
         if (frame?.Master == MasterMode.Logo)
@@ -569,7 +582,7 @@ public sealed class ScreenView : UserControl
         var items = frame?.Items ?? [];
         if (items.Count == 0)
         {
-            if (branding.LogoWhenIdle && !broadcast) root.Children.Add(LogoScreen(branding));
+            if (branding.LogoWhenIdle && !broadcast && !inBox && WantedLayout() is null) root.Children.Add(LogoScreen(branding));
             AddPropsAndMessage(root, frame);
             return;
         }

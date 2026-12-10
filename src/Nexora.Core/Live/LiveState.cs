@@ -55,6 +55,7 @@ public sealed class LiveState
         public BreakerShow? Breaker { get; set; }
         public BreakerShow? Stinger { get; set; }
         public long Cut { get; set; }
+        public ScreenLayout? Layout { get; set; }
     }
 
     // ---------- Looks, props and messages ----------
@@ -173,6 +174,56 @@ public sealed class LiveState
         if (changed) Touch();
     }
 
+    // ---------- Multi-view layouts ----------
+
+    /// <summary>
+    /// Puts a layout up on a screen (null: back to one picture). Each box follows its terminal live. Not on the
+    /// Stage Monitor. Putting a layout up or changing it is a send: a breaker comes down.
+    /// </summary>
+    public void SetLayout(string screenId, ScreenLayout? layout)
+    {
+        if (!_frames.TryGetValue(screenId, out var f) || Screen(screenId) is not { Kind: not ScreenKind.Stage }) return;
+        layout = layout?.Clamped();
+        if (layout?.Layout.Id == LayoutInfo.FullId) layout = null;
+        if (ScreenLayout.Same(layout, f.Layout)) return;
+        // A new speed only changes how the next move looks: nothing was sent.
+        var speedOnly = layout is not null && f.Layout is not null && ScreenLayout.Same(layout, f.Layout with { TransitionMs = layout.TransitionMs });
+        f.Layout = layout;
+        if (speedOnly) { Touch(); return; }
+        NoteSend(screenId);
+        Touch();
+    }
+
+    /// <summary>The layout on a screen now (null: none).</summary>
+    public ScreenLayout? LayoutOn(string screenId) => _frames.GetValueOrDefault(screenId)?.Layout;
+
+    /// <summary>
+    /// The operator sent this terminal to the screen on its own: a layout without it there comes down, so what
+    /// was sent is what the audience sees (its box glides back to full screen if it had one).
+    /// </summary>
+    public void Showing(string screenId, string sourceKey)
+    {
+        if (!_frames.TryGetValue(screenId, out var f) || f.Layout is not { } layout || layout.Has(sourceKey)) return;
+        f.Layout = null;
+        Touch();
+    }
+
+    /// <summary>A layout in a screen's frame: each box with what its terminal shows now.</summary>
+    private ScreenLayout? FilledLayout(ScreenLayout? layout, LookScreen look)
+    {
+        if (layout is null) return null;
+        return layout with
+        {
+            Slots = layout.Slots.Select(s =>
+            {
+                if (s.SourceKey is not { } key || _sources.GetValueOrDefault(key) is not { Current: { } content } src) return s with { Item = null };
+                var layer = src.Definition.Layer;
+                if (!look.Shows(layer)) return s with { Item = null };
+                return s with { Item = new LayerItem(layer, key, src.Label, src.Section, content, true, 0) };
+            }).ToList(),
+        };
+    }
+
     // ---------- Screens ----------
 
     public void SetScreens(IEnumerable<ScreenInfo> screens)
@@ -272,6 +323,7 @@ public sealed class LiveState
 
         src.Routes[screenId] = RouteState.Live;
         if (src.Current is { } content) Place(screenId, src, content, follows: true);
+        Showing(screenId, key);
         NoteSend(screenId);
         Touch();
     }
@@ -301,6 +353,7 @@ public sealed class LiveState
         if (screen.OneTextSource && src.Definition.IsText)
             _frames[screenId].Items.RemoveAll(i => Sections.Get(i.Section).IsText);
         Place(screenId, src, src.Current, follows: false);
+        Showing(screenId, key);
         NoteSend(screenId);
         Touch();
     }
@@ -349,6 +402,7 @@ public sealed class LiveState
         f.Items.Clear();
         f.Props.Clear();
         f.Message = null;
+        f.Layout = null;
         NoteSend(screenId);
         Touch();
     }
@@ -364,7 +418,7 @@ public sealed class LiveState
             f.Items.Where(i => look.Shows(i.Layer)).OrderBy(i => i.Layer).ThenBy(i => i.Sequence).ToList(), Modes.Booth, Modes.Rehearsal,
             f.Props.Count > 0 && look.Shows(Layer.Props) ? f.Props.ToList() : null,
             look.Shows(Layer.Messages) ? f.Message : null,
-            look.Text, f.Breaker, f.Stinger, f.Cut);
+            look.Text, f.Breaker, f.Stinger, f.Cut, FilledLayout(f.Layout, look));
     }
 
     /// <summary>Everything on a screen, whatever the Look (for the operator's "On air now").</summary>
@@ -372,7 +426,8 @@ public sealed class LiveState
     {
         var f = _frames.GetValueOrDefault(screenId) ?? new FrameState();
         return new ScreenFrame(screenId, f.Master, f.Items.OrderBy(i => i.Layer).ThenBy(i => i.Sequence).ToList(), Modes.Booth, Modes.Rehearsal,
-            f.Props.Count > 0 ? f.Props.ToList() : null, f.Message, Breaker: f.Breaker, Stinger: f.Stinger, Cut: f.Cut);
+            f.Props.Count > 0 ? f.Props.ToList() : null, f.Message, Breaker: f.Breaker, Stinger: f.Stinger, Cut: f.Cut,
+            Layout: FilledLayout(f.Layout, new LookScreen(screenId, [])));
     }
 
     public LiveSnapshot Snapshot(IReadOnlyList<ClientInfo> clients) => new(
@@ -394,7 +449,7 @@ public sealed class LiveState
         SlideContent? Current, Dictionary<string, RouteState> Routes);
 
     public sealed record SavedFrame(string ScreenId, MasterMode Master, List<LayerItem> Items, List<PropInfo>? Props = null, MessageShow? Message = null,
-        BreakerShow? Breaker = null, BreakerShow? Stinger = null, long Cut = 0);
+        BreakerShow? Breaker = null, BreakerShow? Stinger = null, long Cut = 0, ScreenLayout? Layout = null);
 
     public sealed record Saved(List<SavedSource> Sources, List<SavedFrame> Frames, long Sequence, LiveModes? Modes = null, Look? Look = null);
 
@@ -402,7 +457,7 @@ public sealed class LiveState
         _sources.Values.Select(s => new SavedSource(s.Key, s.PcId, s.PcName, s.Section, s.UserName, s.Current,
             new Dictionary<string, RouteState>(s.Routes))).ToList(),
         _frames.Select(kv => new SavedFrame(kv.Key, kv.Value.Master, kv.Value.Items.ToList(), kv.Value.Props.ToList(), kv.Value.Message,
-            kv.Value.Breaker, kv.Value.Stinger, kv.Value.Cut)).ToList(),
+            kv.Value.Breaker, kv.Value.Stinger, kv.Value.Cut, kv.Value.Layout)).ToList(),
         _sequence,
         Modes,
         Look.Id == Look.NormalId ? null : Look);
@@ -430,6 +485,7 @@ public sealed class LiveState
             frame.Breaker = f.Breaker;
             frame.Stinger = f.Stinger;
             frame.Cut = f.Cut;
+            frame.Layout = Screen(f.ScreenId) is { Kind: not ScreenKind.Stage } ? f.Layout?.Clamped() : null;
         }
         _sequence = saved.Sequence;
         Look = saved.Look ?? Look.Normal;

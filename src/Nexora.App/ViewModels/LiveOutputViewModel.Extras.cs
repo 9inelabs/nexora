@@ -59,6 +59,7 @@ public sealed partial class LiveOutputViewModel
         OnPropertyChanged(nameof(TabLooks));
         OnPropertyChanged(nameof(TabMacros));
         OnPropertyChanged(nameof(TabBreakers));
+        OnPropertyChanged(nameof(TabLayouts));
     }
 
     [RelayCommand] private void ShowTab(string i) => ExtrasTab = int.Parse(i);

@@ -65,6 +65,7 @@ namespace Nexora.Core.Protocol;
 [JsonDerivedType(typeof(BreakerCommand), "breaker")]
 [JsonDerivedType(typeof(StingerCommand), "stinger")]
 [JsonDerivedType(typeof(SaveBreakers), "saveBreakers")]
+[JsonDerivedType(typeof(LayoutCommand), "layout")]
 [JsonDerivedType(typeof(SaveMediaBin), "saveMediaBin")]
 [JsonDerivedType(typeof(CameraCommand), "camera")]
 [JsonDerivedType(typeof(EngineCommand), "engineCommand")]
@@ -222,6 +223,9 @@ public sealed record BreakerCommand(string ScreenId, string? BreakerId) : Messag
 
 /// <summary>Makes a see-through breaker the screen's transition for every send (null: no transition).</summary>
 public sealed record StingerCommand(string ScreenId, string? BreakerId) : Message;
+
+/// <summary>Puts a multi-view layout up on a screen, with a terminal in each box (null: back to one picture).</summary>
+public sealed record LayoutCommand(string ScreenId, ScreenLayout? Layout) : Message;
 
 /// <summary>The breakers library.</summary>
 public sealed record SaveBreakers(IReadOnlyList<BreakerInfo> Breakers) : Message;
