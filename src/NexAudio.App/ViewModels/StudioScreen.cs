@@ -69,6 +69,7 @@ public sealed partial class StudioScreen : ObservableObject
         foreach (var p in Watched) OnPropertyChanged(p);
         RaiseUndo();
         RaiseMixer();
+        RaiseTakes();
         ApplyMixLevels();
     }
 
@@ -84,9 +85,9 @@ public sealed partial class StudioScreen : ObservableObject
     public bool IsEmpty => !IsOpen;
     public bool IsPlaying => _st.State == StudioState.Playing;
     /// <summary>While the desk records, Studio only takes markers.</summary>
-    public bool CanEdit => _st.State != StudioState.Closed && !IsRecording;
+    public bool CanEdit => _st.State != StudioState.Closed && !IsRecording && !_st.Recording;
     public bool CanRecord => _tape.Ready && !_tape.Playback && !IsRecording;
-    public bool ShowRecord => !_vm.StudioOnly && !IsRecording;
+    public bool ShowRecord => !_vm.StudioOnly && !IsRecording && !_st.Recording;
     public bool StudioOnly
     {
         get => _vm.StudioOnly;
@@ -255,7 +256,7 @@ public sealed partial class StudioScreen : ObservableObject
         var shownFolders = new HashSet<string>();
         TimelineClip ClipOf(StudioTrack t, StudioClip c, string laneId, string? name = null)
         {
-            var file = FileOf(dir, take, c.Source);
+            var file = c.File is { Length: > 0 } f ? Path.Combine(dir, f) : FileOf(dir, take, c.Source);
             if (file is not null) BuildPeaksLater(file);
             return new TimelineClip
             {
@@ -285,7 +286,17 @@ public sealed partial class StudioScreen : ObservableObject
             var lane = new TimelineLane { TrackId = t.Id, Colour = colour, Dim = !StudioGroups.Heard(s, t, anySolo) };
             foreach (var c in t.Clips) lane.Clips.Add(ClipOf(t, c, t.Id));
             data.Lanes.Add(lane);
-            rows.Add(new StudioTrackRow(t, colour, this) { InFolder = folder is not null, Link = StudioGroups.LinkOf(s, t.Id) });
+            rows.Add(new StudioTrackRow(t, colour, this) { InFolder = folder is not null, Link = StudioGroups.LinkOf(s, t.Id), TakeCount = t.Takes.Count, TakesOpen = t.TakesOpen });
+            // Its takes, in lanes under it: click one to pick it, Shift + drag along it to pick a part for the best take.
+            if (t.TakesOpen)
+                foreach (var k in t.Takes)
+                {
+                    var kid = TakeLane + t.Id + ":" + k.Id;
+                    var klane = new TimelineLane { TrackId = kid, Colour = colour, Summary = true, Dim = true };
+                    foreach (var c in k.Clips) klane.Clips.Add(ClipOf(t, c, kid, k.Name));
+                    data.Lanes.Add(klane);
+                    rows.Add(StudioTrackRow.ForTake(k, t, colour, folder is not null, this));
+                }
         }
         foreach (var m in s.Markers)
             data.Markers.Add(new TimelineMarker { Id = m.Id, Name = m.Name, At = m.Frame / (double)rate, Colour = MarkerColour(m.Kind) });
@@ -295,7 +306,7 @@ public sealed partial class StudioScreen : ObservableObject
         PruneSelection(s);
         RaiseEditing();
         BuildMixer(s);
-        if (SelectedTrack is null || (s.Track(SelectedTrack) is null && FolderOf(SelectedTrack) is null)) SelectedTrack = s.Tracks.FirstOrDefault()?.Id;
+        if (SelectedTrack is null || (s.Track(SelectedTrack) is null && FolderOf(SelectedTrack) is null && TakeOf(SelectedTrack) is null)) SelectedTrack = s.Tracks.FirstOrDefault()?.Id;
         BuildGroups(s);
         RaiseSelection();
     }
@@ -408,7 +419,7 @@ public sealed partial class StudioScreen : ObservableObject
         if (IsPlaying)
         {
             var t = _st.Position + (DateTime.UtcNow - _statusAt).TotalSeconds;
-            Playhead = Math.Min(t, _st.Length);
+            Playhead = _st.Recording ? t : Math.Min(t, _st.Length);
         }
         else if (IsRecording)
         {
@@ -533,6 +544,7 @@ public sealed partial class StudioScreen : ObservableObject
     {
         foreach (var r in Tracks) r.Selected = r.Id == SelectedTrack || _trackSet.Contains(r.Id);
         RaiseGroups();
+        RaiseTakes();
         _trackGain = Track?.GainDb ?? 0;
         _trackPan = (Track?.Pan ?? 0) * 100;
         foreach (var p in new[]
@@ -601,7 +613,7 @@ public sealed partial class StudioScreen : ObservableObject
     public string ClipTitle => Clip is { } c ? (c.Name.Length > 0 ? c.Name : Track?.Name ?? "") : "";
     public string ClipStart => Clip is { } c ? Timeline.Clock(c.Start / Rate) + "." + ((int)(c.Start / Rate * 1000 % 1000)).ToString("000", CultureInfo.InvariantCulture) : "";
     public string ClipLength => Clip is { } c ? Timeline.Clock(c.Length / Rate) : "";
-    public string ClipSource => Clip is { } c ? (FileOf(_st.Dir ?? "", Session, c.Source) is { } f ? Path.GetFileName(f) : "missing") : "";
+    public string ClipSource => Clip is { } c ? (c.File is { Length: > 0 } own ? Path.GetFileName(own) : FileOf(_st.Dir ?? "", Session, c.Source) is { } f ? Path.GetFileName(f) : "missing") : "";
     public string ClipGainText => Clip is { } c ? $"{c.GainDb:+0.0;−0.0;0.0} dB" : "";
     public string ClipFades => Clip is { } c ? (c.FadeIn == 0 && c.FadeOut == 0 ? "none" : $"in {c.FadeIn / Rate:0.00} s · out {c.FadeOut / Rate:0.00} s") : "";
 
@@ -719,7 +731,7 @@ public sealed partial class StudioTrackRow : ObservableObject
     public string Id { get; }
     public string Name { get; }
     public int Input { get; }
-    public string Sub => IsFolder ? FolderSub : _sub;
+    public string Sub => IsFolder || IsTake ? FolderSub : _sub;
     private readonly string _sub;
     private string FolderSub { get; init; } = "";
     public bool IsFolder { get; init; }
@@ -736,6 +748,27 @@ public sealed partial class StudioTrackRow : ObservableObject
     public IBrush LinkBack => Link is { } l && Color.TryParse(l.Colour, out var c) ? new SolidColorBrush(Color.FromArgb(l.On ? (byte)40 : (byte)16, c.R, c.G, c.B)) : Brushes.Transparent;
     public double LinkOpacity => Link is { On: false } ? 0.5 : 1;
     public bool SoloSafe { get; init; }
+    /// <summary>A take's row under its track.</summary>
+    public bool IsTake { get; init; }
+    public bool HasSolo => !IsTake && Editable;
+    public int TakeCount { get; init; }
+    public bool TakesOpen { get; init; }
+    public bool HasTakes => TakeCount > 0 && !IsTake;
+    public string TakesText => TakeCount == 1 ? "1 take" : $"{TakeCount} takes";
+
+    public static StudioTrackRow ForTake(StudioTake k, StudioTrack t, Color colour, bool inFolder, StudioScreen s)
+    {
+        var row = new StudioTrack { Id = StudioScreen.TakeLane + t.Id + ":" + k.Id, Name = k.Name, Input = -1 };
+        return new StudioTrackRow(row, colour, s)
+        {
+            IsTake = true,
+            InFolder = true,
+            FolderSub = k.Name == StudioTakes.Original ? "Before the takes" : "Take of " + t.Name,
+            Faint = 0.75,
+        };
+    }
+
+    public double Faint { get; init; } = 1;
     public bool Recording { get; }
     public bool Editable => !Recording;
     public IBrush Colour { get; }
@@ -748,6 +781,7 @@ public sealed partial class StudioTrackRow : ObservableObject
 
     [RelayCommand] private void Pick() => _s.Select(Id, null);
     [RelayCommand] private void ToggleOpen() => _s.ToggleFolder(this);
+    [RelayCommand] private void ToggleTakes() => _s.ToggleTakes(this);
 }
 
 public sealed partial class StudioMarkerRow(string id, string name, string kind, double at, StudioScreen s) : ObservableObject

@@ -98,6 +98,8 @@ public static class StudioTakes
                 t.Takes.Add(orig);
             }
             StudioTake? lastTake = null;
+            // Going round a loop, the last time round may be cut short by Stop: the last whole one plays.
+            var whole = r.Loops ? r.LoopTo - r.LoopFrom : 0;
             foreach (var (at, offset, length) in passes)
             {
                 var n = t.Takes.Count(k => k.Name != Original) + 1;
@@ -108,7 +110,7 @@ public static class StudioTakes
                     Start = at, Offset = offset, Length = length, FadeIn = StudioOps.EdgeFade(s), FadeOut = StudioOps.EdgeFade(s),
                 });
                 t.Takes.Add(take);
-                lastTake = take;
+                if (!r.Loops || length >= whole || lastTake is null) lastTake = take;
                 added++;
             }
             if (lastTake is not null) Use(s, t.Id, lastTake.Id);

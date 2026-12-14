@@ -98,6 +98,8 @@ public sealed partial class StudioScreen
         RangeFrom = from;
         RangeTo = to;
         RangeTracks = tracks;
+        // A stretch on one lane (a take's, say) picks that lane too, so its panel shows.
+        if (tracks.Count == 1) SelectedTrack = tracks[0];
         if (HasRange) SetClips([]);
         RaiseEditing();
     }
@@ -326,7 +328,7 @@ public sealed partial class StudioScreen
     private static readonly string[] EditingProps =
     [
         nameof(SelectedCount), nameof(HasClips), nameof(HasRange), nameof(RangeText), nameof(CanUndo), nameof(CanRedo), nameof(UndoTip), nameof(RedoTip),
-        nameof(HasSelection), nameof(CanCrossfade), nameof(SelectionText), nameof(SilenceTargetText), nameof(GroupTargetText), nameof(ClipGain), nameof(ClipGainValueText),
+        nameof(HasSelection), nameof(CanCrossfade), nameof(SelectionText), nameof(SilenceTargetText), nameof(GroupTargetText), nameof(CanUsePart), nameof(TakeTargetText), nameof(ClipGain), nameof(ClipGainValueText),
         nameof(FadeInMs), nameof(FadeOutMs), nameof(FadeInText), nameof(FadeOutText), nameof(FadeMaxMs), nameof(ClipMuted),
     ];
 

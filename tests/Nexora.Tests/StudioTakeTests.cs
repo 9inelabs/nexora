@@ -85,6 +85,12 @@ public class StudioTakeTests : IDisposable
         foreach (var k in t1.Takes.Skip(1).ToList()) Assert.True(StudioTakes.Delete(s, "t1", k.Id));
         Assert.Empty(t1.Takes);
         Assert.False(t1.TakesOpen);
+
+        // Stopped part way round: the short last time round is kept as a take, but the last whole one plays.
+        var s2 = Session();
+        StudioTakes.Place(s2, new StudioRecording("x", [(1, "x/01.wav", 96000L + 3 * 96000 + 60000)], 0, 0, 96000, 192000), n => "Ch " + n);
+        Assert.Equal(5, s2.Track("t1")!.Takes.Count);
+        Assert.Equal(288000, s2.Track("t1")!.Clips.Single(c => c.File is not null).Offset);
     }
 
     /// <summary>Records channels 1 to 3 (each a steady c / 10) and opens it in Studio.</summary>
@@ -148,6 +154,14 @@ public class StudioTakeTests : IDisposable
         var rr = new float[256];
         r.Render(5000, 256, l, rr);
         Assert.Equal(0.9f + 0.2f + 0.3f, l[200], 3);
+
+        // Exported to a USB stick and brought in elsewhere, the take comes too.
+        var usb = Path.Combine(_dir, "usb");
+        var exported = desk.Tape.Export([st.TakeId!], usb).Result.Single();
+        Assert.True(File.Exists(Path.Combine(exported, clip.File!)));
+        var brought = desk.Tape.Import(exported, "Copy");
+        var (bdir, _) = desk.Tape.Find(brought.Id)!.Value;
+        Assert.True(File.Exists(Path.Combine(bdir, clip.File!)));
 
         // Undo takes the take away again.
         desk.StudioOp("undo", _ => null);

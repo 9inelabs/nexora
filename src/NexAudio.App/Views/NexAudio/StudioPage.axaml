@@ -164,6 +164,28 @@
           <Button Classes="tp recon" Width="148" Command="{Binding StopRecordingCommand}" IsVisible="{Binding IsRecording}" ToolTip.Tip="Stop recording (everything is kept)">
             <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="stop" Width="13" Height="13" /><TextBlock Text="Stop recording" FontWeight="Bold" /></StackPanel>
           </Button>
+          <!-- Studio's own takes: record onto tracks of the open recording -->
+          <Button Classes="tp ghost" IsVisible="{Binding CanRecordTake}" ToolTip.Tip="Record a new take onto a track, hearing the rest of the session (punch in or loop a stretch)">
+            <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="record" Width="12" Height="12" Foreground="{StaticResource Live}" /><TextBlock Text="Take" FontWeight="Bold" /></StackPanel>
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <StackPanel Width="320" Spacing="8">
+                  <TextBlock Classes="h3" Text="Record a take" />
+                  <TextBlock Classes="faint small" TextWrapping="Wrap"
+                             Text="Plays the session where Studio plays (for the musician's headphones) and records the track's channel from the desk's input. Each recording becomes a take under the track; the last one plays, and you can use any part of any take." />
+                  <TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="{Binding TakeTargetText}" TextWrapping="Wrap" />
+                  <CheckBox IsChecked="{Binding TakePunch}" Content="Punch in and out on the picked stretch" />
+                  <CheckBox IsChecked="{Binding TakeLoop}" Content="Loop the picked stretch (a take each time round)" />
+                  <Button Classes="primary small" Command="{Binding RecordTakeCommand}" HorizontalAlignment="Right">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="record" Width="12" Height="12" /><TextBlock Text="Record take" /></StackPanel>
+                  </Button>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <Button Classes="tp recon" Width="120" Command="{Binding StopTakeCommand}" IsVisible="{Binding IsTakeRecording}" ToolTip.Tip="Stop: the takes are kept (Space)">
+            <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="stop" Width="13" Height="13" /><TextBlock Text="Stop take" FontWeight="Bold" /></StackPanel>
+          </Button>
         </StackPanel>
 
         <!-- The clock -->
@@ -317,6 +339,15 @@
       </Grid>
     </Border>
 
+    <!-- Studio is recording a take -->
+    <Border Grid.Row="2" Background="{StaticResource TintLive}" BorderBrush="{StaticResource Live}" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,8,0,0"
+            IsVisible="{Binding IsTakeRecording}">
+      <Grid ColumnDefinitions="Auto,10,*">
+        <Ellipse Width="9" Height="9" Fill="{StaticResource Live}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Foreground="{StaticResource Live}" FontWeight="SemiBold" Text="{Binding TakeRecordingText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
     <!-- BODY -->
     <Grid Grid.Row="3" Margin="0,8,0,0" ColumnDefinitions="*,10,300">
       <Grid RowDefinitions="*,Auto">
@@ -354,7 +385,7 @@
                   <ItemsControl ItemsSource="{Binding Tracks}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:StudioTrackRow">
-                        <Border Classes="trow" Classes.sel="{Binding Selected}" Classes.folder="{Binding IsFolder}" Tapped="TrackTapped">
+                        <Border Classes="trow" Classes.sel="{Binding Selected}" Classes.folder="{Binding IsFolder}" Tapped="TrackTapped" Opacity="{Binding Faint}">
                           <Grid ColumnDefinitions="6,10,*,6,Auto" Margin="{Binding Indent}">
                             <Border Background="{Binding Colour}" CornerRadius="3" Height="34" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
@@ -377,9 +408,11 @@
                                 </Border>
                                 <TextBlock IsVisible="{Binding SoloSafe}" FontSize="10" Foreground="{StaticResource Warn}" Text="solo safe" VerticalAlignment="Center"
                                            ToolTip.Tip="Stays heard when other tracks are soloed" />
+                                <ToggleButton Classes="chip" IsVisible="{Binding HasTakes}" IsChecked="{Binding TakesOpen, Mode=OneWay}" Command="{Binding ToggleTakesCommand}"
+                                              Content="{Binding TakesText}" Padding="5,0" MinHeight="0" FontSize="10" ToolTip.Tip="Show or hide this track's takes" />
                               </StackPanel>
                             </StackPanel>
-                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" IsVisible="{Binding Editable}">
+                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" IsVisible="{Binding HasSolo}">
                               <ToggleButton Classes="sm solo" IsChecked="{Binding Solo}" Content="S" ToolTip.Tip="Solo: hear only the soloed tracks (a folder's solo is for every track in it)" />
                               <ToggleButton Classes="sm mute" IsChecked="{Binding Mute}" Content="M" ToolTip.Tip="Mute in Studio (a folder's mute is for every track in it)" />
                             </StackPanel>
@@ -615,6 +648,20 @@
               <Slider Minimum="-60" Maximum="12" Value="{Binding FolderGain}" SmallChange="0.5" LargeChange="3" Margin="0,-8" />
               <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="Added to the level of every track in the folder. Its mute and solo are for them all too." />
               <Button Classes="ghost small" Command="{Binding RemoveFolderCommand}" Content="Remove folder (keep the tracks)" HorizontalAlignment="Left" />
+            </StackPanel>
+
+            <!-- The selected take -->
+            <StackPanel Spacing="6" IsVisible="{Binding HasTake}">
+              <TextBlock Classes="eyebrow" Text="TAKE" />
+              <TextBlock Classes="h3" Text="{Binding TakeTitle}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="faint small" Text="{Binding TakeSub}" TextWrapping="Wrap" />
+              <Button Classes="primary small" Command="{Binding UseTakeCommand}" Content="Use this take" HorizontalAlignment="Left"
+                      ToolTip.Tip="The whole take plays on the track, in place of what was there" />
+              <Button Classes="ghost small" Command="{Binding UsePartCommand}" IsEnabled="{Binding CanUsePart}" Content="Use the picked part" HorizontalAlignment="Left"
+                      ToolTip.Tip="Shift + drag along this take's lane to pick a part, then use it in the best take" />
+              <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap"
+                         Text="Best take: Shift + drag along a take's lane to pick the part you like, then Use the picked part. Do it for each part; the track plays the parts you chose, with short fades at each join." />
+              <Button Classes="ghost small" Command="{Binding DeleteTakeCommand}" Content="Delete take" HorizontalAlignment="Left" />
             </StackPanel>
 
             <!-- Link sets -->

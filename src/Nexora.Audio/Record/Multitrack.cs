@@ -609,6 +609,8 @@ public sealed class Multitrack : IDisposable
                 // The desk's settings at the start, so "Start from the desk" works on the other PC too.
                 var snapshot = Path.Combine(dir, Studio.StudioMix.SnapshotFile);
                 if (File.Exists(snapshot)) File.Copy(snapshot, Path.Combine(to, Studio.StudioMix.SnapshotFile), overwrite: true);
+                // Takes recorded in Studio, with their waveform overviews.
+                CopyFolder(Path.Combine(dir, Studio.StudioPlayer.TakesFolder), Path.Combine(to, Studio.StudioPlayer.TakesFolder));
                 written.Add(to);
             }
         }
@@ -735,8 +737,22 @@ public sealed class Multitrack : IDisposable
             if (File.Exists(snapshot)) File.Copy(snapshot, Path.Combine(dir, Studio.StudioMix.SnapshotFile), overwrite: true);
         }
         catch (Exception ex) { _log("Bringing in the desk settings: " + ex.Message); }
+        try { CopyFolder(Path.Combine(folder, Studio.StudioPlayer.TakesFolder), Path.Combine(dir, Studio.StudioPlayer.TakesFolder)); }
+        catch (Exception ex) { _log("Bringing in the Studio takes: " + ex.Message); }
         OnChanged();
         return take;
+    }
+
+    /// <summary>Copies a folder and everything in it (nothing when it is not there).</summary>
+    private static void CopyFolder(string from, string to)
+    {
+        if (!Directory.Exists(from)) return;
+        foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var dst = Path.Combine(to, Path.GetRelativePath(from, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+            File.Copy(f, dst, overwrite: true);
+        }
     }
 
     private (string Dir, Take Take)? FindTake(string id)
