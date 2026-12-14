@@ -68,14 +68,8 @@
                 <ToggleButton Classes="seg" IsChecked="{Binding BgVideo}" Content="Video" />
               </UniformGrid>
               <Grid ColumnDefinitions="*,8,*">
-                <Panel>
-                  <TextBox Classes="hex" Text="{Binding BackgroundColor}" />
-                  <Border Width="18" Height="18" CornerRadius="5" Margin="9,0,0,0" HorizontalAlignment="Left" Background="{Binding BackgroundBrush}" BorderBrush="{StaticResource Line2}" BorderThickness="1" />
-                </Panel>
-                <Panel Grid.Column="2" IsVisible="{Binding IsGradient}">
-                  <TextBox Classes="hex" Text="{Binding GradientTo}" />
-                  <Border Width="18" Height="18" CornerRadius="5" Margin="9,0,0,0" HorizontalAlignment="Left" Background="{Binding GradientBrush}" BorderBrush="{StaticResource Line2}" BorderThickness="1" />
-                </Panel>
+                <c:ColourField Colour="{Binding BackgroundColor}" />
+                <c:ColourField Grid.Column="2" IsVisible="{Binding IsGradient}" Colour="{Binding GradientTo}" />
               </Grid>
               <Grid ColumnDefinitions="90,*,40" IsVisible="{Binding IsGradient}">
                 <TextBlock Classes="flabel" Text="Angle" />
@@ -136,10 +130,7 @@
               <Grid ColumnDefinitions="84,*,8,108">
                 <TextBlock Classes="flabel" Text="Tint" />
                 <Slider Grid.Column="1" Minimum="0" Maximum="0.8" Value="{Binding Tint}" />
-                <Panel Grid.Column="3">
-                  <TextBox Classes="hex" Text="{Binding TintColor}" />
-                  <Border Width="18" Height="18" CornerRadius="5" Margin="9,0,0,0" HorizontalAlignment="Left" Background="{Binding TintBrush}" BorderBrush="{StaticResource Line2}" BorderThickness="1" />
-                </Panel>
+                <c:ColourField Grid.Column="3" Colour="{Binding TintColor}" />
               </Grid>
 
               <TextBlock Classes="sect" Text="FONT" />
@@ -174,26 +165,17 @@
               <TextBlock Classes="sect" Text="COLOUR AND EFFECTS" />
               <Grid ColumnDefinitions="90,*">
                 <TextBlock Classes="flabel" Text="Text" />
-                <Panel Grid.Column="1">
-                  <TextBox Classes="hex" Text="{Binding TextColor}" />
-                  <Border Width="18" Height="18" CornerRadius="5" Margin="9,0,0,0" HorizontalAlignment="Left" Background="{Binding TextBrush}" BorderBrush="{StaticResource Line2}" BorderThickness="1" />
-                </Panel>
+                <c:ColourField Grid.Column="1" Colour="{Binding TextColor}" />
               </Grid>
               <Grid ColumnDefinitions="84,*,8,108">
                 <TextBlock Classes="flabel" Text="Outline" />
                 <Slider Grid.Column="1" Minimum="0" Maximum="10" Value="{Binding OutlineWidth}" />
-                <Panel Grid.Column="3">
-                  <TextBox Classes="hex" Text="{Binding OutlineColor}" />
-                  <Border Width="18" Height="18" CornerRadius="5" Margin="9,0,0,0" HorizontalAlignment="Left" Background="{Binding OutlineBrush}" BorderBrush="{StaticResource Line2}" BorderThickness="1" />
-                </Panel>
+                <c:ColourField Grid.Column="3" Colour="{Binding OutlineColor}" />
               </Grid>
               <Grid ColumnDefinitions="84,*,8,108">
                 <TextBlock Classes="flabel" Text="Shadow blur" />
                 <Slider Grid.Column="1" Minimum="0" Maximum="40" Value="{Binding ShadowBlur}" />
-                <Panel Grid.Column="3">
-                  <TextBox Classes="hex" Text="{Binding ShadowColor}" />
-                  <Border Width="18" Height="18" CornerRadius="5" Margin="9,0,0,0" HorizontalAlignment="Left" Background="{Binding ShadowBrush}" BorderBrush="{StaticResource Line2}" BorderThickness="1" />
-                </Panel>
+                <c:ColourField Grid.Column="3" Colour="{Binding ShadowColor}" />
               </Grid>
               <Grid ColumnDefinitions="90,*,40">
                 <TextBlock Classes="flabel" Text="Shadow distance" />
@@ -205,10 +187,7 @@
                 <Grid ColumnDefinitions="84,*,8,108">
                   <TextBlock Classes="flabel" Text="Box see-through" />
                   <Slider Grid.Column="1" Minimum="0.1" Maximum="1" Value="{Binding BoxOpacity}" />
-                  <Panel Grid.Column="3">
-                    <TextBox Classes="hex" Text="{Binding BoxColor}" />
-                    <Border Width="18" Height="18" CornerRadius="5" Margin="9,0,0,0" HorizontalAlignment="Left" Background="{Binding BoxBrush}" BorderBrush="{StaticResource Line2}" BorderThickness="1" />
-                  </Panel>
+                  <c:ColourField Grid.Column="3" Colour="{Binding BoxColor}" />
                 </Grid>
                 <Grid ColumnDefinitions="90,*,40">
                   <TextBlock Classes="flabel" Text="Corners" />
@@ -260,10 +239,7 @@
               <Grid ColumnDefinitions="84,*,8,108">
                 <TextBlock Classes="flabel" Text="Size" />
                 <Slider Grid.Column="1" Minimum="16" Maximum="80" Value="{Binding RefFontSize}" />
-                <Panel Grid.Column="3">
-                  <TextBox Classes="hex" Text="{Binding RefColor}" />
-                  <Border Width="18" Height="18" CornerRadius="5" Margin="9,0,0,0" HorizontalAlignment="Left" Background="{Binding RefBrush}" BorderBrush="{StaticResource Line2}" BorderThickness="1" />
-                </Panel>
+                <c:ColourField Grid.Column="3" Colour="{Binding RefColor}" />
               </Grid>
               <StackPanel Orientation="Horizontal" Spacing="14" x:Name="RefOptions">
                 <CheckBox IsChecked="{Binding RefUppercase}" Content="Capitals" FontSize="13" />
@@ -277,10 +253,7 @@
                 <ToggleButton Classes="seg" IsChecked="{Binding NumInline}" Content="In line" />
                 <ToggleButton Classes="seg" IsChecked="{Binding NumHidden}" Content="Hidden" />
               </UniformGrid>
-              <Panel>
-                <TextBox Classes="hex" Text="{Binding VerseNumberColor}" />
-                <Border Width="18" Height="18" CornerRadius="5" Margin="9,0,0,0" HorizontalAlignment="Left" Background="{Binding NumberBrush}" BorderBrush="{StaticResource Line2}" BorderThickness="1" />
-              </Panel>
+              <c:ColourField Colour="{Binding VerseNumberColor}" />
 
               </StackPanel>
               <StackPanel Spacing="8" x:Name="TransitionSection">
