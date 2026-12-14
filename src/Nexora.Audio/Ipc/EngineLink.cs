@@ -776,8 +776,34 @@ public sealed class EngineServer : IDisposable
                 desk.StartRecording(m.Arg("name"), by, m.Data is { } names ? names.Deserialize<List<string>>() : null, m.Arg("session"));
                 return true;
             case "tape.stop":
-                if (desk.Tape.Recording) desk.Tape.StopRecording();
+                if (desk.Tape.Recording) desk.StopRecording();
                 else desk.Tape.Stop();
+                return true;
+
+            // Studio
+            case "studio.open":
+                desk.Studio.Open(m.Arg("id") ?? "");
+                return true;
+            case "studio.close":
+                desk.Studio.Close();
+                return true;
+            case "studio.play":
+                desk.Studio.Play();
+                return true;
+            case "studio.stop":
+                desk.Studio.Stop();
+                return true;
+            case "studio.seek":
+                desk.Studio.Seek(Dbl(m.Arg("seconds")));
+                return true;
+            case "studio.output":
+                desk.Studio.SetOutput(Int(m.Arg("left")));
+                return true;
+            case "studio.marker":
+                desk.StudioMarker(m.Arg("name") ?? "", m.Arg("kind") ?? "", m.Arg("seconds") is { Length: > 0 } sec ? Dbl(sec) : null);
+                return true;
+            case "studio.edit":
+                desk.StudioEdit(m.Arg("what") ?? "", m.Arg("id") ?? "", m.Arg("value") ?? "");
                 return true;
             case "tape.load":
                 desk.Tape.Load(m.Arg("id") ?? "");

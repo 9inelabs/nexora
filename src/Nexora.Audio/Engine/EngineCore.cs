@@ -22,6 +22,7 @@ public sealed class EngineCore
     private int[] _patch;
     private MixEngine? _mix;
     private Record.Multitrack? _tape;
+    private Studio.StudioPlayer? _studio;
     private readonly float[] _inPeak, _outPeak;
     private readonly int[] _inClip, _outClip;
     private double _tonePhase;
@@ -108,6 +109,13 @@ public sealed class EngineCore
         set => Volatile.Write(ref _tape, value);
     }
 
+    /// <summary>Studio's player: plays the open session on its own pair of outputs.</summary>
+    public Studio.StudioPlayer? Studio
+    {
+        get => Volatile.Read(ref _studio);
+        set => Volatile.Write(ref _studio, value);
+    }
+
     /// <summary>Runs once per driver buffer, on the audio thread.</summary>
     public void Process(int frames)
     {
@@ -134,6 +142,7 @@ public sealed class EngineCore
                 tape?.PreMix(In, frames);
                 mix.Process(In, Out, frames);
                 tape?.PostMix(mix, frames);
+                Volatile.Read(ref _studio)?.Process(Out, frames);
                 mixed = true;
             }
             catch (Exception ex)

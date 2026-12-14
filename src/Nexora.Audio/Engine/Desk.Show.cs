@@ -266,7 +266,7 @@ public sealed partial class Desk
                 break;
             case MacroAction.NextCue: GoCue(); break;
             case MacroAction.StartRecording: StartRecording(null, by); break;
-            case MacroAction.StopRecording: _tape.StopRecording(); break;
+            case MacroAction.StopRecording: StopRecording(); break;
             case MacroAction.PlaybackOn: _tape.SetPlayback(true); break;
             case MacroAction.LiveInputs: _tape.SetPlayback(false); break;
             case MacroAction.ClearSolo:
@@ -511,7 +511,29 @@ public sealed partial class Desk
         MixState m;
         lock (_gate) m = _mix;
         var names = m.Channels.Select((c, i) => c.Name.Length > 0 ? c.Name : screenNames?.ElementAtOrDefault(i) ?? "").ToList();
-        return _tape.StartRecording(name ?? "", by, n => n - 1 < names.Count && names[n - 1].Length > 0 ? names[n - 1] : $"Ch {n}", m.Channels.Count, session);
+        // The service comes first: Studio stops playing while the desk records.
+        _studio.Stop();
+        var take = _tape.StartRecording(name ?? "", by, n => n - 1 < names.Count && names[n - 1].Length > 0 ? names[n - 1] : $"Ch {n}", m.Channels.Count, session);
+        // The desk as it is now, beside the recording, so Studio can start its own mix from it.
+        try
+        {
+            if (_tape.Current is { } cur) File.WriteAllText(Path.Combine(cur.Dir, DeskSnapshotFile), m.ToJson());
+        }
+        catch (Exception ex) { _log("Saving the desk with the recording: " + ex.Message); }
+        return take;
+    }
+
+    /// <summary>The desk's mix when a recording started, saved beside it.</summary>
+    public const string DeskSnapshotFile = "desk-snapshot.json";
+
+    /// <summary>Stops recording, and opens the recording in Studio, ready to listen back and edit.</summary>
+    public void StopRecording()
+    {
+        var cur = _tape.Current;
+        _tape.StopRecording();
+        if (cur is null) return;
+        try { _studio.Open(cur.Value.Take.Id); }
+        catch (Exception ex) { _log("Opening the recording in Studio: " + ex.Message); }
     }
 
     /// <summary>Arms or disarms one channel (0 = every channel) for recording.</summary>
