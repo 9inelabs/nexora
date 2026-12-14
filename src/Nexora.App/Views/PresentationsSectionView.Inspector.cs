@@ -588,6 +588,26 @@ public sealed partial class PresentationsSectionView
             b.Click += (_, _) => set(c);
             wrap.Children.Add(b);
         }
+        // Any colour: the full colour panel, with the eyedropper. The choice applies when the panel closes.
+        var more = new Button
+        {
+            Width = 22, Height = 22, Padding = new Thickness(0), CornerRadius = new CornerRadius(5), Background = Res("Surface2"),
+            BorderBrush = Res("Line"), BorderThickness = new Thickness(1),
+            Content = new Icon { Kind = "palette", Width = 13, Height = 13 },
+        };
+        ToolTip.SetTip(more, "More colours and the eyedropper");
+        more.Click += (_, _) =>
+        {
+            var panel = new ColourPanel(current);
+            var fly = new Flyout { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft };
+            fly.Closed += (_, _) =>
+            {
+                panel.Remember();
+                if (!string.Equals(panel.Current, current, StringComparison.OrdinalIgnoreCase)) set(panel.Current);
+            };
+            fly.ShowAt(more);
+        };
+        wrap.Children.Add(more);
         var hex = new TextBox { Text = current ?? "", Watermark = "#RRGGBB", Width = 86, FontSize = 12 };
         TrackTyping(hex);
         void Commit()

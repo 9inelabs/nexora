@@ -161,10 +161,7 @@
             <TextBlock Grid.Row="2" Classes="flabel" Text="Comes in by" />
             <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{x:Static vm:LowerThirdsSectionViewModel.Animations}" SelectedItem="{Binding Animation}" HorizontalAlignment="Stretch" />
             <TextBlock Grid.Row="4" Classes="flabel" Text="Colour" />
-            <Panel Grid.Row="4" Grid.Column="1">
-              <TextBox Text="{Binding Accent}" FontFamily="{StaticResource FontMono}" Padding="34,5,8,5" />
-              <Border Width="18" Height="18" CornerRadius="5" Margin="9,0,0,0" HorizontalAlignment="Left" Background="{Binding AccentBrush}" BorderBrush="{StaticResource Line2}" BorderThickness="1" />
-            </Panel>
+            <c:ColourField Grid.Row="4" Grid.Column="1" Colour="{Binding Accent}" FontFamily="{StaticResource FontMono}" />
             <TextBlock Grid.Row="6" Classes="flabel" Text="Hide after" />
             <Grid Grid.Row="6" Grid.Column="1" ColumnDefinitions="*,50,Auto">
               <Slider Minimum="3" Maximum="30" Value="{Binding HideAfter}" IsEnabled="{Binding !Stay}" Margin="0,-8,0,-6" />
