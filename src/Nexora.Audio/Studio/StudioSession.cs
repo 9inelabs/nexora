@@ -21,6 +21,8 @@ public sealed class StudioSession
     public long Rev { get; set; }
     public List<StudioTrack> Tracks { get; set; } = [];
     public List<StudioMarker> Markers { get; set; } = [];
+    /// <summary>How long the recorded files are, in frames (how far a clip can be stretched).</summary>
+    public long SourceFrames { get; set; }
 
     /// <summary>Where the last clip ends, in frames.</summary>
     public long Length => Tracks.SelectMany(t => t.Clips).Select(c => c.End).DefaultIfEmpty(0).Max();
@@ -54,6 +56,7 @@ public sealed class StudioSession
                 Icon = look?.Icon ?? "",
                 Mute = tr.Input == 0,
             };
+            s.SourceFrames = Math.Max(s.SourceFrames, frames);
             if (frames > 0) t.Clips.Add(new StudioClip { Id = "c" + n, Source = tr.Input, Start = 0, Offset = 0, Length = frames, Name = tr.Name });
             s.Tracks.Add(t);
         }
@@ -99,6 +102,7 @@ public sealed class StudioSession
     {
         Tracks ??= [];
         Markers ??= [];
+        if (SourceFrames <= 0) SourceFrames = Tracks.SelectMany(t => t.Clips ?? []).Select(c => c.Offset + c.Length).DefaultIfEmpty(0).Max();
         foreach (var t in Tracks)
         {
             t.Clips ??= [];

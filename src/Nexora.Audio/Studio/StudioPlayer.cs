@@ -24,7 +24,10 @@ public sealed record StudioStatus(
     int OutputLeft,
     long Underruns,
     string? Note,
-    double SampleRate)
+    double SampleRate,
+    /// <summary>What Undo would take back ("Cut", "Move 3 clips"…), or null when there is nothing to undo.</summary>
+    string? UndoLabel = null,
+    string? RedoLabel = null)
 {
     public static StudioStatus Empty { get; } = new(StudioState.Closed, null, null, null, 0, 0, 0, -1, 0, null, 0);
 }
@@ -167,6 +170,9 @@ public sealed class StudioPlayer : IDisposable
             _dir = dir;
             _take = take;
             _session = session;
+            _undo.Clear();
+            _redo.Clear();
+            _mergeKey = null;
             Interlocked.Exchange(ref _position, 0);
             _note = null;
         }
@@ -281,11 +287,18 @@ public sealed class StudioPlayer : IDisposable
         }
     }
 
+    private const int MaxUndo = 200;
+    private readonly List<(StudioSession Session, string Label)> _undo = [];
+    private readonly List<(StudioSession Session, string Label)> _redo = [];
+    private string? _mergeKey;
+    private DateTime _mergeAt;
+
     /// <summary>
-    /// Changes the open session (a track's level, a marker). The change is saved beside the recording, reaches the
-    /// sound within a few milliseconds, and the screens read the session again.
+    /// Makes one change to the session, saves it and plays it from the next block. <paramref name="label"/> is what
+    /// Undo will say. Changes with the same <paramref name="merge"/> key less than two seconds apart (a level slider
+    /// being dragged) make one undo step.
     /// </summary>
-    public void Edit(Func<StudioSession, bool> change)
+    public void Edit(Func<StudioSession, bool> change, string label = "Change", string? merge = null)
     {
         StudioSession copy;
         string dir;
@@ -294,10 +307,49 @@ public sealed class StudioPlayer : IDisposable
             if (_session is null || _dir is null) throw new InvalidOperationException("Open a recording in Studio first.");
             copy = _session.Copy();
             if (!change(copy)) return;
+            var now = DateTime.UtcNow;
+            if (merge is null || merge != _mergeKey || now - _mergeAt > TimeSpan.FromSeconds(2) || _undo.Count == 0)
+            {
+                _undo.Add((_session, label));
+                if (_undo.Count > MaxUndo) _undo.RemoveAt(0);
+            }
+            _mergeKey = merge;
+            _mergeAt = now;
+            _redo.Clear();
             copy.Rev = _session.Rev + 1;
             _session = copy;
             dir = _dir;
         }
+        Commit(copy, dir);
+    }
+
+    /// <summary>Takes the last change back. False when there is nothing to undo.</summary>
+    public bool Undo() => Step(_undo, _redo);
+
+    public bool Redo() => Step(_redo, _undo);
+
+    private bool Step(List<(StudioSession Session, string Label)> from, List<(StudioSession Session, string Label)> to)
+    {
+        StudioSession next;
+        string dir;
+        lock (_gate)
+        {
+            if (_session is null || _dir is null || from.Count == 0) return false;
+            var (s, label) = from[^1];
+            from.RemoveAt(from.Count - 1);
+            to.Add((_session, label));
+            next = s.Copy();
+            next.Rev = _session.Rev + 1;
+            _session = next;
+            _mergeKey = null;
+            dir = _dir;
+        }
+        Commit(next, dir);
+        return true;
+    }
+
+    private void Commit(StudioSession copy, string dir)
+    {
         try { copy.Save(dir); }
         catch (Exception ex)
         {
@@ -332,7 +384,8 @@ public sealed class StudioPlayer : IDisposable
                 var v = _voice;
                 var pos = v is not null ? Math.Min(v.Position, v.Length) : Interlocked.Read(ref _position);
                 return new StudioStatus(v is null ? StudioState.Stopped : StudioState.Playing, _take?.Id, _take?.Name, _dir, _session.Rev,
-                    pos / rate, _session.Length / rate, _outLeft, v?.Underruns ?? 0, _note, _rate);
+                    pos / rate, _session.Length / rate, _outLeft, v?.Underruns ?? 0, _note, _rate,
+                    _undo.Count > 0 ? _undo[^1].Label : null, _redo.Count > 0 ? _redo[^1].Label : null);
             }
         }
     }

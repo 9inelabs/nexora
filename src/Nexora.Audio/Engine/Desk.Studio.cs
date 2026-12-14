@@ -28,7 +28,7 @@ public sealed partial class Desk
             s.Markers.Add(new StudioMarker { Id = NewId("m", s.Markers.Select(x => x.Id)), Name = label, Frame = frame, Kind = kind ?? "" });
             s.Markers.Sort((a, b) => a.Frame.CompareTo(b.Frame));
             return true;
-        });
+        }, "Add marker");
     }
 
     /// <summary>
@@ -61,8 +61,105 @@ public sealed partial class Desk
                 case "mute.clear": foreach (var x in s.Tracks) x.Mute = false; return true;
                 default: return false;
             }
-        });
+        }, EditLabel(what), what is "track.gain" or "track.pan" ? what + ":" + id : null);
     }
+
+    private static string EditLabel(string what) => what switch
+    {
+        "track.mute" => "Mute",
+        "track.solo" => "Solo",
+        "track.gain" => "Track level",
+        "track.pan" => "Pan",
+        "track.name" => "Rename track",
+        "marker.name" => "Rename marker",
+        "marker.move" => "Move marker",
+        "marker.delete" => "Remove marker",
+        "solo.clear" => "Solos off",
+        "mute.clear" => "Mutes off",
+        _ => "Change",
+    };
+
+    /// <summary>
+    /// A clip edit from the Studio screen. <paramref name="op"/>: split, move, trim.start, trim.end, fades, gain,
+    /// mute, crossfade, delete, delete.range, strip.silence, undo, redo. Times are in seconds; clips and tracks are
+    /// comma-separated ids.
+    /// </summary>
+    public void StudioOp(string op, Func<string, string?> arg)
+    {
+        if (_tape.Recording) throw new InvalidOperationException("The desk is recording. Studio edits again when the recording stops.");
+        if (op == "undo")
+        {
+            if (!_studio.Undo()) throw new InvalidOperationException("Nothing to undo.");
+            return;
+        }
+        if (op == "redo")
+        {
+            if (!_studio.Redo()) throw new InvalidOperationException("Nothing to redo.");
+            return;
+        }
+        var clips = Ids(arg("clips"));
+        var tracks = Ids(arg("tracks"));
+        var rate = _studio.Session?.SampleRate is > 0 and var sr ? sr : 48000;
+        long F(string name) => (long)Math.Round(Num(arg(name) ?? "0") * rate);
+        var n = clips.Count;
+        string Many(string one) => n > 1 ? $"{one} {n} clips" : one;
+        switch (op)
+        {
+            case "split":
+                _studio.Edit(s => StudioOps.Split(s, F("at"), clips, tracks), "Cut");
+                break;
+            case "move":
+                _studio.Edit(s => StudioOps.Move(s, clips, F("delta"), arg("to")), Many("Move"));
+                break;
+            case "trim.start":
+                _studio.Edit(s => StudioOps.TrimStart(s, arg("clip") ?? "", F("at")), "Trim");
+                break;
+            case "trim.end":
+                _studio.Edit(s => StudioOps.TrimEnd(s, arg("clip") ?? "", F("at")), "Trim");
+                break;
+            case "fades":
+                _studio.Edit(s => StudioOps.SetFades(s, arg("clip") ?? "",
+                    arg("in") is { Length: > 0 } ? F("in") : null, arg("out") is { Length: > 0 } ? F("out") : null), "Fade", "fade:" + arg("clip"));
+                break;
+            case "gain":
+                _studio.Edit(s => StudioOps.SetGain(s, clips, Num(arg("db") ?? "0")), "Clip level", "clipgain:" + arg("clips"));
+                break;
+            case "mute":
+                _studio.Edit(s => StudioOps.SetMute(s, clips, Bool(arg("on") ?? "")), Bool(arg("on") ?? "") ? Many("Mute") : Many("Unmute"));
+                break;
+            case "crossfade":
+                _studio.Edit(s => StudioOps.Crossfade(s, arg("clip") ?? "", F("length")), "Crossfade");
+                break;
+            case "delete":
+                _studio.Edit(s => StudioOps.Delete(s, clips), Many("Delete"));
+                break;
+            case "delete.range":
+                var close = Bool(arg("close") ?? "");
+                _studio.Edit(s => StudioOps.DeleteRange(s, F("from"), F("to"), tracks, close), close ? "Delete and close gap" : "Delete part");
+                break;
+            case "strip.silence":
+                var dir = _studio.Status.Dir ?? "";
+                var take = _studio.Status.TakeId is { } tid ? _tape.Find(tid)?.Take : null;
+                byte[]? PeaksFor(int source)
+                {
+                    var tr = take?.Tracks.FirstOrDefault(t => t.Input == source);
+                    if (tr is null) return null;
+                    var wav = Nexora.Audio.Record.Multitrack.TrackPath(dir, tr);
+                    if (Peaks.NeedsBuilding(wav)) Peaks.Build(wav, CancellationToken.None);
+                    return Peaks.Read(wav);
+                }
+                _studio.Edit(s => StudioOps.StripSilence(s, tracks, PeaksFor,
+                    arg("threshold") is { Length: > 0 } th ? Num(th) : -45,
+                    arg("min") is { Length: > 0 } mn ? Num(mn) : 1.0,
+                    arg("pad") is { Length: > 0 } pd ? Num(pd) : 0.15), "Strip silence");
+                break;
+            default:
+                throw new InvalidOperationException("Studio does not know the edit \"" + op + "\".");
+        }
+    }
+
+    private static HashSet<string> Ids(string? v) =>
+        (v ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
 
     private static string Trim(string v, int max) => v.Trim()[..Math.Min(max, v.Trim().Length)];
     private static bool Bool(string v) => v is "1" or "true" or "True";

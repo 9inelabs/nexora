@@ -805,6 +805,9 @@ public sealed class EngineServer : IDisposable
             case "studio.edit":
                 desk.StudioEdit(m.Arg("what") ?? "", m.Arg("id") ?? "", m.Arg("value") ?? "");
                 return true;
+            case "studio.op":
+                desk.StudioOp(m.Arg("op") ?? "", m.Arg);
+                return true;
             case "tape.load":
                 desk.Tape.Load(m.Arg("id") ?? "");
                 return true;
