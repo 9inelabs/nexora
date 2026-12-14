@@ -320,6 +320,35 @@ public sealed partial class Desk
             punch ? F("in") : -1, punch ? F("out") : -1, loop ? F("in") : -1, loop ? F("out") : -1);
     }
 
+    /// <summary>
+    /// Bounces the open session: what (mix, tracks, folders, markers, aligned), from and to in seconds (empty for the
+    /// whole session), format (pcm24 or float32), target (LUFS, empty to leave it as mixed), folder (empty for a new
+    /// folder under Bounces beside the recordings).
+    /// </summary>
+    public void StudioBounce(Func<string, string?> arg)
+    {
+        if (_tape.Recording) throw new InvalidOperationException("The desk is recording. Bounce when the recording stops.");
+        var s = _studio.Session ?? throw new InvalidOperationException("Open a recording in Studio first.");
+        var rate = s.SampleRate > 0 ? s.SampleRate : 48000;
+        var what = arg("what") switch
+        {
+            "tracks" => BounceWhat.TrackStems,
+            "folders" => BounceWhat.FolderStems,
+            "markers" => BounceWhat.Markers,
+            "aligned" => BounceWhat.Aligned,
+            _ => BounceWhat.Mix,
+        };
+        var whole = arg("from") is not { Length: > 0 } || arg("to") is not { Length: > 0 };
+        var from = whole ? 0 : (long)Math.Round(Math.Max(0, Num(arg("from")!)) * rate);
+        var to = whole ? s.Length : Math.Min(s.Length, (long)Math.Round(Num(arg("to")!) * rate));
+        double? target = arg("target") is { Length: > 0 } t ? Math.Clamp(Num(t), -40, -5) : null;
+        var folder = arg("folder") is { Length: > 0 } f ? f
+            : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_tape.Folder).TrimEnd(Path.DirectorySeparatorChar)) ?? _dir, "Bounces",
+                Nexora.Audio.Record.Multitrack.SafeName($"{(s.Name.Length > 0 ? s.Name : "Studio")} {DateTime.Now:yyyy-MM-dd HH.mm.ss}"));
+        var format = arg("format") == "float32" ? Nexora.Audio.Record.RecordFormat.Float32 : Nexora.Audio.Record.RecordFormat.Pcm24;
+        _studio.Bounce(new BounceOptions(what, from, to, format, target, folder));
+    }
+
     /// <summary>With Studio's own mix, a track's level and pan are its mix channel's fader and pan.</summary>
     private static void MirrorToMix(StudioSession s, StudioTrack t)
     {

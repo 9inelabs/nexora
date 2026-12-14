@@ -796,6 +796,12 @@ public sealed class EngineServer : IDisposable
             case "studio.record":
                 desk.StudioRecord(m.Arg);
                 return true;
+            case "studio.bounce":
+                desk.StudioBounce(m.Arg);
+                return true;
+            case "studio.bounce.cancel":
+                desk.Studio.CancelBounce();
+                return true;
             case "studio.seek":
                 desk.Studio.Seek(Dbl(m.Arg("seconds")));
                 return true;

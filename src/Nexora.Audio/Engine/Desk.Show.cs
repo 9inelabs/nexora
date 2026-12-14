@@ -513,6 +513,7 @@ public sealed partial class Desk
         var names = m.Channels.Select((c, i) => c.Name.Length > 0 ? c.Name : screenNames?.ElementAtOrDefault(i) ?? "").ToList();
         // The service comes first: Studio stops playing while the desk records.
         _studio.Stop();
+        _studio.CancelBounce();
         var take = _tape.StartRecording(name ?? "", by, n => n - 1 < names.Count && names[n - 1].Length > 0 ? names[n - 1] : $"Ch {n}", m.Channels.Count, session);
         // The desk as it is now, beside the recording, so Studio can start its own mix from it.
         try

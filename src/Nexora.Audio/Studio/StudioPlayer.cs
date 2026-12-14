@@ -39,7 +39,12 @@ public sealed record StudioStatus(
     /// <summary>While Studio records: the channels being recorded.</summary>
     int[]? RecordingInputs = null,
     /// <summary>While Studio records with a loop: which time round it is on (from 1).</summary>
-    int Pass = 0)
+    int Pass = 0,
+    /// <summary>A bounce going on: how far (0 to 1), or -1 when none.</summary>
+    double Bounce = -1,
+    /// <summary>The folder the last bounce wrote to, and the files, for the screen to show.</summary>
+    string? BounceFolder = null,
+    string[]? BounceFiles = null)
 {
     public static StudioStatus Empty { get; } = new(StudioState.Closed, null, null, null, 0, 0, 0, -1, 0, null, 0);
 }
@@ -393,6 +398,88 @@ public sealed class StudioPlayer : IDisposable
         Changed?.Invoke();
     }
 
+    // ---- Bounce -----------------------------------------------------------------------------------
+
+    private CancellationTokenSource? _bounce;
+    private volatile float _bounceProgress;
+    private string? _bounceFolder;
+    private string[]? _bounceFiles;
+
+    public bool IsBouncing => _bounce is not null;
+
+    /// <summary>
+    /// Bounces the open session to files in the background (faster than real time, below the desk's priority).
+    /// Progress shows in <see cref="Status"/>; the result goes in its note.
+    /// </summary>
+    public void Bounce(BounceOptions o)
+    {
+        StudioSession s;
+        string dir;
+        Take take;
+        lock (_gate)
+        {
+            if (_session is null || _dir is null || _take is null) throw new InvalidOperationException("Open a recording in Studio first.");
+            if (_bounce is not null) throw new InvalidOperationException("A bounce is already going.");
+            s = _session.Copy();
+            dir = _dir;
+            take = _take;
+            _bounce = new CancellationTokenSource();
+            _bounceProgress = 0;
+            _note = null;
+        }
+        if (_tape.Recording)
+        {
+            _bounce = null;
+            throw new InvalidOperationException("The desk is recording. Bounce when the recording stops.");
+        }
+        var ct = _bounce.Token;
+        var t = new Thread(() =>
+        {
+            string note;
+            try
+            {
+                var r = StudioBounce.Run(dir, take, s, o, MakeMix, Multitrack.SafeName, p => _bounceProgress = (float)p, ct);
+                _bounceFolder = o.Folder;
+                _bounceFiles = r.Files.Select(Path.GetFileName).OfType<string>().ToArray();
+                note = (r.Files.Count == 1 ? $"Bounced to {r.Files[0]}" : $"Bounced {r.Files.Count} files to {o.Folder}") +
+                       (double.IsFinite(r.Lufs) ? $" ({r.Lufs:0.0} LUFS, peak {r.TruePeak:0.0} dBTP)." : ".");
+            }
+            catch (OperationCanceledException) { note = "The bounce was stopped. Files finished before it stopped are kept."; }
+            catch (Exception ex) { note = "The bounce stopped: " + ex.Message; }
+            lock (_gate)
+            {
+                _note = note;
+                _bounce = null;
+            }
+            _log(note);
+            Changed?.Invoke();
+        }) { IsBackground = true, Name = "NEX-Audio Studio bounce", Priority = ThreadPriority.BelowNormal };
+        t.Start();
+        Changed?.Invoke();
+    }
+
+    public void CancelBounce() => _bounce?.Cancel();
+
+    /// <summary>A fresh copy of Studio's mixer for the session (for a bounce), with its own plug-ins, closed after.</summary>
+    private (MixEngine? Mix, Action Done) MakeMix(StudioSession s)
+    {
+        if (s.Mix is not { Length: > 0 } json || MixState.FromJson(json) is not { } m) return (null, () => { });
+        var rate = StudioOps.Rate(s);
+        var made = new List<Processor>();
+        var mix = new MixEngine(Math.Max(MixState.ChannelCount, s.Tracks.Select(t => t.Input).DefaultIfEmpty(0).Max()), MixState.OutputCount, BlockFrames, rate,
+            item =>
+            {
+                var p = _plugins?.Invoke(item, rate, BlockFrames);
+                if (p is not null) made.Add(p);
+                return p;
+            });
+        mix.Load(m);
+        return (mix, () =>
+        {
+            foreach (var p in made) (p as IDisposable)?.Dispose();
+        });
+    }
+
     public const string TakesFolder = "studio-takes";
 
     /// <summary>The recording has stopped: its files are finished and its takes go into the session (one undo step).</summary>
@@ -590,7 +677,8 @@ public sealed class StudioPlayer : IDisposable
                     pos / rate, _session.Length / rate, _outLeft, v?.Underruns ?? 0, _note, _rate,
                     _undo.Count > 0 ? _undo[^1].Label : null, _redo.Count > 0 ? _redo[^1].Label : null,
                     _session.Mix is { Length: > 0 }, v is null ? null : (float[])v.Renderer.Levels.Clone(),
-                    v?.Rec is not null, v?.Rec?.Inputs, v?.Rec is not null && v.Loops ? v.Pass : 0);
+                    v?.Rec is not null, v?.Rec?.Inputs, v?.Rec is not null && v.Loops ? v.Pass : 0,
+                    _bounce is not null ? _bounceProgress : -1, _bounceFolder, _bounceFiles);
             }
         }
     }
