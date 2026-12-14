@@ -70,7 +70,7 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,Auto,*" DataContext="{Binding Studio}" x:DataType="vm:StudioScreen">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" DataContext="{Binding Studio}" x:DataType="vm:StudioScreen">
 
     <!-- TOOLBAR -->
     <Border Classes="card" Padding="12,10">
@@ -183,8 +183,76 @@
       </Grid>
     </Border>
 
+    <!-- EDITING -->
+    <Border Grid.Row="1" Classes="card" Padding="10,6" Margin="0,8,0,0" IsVisible="{Binding CanEdit}">
+      <Grid ColumnDefinitions="Auto,12,Auto,12,Auto,12,*">
+        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <Button Classes="ghost small" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{Binding UndoTip}">
+            <StackPanel Orientation="Horizontal" Spacing="5"><c:Icon Kind="restart" Width="12" Height="12" /><TextBlock Text="Undo" /></StackPanel>
+          </Button>
+          <Button Classes="ghost small" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="{Binding RedoTip}" Content="Redo" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <TextBlock Classes="eyebrow" FontSize="9.5" Text="DRAG TO" VerticalAlignment="Center" Margin="0,0,2,0" />
+          <ToggleButton Classes="small" IsChecked="{Binding MoveTool}" Content="Move clips"
+                        ToolTip.Tip="Drag a clip to move it, its edges to trim, the white squares on a picked clip to fade" />
+          <ToggleButton Classes="small" IsChecked="{Binding RangeTool}" Content="Pick a stretch"
+                        ToolTip.Tip="Drag across tracks to pick a stretch of time, to delete or cut out (R). Shift + drag does this too." />
+          <ToggleButton Classes="small" IsChecked="{Binding Snap}" Content="Snap" Margin="6,0,0,0"
+                        ToolTip.Tip="Edges and moves snap to markers, other clips and the playhead. Hold Alt while dragging to place freely." />
+        </StackPanel>
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <Button Classes="ghost small" Command="{Binding CutCommand}"
+                  ToolTip.Tip="Cut (S): the picked clips at the playhead, the picked stretch at both ends, or with nothing picked every track at the playhead">
+            <StackPanel Orientation="Horizontal" Spacing="5"><TextBlock Text="Cut" /><Border Background="{StaticResource Surface3}" CornerRadius="4" Padding="4,0"><TextBlock Classes="mono" FontSize="10" Text="S" /></Border></StackPanel>
+          </Button>
+          <Button Classes="ghost small" Command="{Binding DeleteCommand}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Remove the picked clips or stretch (Delete)" Content="Delete" />
+          <Button Classes="ghost small" Command="{Binding CloseGapCommand}" IsEnabled="{Binding HasRange}"
+                  ToolTip.Tip="Take the picked stretch out and move everything after it up (Shift + Delete). Markers after it move too." Content="Delete and close gap" />
+          <Button Classes="ghost small" Command="{Binding ToggleClipMuteCommand}" IsEnabled="{Binding HasClips}" ToolTip.Tip="Mute or unmute the picked clips" Content="Mute clip" />
+          <Button Classes="ghost small" IsEnabled="{Binding CanCrossfade}" ToolTip.Tip="Blend the picked clip into the next one on its track">
+            <TextBlock Text="Crossfade…" />
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <StackPanel Width="260" Spacing="8">
+                  <TextBlock Classes="h3" Text="Crossfade" />
+                  <TextBlock Classes="faint small" TextWrapping="Wrap" Text="Blends the end of the picked clip into the start of the next one on its track, so the join cannot be heard. 0 takes a crossfade away." />
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="k" Text="Length" /><TextBlock Grid.Column="1" Classes="v" Text="{Binding CrossfadeMs, StringFormat={}{0:0} ms}" /></Grid>
+                  <Slider Minimum="0" Maximum="2000" Value="{Binding CrossfadeMs}" SmallChange="5" LargeChange="50" />
+                  <Button Classes="primary small" Command="{Binding CrossfadeCommand}" Content="Crossfade" HorizontalAlignment="Right" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <Button Classes="ghost small" ToolTip.Tip="Cut the quiet stretches out of tracks, leaving the sound where it was">
+            <TextBlock Text="Strip silence…" />
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <StackPanel Width="300" Spacing="8">
+                  <TextBlock Classes="h3" Text="Strip silence" />
+                  <TextBlock Classes="faint small" TextWrapping="Wrap" Text="Cuts the quiet stretches out of the tracks, for example a mic left open between songs. The sound left keeps its place, with a short fade either side." />
+                  <TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="{Binding SilenceTargetText}" TextWrapping="Wrap" />
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="k" Text="Quieter than" /><TextBlock Grid.Column="1" Classes="v" Text="{Binding SilenceDbText}" /></Grid>
+                  <Slider Minimum="-70" Maximum="-20" Value="{Binding SilenceDb}" SmallChange="1" LargeChange="5" />
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="k" Text="For at least" /><TextBlock Grid.Column="1" Classes="v" Text="{Binding SilenceMinText}" /></Grid>
+                  <Slider Minimum="0.2" Maximum="10" Value="{Binding SilenceMin}" SmallChange="0.1" LargeChange="1" />
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="k" Text="Keep either side" /><TextBlock Grid.Column="1" Classes="v" Text="{Binding SilencePadText}" /></Grid>
+                  <Slider Minimum="0" Maximum="1" Value="{Binding SilencePad}" SmallChange="0.01" LargeChange="0.1" />
+                  <Button Classes="primary small" Command="{Binding StripSilenceCommand}" Content="Strip silence" HorizontalAlignment="Right" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
+        <Grid Grid.Column="6" ColumnDefinitions="*,Auto">
+          <TextBlock Classes="faint" FontSize="11.5" Text="{Binding SelectionText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" HorizontalAlignment="Right" />
+          <Button Grid.Column="1" Classes="ghost small" Command="{Binding ClearSelectionCommand}" IsVisible="{Binding HasSelection}" Margin="6,0,0,0" Content="Clear" ToolTip.Tip="Pick nothing (Esc)" />
+        </Grid>
+      </Grid>
+    </Border>
+
     <!-- The desk is recording: Studio only takes markers -->
-    <Border Grid.Row="1" Background="{StaticResource TintLive}" BorderBrush="{StaticResource Live}" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,8,0,0"
+    <Border Grid.Row="2" Background="{StaticResource TintLive}" BorderBrush="{StaticResource Live}" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,8,0,0"
             IsVisible="{Binding IsRecording}">
       <Grid ColumnDefinitions="Auto,10,*">
         <Ellipse Width="9" Height="9" Fill="{StaticResource Live}" VerticalAlignment="Center" />
@@ -193,7 +261,7 @@
     </Border>
 
     <!-- BODY -->
-    <Grid Grid.Row="2" Margin="0,8,0,0" ColumnDefinitions="*,10,300">
+    <Grid Grid.Row="3" Margin="0,8,0,0" ColumnDefinitions="*,10,300">
       <Border Classes="card" Padding="0" ClipToBounds="True">
         <Panel>
           <!-- Nothing open yet -->
@@ -247,7 +315,9 @@
                 </Border>
                 <nc:Timeline Grid.Column="1" x:Name="Lanes" Part="Lanes" Data="{Binding Data}" PxPerSecond="{Binding PxPerSecond}" ScrollSeconds="{Binding ScrollSeconds}"
                              Revision="{Binding Revision}" IsRecording="{Binding IsRecording}" SelectedClip="{Binding SelectedClip}" SelectedTrack="{Binding SelectedTrack}"
-                             LaneHeight="{Binding LaneHeight}" VerticalAlignment="Top" />
+                             LaneHeight="{Binding LaneHeight}" VerticalAlignment="Top" Editable="{Binding CanEdit}" SelectedClips="{Binding SelectedClips}"
+                             RangeFrom="{Binding RangeFrom}" RangeTo="{Binding RangeTo}" RangeTracks="{Binding RangeTracks}" RangeTool="{Binding RangeTool}" Snap="{Binding Snap}"
+                             Playhead="{Binding Playhead}" />
               </Grid>
             </ScrollViewer>
             <!-- The playhead over the ruler and the lanes -->
@@ -267,7 +337,7 @@
       <!-- DETAILS -->
       <Border Grid.Column="2" Classes="card" Padding="16">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <StackPanel Spacing="8">
+          <StackPanel Spacing="8" Margin="0,0,14,0">
             <!-- While recording -->
             <StackPanel Spacing="6" IsVisible="{Binding IsRecording}">
               <TextBlock Classes="eyebrow" Text="THIS RECORDING" Foreground="{StaticResource Live}" />
@@ -305,13 +375,24 @@
             <StackPanel Spacing="4" IsVisible="{Binding HasClip}" Margin="0,8,0,0">
               <TextBlock Classes="eyebrow" Text="CLIP" />
               <TextBlock FontWeight="SemiBold" Text="{Binding ClipTitle}" TextTrimming="CharacterEllipsis" />
-              <Grid ColumnDefinitions="*,Auto" RowDefinitions="26,26,26,26,26">
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="24,24,24">
                 <TextBlock Classes="k" Text="Starts" /><TextBlock Grid.Column="1" Classes="v" Text="{Binding ClipStart}" />
                 <TextBlock Grid.Row="1" Classes="k" Text="Length" /><TextBlock Grid.Row="1" Grid.Column="1" Classes="v" Text="{Binding ClipLength}" />
-                <TextBlock Grid.Row="2" Classes="k" Text="Clip gain" /><TextBlock Grid.Row="2" Grid.Column="1" Classes="v" Text="{Binding ClipGainText}" />
-                <TextBlock Grid.Row="3" Classes="k" Text="Fades" /><TextBlock Grid.Row="3" Grid.Column="1" Classes="v" Text="{Binding ClipFades}" />
-                <TextBlock Grid.Row="4" Classes="k" Text="File" /><TextBlock Grid.Row="4" Grid.Column="1" Classes="v" FontSize="10.5" Text="{Binding ClipSource}" MaxWidth="170" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Row="2" Classes="k" Text="File" /><TextBlock Grid.Row="2" Grid.Column="1" Classes="v" FontSize="10.5" Text="{Binding ClipSource}" MaxWidth="170" TextTrimming="CharacterEllipsis" />
               </Grid>
+              <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,4,0,0">
+                <TextBlock Classes="k" Text="Clip level" />
+                <Button Grid.Column="2" Classes="ghost small" Command="{Binding ResetClipGainCommand}" Padding="6,2" ToolTip.Tip="Back to 0 dB">
+                  <TextBlock Classes="v" Text="{Binding ClipGainValueText}" />
+                </Button>
+              </Grid>
+              <Slider Minimum="-30" Maximum="12" Value="{Binding ClipGain}" SmallChange="0.5" LargeChange="3" Margin="0,-8" />
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="k" Text="Fade in" /><TextBlock Grid.Column="1" Classes="v" Text="{Binding FadeInText}" /></Grid>
+              <Slider Minimum="0" Maximum="{Binding FadeMaxMs}" Value="{Binding FadeInMs}" SmallChange="10" LargeChange="250" Margin="0,-8" />
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="k" Text="Fade out" /><TextBlock Grid.Column="1" Classes="v" Text="{Binding FadeOutText}" /></Grid>
+              <Slider Minimum="0" Maximum="{Binding FadeMaxMs}" Value="{Binding FadeOutMs}" SmallChange="10" LargeChange="250" Margin="0,-8" />
+              <TextBlock Classes="small" Foreground="{StaticResource Warn}" Text="This clip is muted." IsVisible="{Binding ClipMuted}" />
+              <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="Edits never change the recorded files: Undo (Ctrl+Z) takes any of them back." />
             </StackPanel>
 
             <!-- Markers -->

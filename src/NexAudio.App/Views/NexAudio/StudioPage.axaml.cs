@@ -20,6 +20,11 @@ public partial class StudioPage : UserControl
             t.Zoom = (factor, anchor) => Screen?.ZoomAt(factor, anchor);
             t.Scroll = s => Screen?.ScrollBy(s);
             t.MarkerClicked = id => Screen?.MarkerClicked(id);
+            t.PickClip = (track, clip, add) => Screen?.PickClip(track, clip, add);
+            t.MoveClips = (delta, to) => Screen?.MoveClips(delta, to);
+            t.TrimClip = (clip, start, at) => Screen?.TrimClip(clip, start, at);
+            t.FadeClip = (clip, fadeIn, seconds) => Screen?.FadeClip(clip, fadeIn, seconds);
+            t.PickRange = (from, to, tracks) => Screen?.PickRange(from, to, tracks);
         }
         RulerHost.SizeChanged += (_, e) => { if (Screen is { } s) s.ViewWidth = e.NewSize.Width; };
         DataContextChanged += (_, _) => { if (Screen is { } s && RulerHost.Bounds.Width > 0) s.ViewWidth = RulerHost.Bounds.Width; };
@@ -57,7 +62,22 @@ public partial class StudioPage : UserControl
     {
         if (e.Handled || Screen is not { } s || !IsEffectivelyVisible) return;
         if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox) return;
-        if (e.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift)) return;
+        var ctrl = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        var shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
+        if ((e.KeyModifiers & KeyModifiers.Alt) != 0) return;
+        if (ctrl)
+        {
+            switch (e.Key)
+            {
+                case Key.Z when shift: s.RedoCommand.Execute(null); break;
+                case Key.Z: s.UndoCommand.Execute(null); break;
+                case Key.Y: s.RedoCommand.Execute(null); break;
+                case Key.A: s.SelectAllCommand.Execute(null); break;
+                default: return;
+            }
+            e.Handled = true;
+            return;
+        }
         switch (e.Key)
         {
             case Key.Space: s.PlayStopCommand.Execute(null); break;
@@ -67,6 +87,11 @@ public partial class StudioPage : UserControl
             case Key.OemMinus or Key.Subtract: s.ZoomOutCommand.Execute(null); break;
             case Key.Left: s.BackCommand.Execute(null); break;
             case Key.Right: s.ForwardCommand.Execute(null); break;
+            case Key.S when s.CanEdit: s.CutCommand.Execute(null); break;
+            case Key.R when s.CanEdit: s.RangeTool = !s.RangeTool; break;
+            case Key.Delete or Key.Back when shift: s.CloseGapCommand.Execute(null); break;
+            case Key.Delete or Key.Back: s.DeleteCommand.Execute(null); break;
+            case Key.Escape: s.ClearSelectionCommand.Execute(null); break;
             default: return;
         }
         e.Handled = true;

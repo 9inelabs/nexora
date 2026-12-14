@@ -66,6 +66,7 @@ public sealed partial class StudioScreen : ObservableObject
         else if (IsRecording) RefreshRecording();
         if (wasRecording != IsRecording) _fitPending = true;
         foreach (var p in Watched) OnPropertyChanged(p);
+        RaiseUndo();
     }
 
     private static readonly string[] Watched =
@@ -244,7 +245,7 @@ public sealed partial class StudioScreen : ObservableObject
         var take = Session;
         var rate = s.SampleRate > 0 ? s.SampleRate : 48000;
         var anySolo = s.Tracks.Any(t => t.Solo);
-        var data = new TimelineData { Rate = rate, Length = s.Length / (double)rate };
+        var data = new TimelineData { Rate = rate, Length = s.Length / (double)rate, SourceLength = s.SourceFrames > 0 ? s.SourceFrames / (double)rate : double.MaxValue };
         var rows = new List<StudioTrackRow>();
         foreach (var t in s.Tracks)
         {
@@ -269,6 +270,8 @@ public sealed partial class StudioScreen : ObservableObject
         Data = data;
         Sync(Tracks, rows);
         Sync(Markers, s.Markers.Select(m => new StudioMarkerRow(m.Id, m.Name, m.Kind, m.Frame / (double)rate, this)).ToList());
+        PruneSelection(s);
+        RaiseEditing();
         if (SelectedTrack is null || s.Track(SelectedTrack) is null) SelectedTrack = s.Tracks.FirstOrDefault()?.Id;
         RaiseSelection();
     }
@@ -489,12 +492,17 @@ public sealed partial class StudioScreen : ObservableObject
     [ObservableProperty] private string? _selectedClip;
 
     partial void OnSelectedTrackChanged(string? value) => RaiseSelection();
-    partial void OnSelectedClipChanged(string? value) => RaiseSelection();
+    partial void OnSelectedClipChanged(string? value)
+    {
+        RaiseSelection();
+        RaiseEditing();
+    }
 
     internal void Select(string track, string? clip)
     {
         SelectedTrack = track;
         SelectedClip = clip;
+        SetClips(clip is null ? [] : [clip]);
     }
 
     private void RaiseSelection()
@@ -511,7 +519,7 @@ public sealed partial class StudioScreen : ObservableObject
     }
 
     private StudioTrack? Track => SelectedTrack is null ? null : _session?.Track(SelectedTrack);
-    private StudioClip? Clip => Track?.Clips.FirstOrDefault(c => c.Id == SelectedClip);
+    private StudioClip? Clip => SelectedClip is null ? null : _session?.Tracks.SelectMany(t => t.Clips).FirstOrDefault(c => c.Id == SelectedClip);
     private double Rate => _session?.SampleRate > 0 ? _session.SampleRate : 48000;
 
     public bool HasTrack => Track is not null && CanEdit;

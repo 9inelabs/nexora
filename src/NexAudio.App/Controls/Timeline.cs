@@ -51,6 +51,13 @@ public sealed class TimelineClip
     public bool Muted { get; init; }
     /// <summary>Being recorded now: its right edge is open and red.</summary>
     public bool Live { get; init; }
+
+    /// <summary>A copy with other edges (while an edge or fade is being dragged), sharing the waveform.</summary>
+    public TimelineClip With(double start, double length, long offset, double fadeIn, double fadeOut) => new()
+    {
+        TrackId = TrackId, ClipId = ClipId, Name = Name, Start = start, Length = length, Offset = offset, _peaks = _peaks, _coarse = _coarse,
+        Gain = Gain, FadeIn = fadeIn, FadeOut = fadeOut, Muted = Muted, Live = Live,
+    };
 }
 
 public sealed class TimelineLane
@@ -77,6 +84,8 @@ public sealed class TimelineData
     public List<TimelineMarker> Markers { get; } = [];
     public double Rate { get; init; } = 48000;
     public double Length { get; set; }
+    /// <summary>How long the recorded files are (seconds): no clip edge goes past them.</summary>
+    public double SourceLength { get; init; } = double.MaxValue;
     public static TimelineData Empty { get; } = new();
 }
 
@@ -103,11 +112,21 @@ public sealed class Timeline : Control
     public static readonly StyledProperty<string?> SelectedClipProperty = AvaloniaProperty.Register<Timeline, string?>(nameof(SelectedClip));
     public static readonly StyledProperty<string?> SelectedTrackProperty = AvaloniaProperty.Register<Timeline, string?>(nameof(SelectedTrack));
     public static readonly StyledProperty<long> RevisionProperty = AvaloniaProperty.Register<Timeline, long>(nameof(Revision));
+    public static readonly StyledProperty<bool> EditableProperty = AvaloniaProperty.Register<Timeline, bool>(nameof(Editable));
+    public static readonly StyledProperty<IReadOnlyCollection<string>?> SelectedClipsProperty =
+        AvaloniaProperty.Register<Timeline, IReadOnlyCollection<string>?>(nameof(SelectedClips));
+    public static readonly StyledProperty<double> RangeFromProperty = AvaloniaProperty.Register<Timeline, double>(nameof(RangeFrom), double.NaN);
+    public static readonly StyledProperty<double> RangeToProperty = AvaloniaProperty.Register<Timeline, double>(nameof(RangeTo), double.NaN);
+    public static readonly StyledProperty<IReadOnlyCollection<string>?> RangeTracksProperty =
+        AvaloniaProperty.Register<Timeline, IReadOnlyCollection<string>?>(nameof(RangeTracks));
+    public static readonly StyledProperty<bool> RangeToolProperty = AvaloniaProperty.Register<Timeline, bool>(nameof(RangeTool));
+    public static readonly StyledProperty<bool> SnapProperty = AvaloniaProperty.Register<Timeline, bool>(nameof(Snap), true);
 
     static Timeline()
     {
         AffectsRender<Timeline>(DataProperty, PxPerSecondProperty, ScrollSecondsProperty, LaneHeightProperty, IsRecordingProperty,
-            SelectedClipProperty, SelectedTrackProperty, RevisionProperty);
+            SelectedClipProperty, SelectedTrackProperty, RevisionProperty, SelectedClipsProperty, RangeFromProperty, RangeToProperty, RangeTracksProperty,
+            EditableProperty);
         AffectsMeasure<Timeline>(DataProperty, LaneHeightProperty, PartProperty, RevisionProperty);
     }
 
@@ -122,6 +141,29 @@ public sealed class Timeline : Control
     public string? SelectedTrack { get => GetValue(SelectedTrackProperty); set => SetValue(SelectedTrackProperty, value); }
     /// <summary>Goes up when the clips or waveforms change inside the same data, so it draws again.</summary>
     public long Revision { get => GetValue(RevisionProperty); set => SetValue(RevisionProperty, value); }
+
+    /// <summary>Clips can be moved, trimmed and faded with the pointer (not while recording).</summary>
+    public bool Editable { get => GetValue(EditableProperty); set => SetValue(EditableProperty, value); }
+    public IReadOnlyCollection<string>? SelectedClips { get => GetValue(SelectedClipsProperty); set => SetValue(SelectedClipsProperty, value); }
+    /// <summary>A stretch of time picked with the range tool (seconds; NaN for none), on <see cref="RangeTracks"/>.</summary>
+    public double RangeFrom { get => GetValue(RangeFromProperty); set => SetValue(RangeFromProperty, value); }
+    public double RangeTo { get => GetValue(RangeToProperty); set => SetValue(RangeToProperty, value); }
+    public IReadOnlyCollection<string>? RangeTracks { get => GetValue(RangeTracksProperty); set => SetValue(RangeTracksProperty, value); }
+    /// <summary>A drag picks a stretch of time (as Shift + drag always does) instead of moving clips.</summary>
+    public bool RangeTool { get => GetValue(RangeToolProperty); set => SetValue(RangeToolProperty, value); }
+    /// <summary>Edges and moves snap to markers, other clips' edges and the playhead (hold Alt to place freely).</summary>
+    public bool Snap { get => GetValue(SnapProperty); set => SetValue(SnapProperty, value); }
+
+    /// <summary>A clip was clicked (track, clip, add to the selection with Ctrl).</summary>
+    public Action<string, string, bool>? PickClip { get; set; }
+    /// <summary>The selected clips were dragged: by seconds, and onto another track (or null).</summary>
+    public Action<double, string?>? MoveClips { get; set; }
+    /// <summary>A clip's edge was dragged: clip, true for the start, the new time.</summary>
+    public Action<string, bool, double>? TrimClip { get; set; }
+    /// <summary>A clip's fade handle was dragged: clip, true for the fade in, its length in seconds.</summary>
+    public Action<string, bool, double>? FadeClip { get; set; }
+    /// <summary>A stretch was picked: from, to (seconds) and the tracks it covers.</summary>
+    public Action<double, double, IReadOnlyList<string>>? PickRange { get; set; }
 
     /// <summary>The ruler was clicked or dragged: move the playhead there (seconds).</summary>
     public Action<double>? Seek { get; set; }
@@ -242,6 +284,7 @@ public sealed class Timeline : Control
     {
         var d = Data ?? TimelineData.Empty;
         var h = LaneHeight;
+        var moving = _drag == DragKind.Move && _moved;
         for (var i = 0; i < d.Lanes.Count; i++)
         {
             var lane = d.Lanes[i];
@@ -250,7 +293,34 @@ public sealed class Timeline : Control
             var row = new Rect(0, y, b.Width, h);
             ctx.FillRectangle(lane.TrackId == SelectedTrack ? LaneSelected : i % 2 == 0 ? LaneA : LaneB, row);
             ctx.DrawLine(LaneLine, new Point(0, y + h - 0.5), new Point(b.Width, y + h - 0.5));
-            foreach (var c in lane.Clips) DrawClip(ctx, b, lane, c, y + 3, h - 6, d.Rate);
+            foreach (var c in lane.Clips)
+            {
+                if (moving && IsSelected(c)) continue;
+                DrawClip(ctx, b, lane, Previewed(c), y + 3, h - 6, d.Rate);
+            }
+        }
+        // Clips being moved, on top, where they would land.
+        if (moving)
+            for (var i = 0; i < d.Lanes.Count; i++)
+                foreach (var c in d.Lanes[i].Clips.Where(IsSelected))
+                {
+                    var to = Math.Clamp(i + LaneShift, 0, d.Lanes.Count - 1);
+                    DrawClip(ctx, b, d.Lanes[to], c.With(Math.Max(0, c.Start + MoveDelta), c.Length, c.Offset, c.FadeIn, c.FadeOut), to * h + 3, h - 6, d.Rate);
+                }
+        // The picked stretch.
+        var (rf, rt, tracks) = _drag == DragKind.Range ? (Math.Min(_anchorT, _curT), Math.Max(_anchorT, _curT), RangeLanes(d)) : (RangeFrom, RangeTo, RangeTracks);
+        if (!double.IsNaN(rf) && rt > rf)
+        {
+            var x0 = X(rf);
+            var x1 = X(rt);
+            for (var i = 0; i < d.Lanes.Count; i++)
+            {
+                if (tracks is { Count: > 0 } && !tracks.Contains(d.Lanes[i].TrackId)) continue;
+                var r = new Rect(x0, i * h, Math.Max(1, x1 - x0), h);
+                ctx.FillRectangle(RangeFill, r);
+                ctx.DrawLine(RangeEdge, new Point(x0, r.Top), new Point(x0, r.Bottom));
+                ctx.DrawLine(RangeEdge, new Point(x1, r.Top), new Point(x1, r.Bottom));
+            }
         }
         // Markers as faint lines down through every lane.
         foreach (var m in d.Markers)
@@ -259,7 +329,21 @@ public sealed class Timeline : Control
             if (x < 0 || x > b.Width) continue;
             ctx.DrawLine(Outline(m.Colour, 70, 1), new Point(x, 0), new Point(x, b.Height));
         }
+        // Where a drag snapped to.
+        if (_drag != DragKind.None && !double.IsNaN(_snapAt))
+        {
+            var x = Math.Round(X(_snapAt)) + 0.5;
+            ctx.DrawLine(SnapLine, new Point(x, 0), new Point(x, b.Height));
+        }
     }
+
+    private static readonly IBrush RangeFill = new SolidColorBrush(Color.FromArgb(46, 0xE2, 0xBE, 0x76));
+    private static readonly IPen RangeEdge = new Pen(new SolidColorBrush(Color.FromArgb(200, 0xE2, 0xBE, 0x76)), 1);
+    private static readonly IPen SnapLine = new Pen(new SolidColorBrush(Color.Parse("#E2BE76")), 1, new DashStyle([3, 3], 0));
+    private static readonly IBrush Handle = new SolidColorBrush(Color.Parse("#F2F2F0"));
+
+    private bool IsSelected(TimelineClip c) =>
+        (SelectedClips is { } set && set.Contains(c.ClipId)) || (SelectedClip is not null && c.ClipId == SelectedClip);
 
     private void DrawClip(DrawingContext ctx, Rect b, TimelineLane lane, TimelineClip c, double top, double height, double rate)
     {
@@ -269,16 +353,16 @@ public sealed class Timeline : Control
         var dim = lane.Dim || c.Muted;
         var col = lane.Colour;
         var box = new Rect(x0, top, Math.Max(1, x1 - x0), height);
-        var selected = c.ClipId == SelectedClip && SelectedClip is not null;
+        var selected = IsSelected(c);
         var corner = c.Live ? new CornerRadius(7, 0, 0, 7) : new CornerRadius(7);
-        ctx.DrawRectangle(Brush(col, (byte)(dim ? 16 : 34)), selected ? Outline(Color.Parse("#E2BE76"), 255, 2) : Outline(col, (byte)(dim ? 50 : 110), 1),
+        ctx.DrawRectangle(Brush(col, (byte)(dim ? 16 : selected ? 52 : 34)), selected ? Outline(Color.Parse("#E2BE76"), 255, 2) : Outline(col, (byte)(dim ? 50 : 110), 1),
             new RoundedRect(box, corner));
         using (ctx.PushClip(new RoundedRect(box, corner)))
         {
             const double head = 15;
             ctx.FillRectangle(Brush(col, (byte)(dim ? 40 : 75)), new Rect(x0, top, box.Width, head));
             if (box.Width > 36)
-                ctx.DrawText(Text(c.Name, 10, dim ? TickText : Bright, true), new Point(Math.Max(x0, 0) + 6, top + 1));
+                ctx.DrawText(Text(c.Muted ? c.Name + "  (muted)" : c.Name, 10, dim ? TickText : Bright, true), new Point(Math.Max(x0, 0) + 6, top + 1));
             var waveTop = top + head;
             var waveH = height - head;
             DrawWave(ctx, b, c, x0, waveTop, waveH, rate, Brush(col, (byte)(dim ? 70 : 220)));
@@ -297,6 +381,21 @@ public sealed class Timeline : Control
             }
         }
         if (c.Live) ctx.FillRectangle(Red, new Rect(x1 - 2, top, 2, height));
+        // Fade handles on a selected clip, at the top corners (or where the fades reach).
+        if (selected && Editable && box.Width >= 24)
+        {
+            var (hi, ho) = FadeHandles(c);
+            ctx.FillRectangle(Handle, new Rect(hi - 3.5, top + 1, 7, 7));
+            ctx.FillRectangle(Handle, new Rect(ho - 3.5, top + 1, 7, 7));
+        }
+    }
+
+    /// <summary>The x of a clip's fade-in and fade-out handles.</summary>
+    private (double In, double Out) FadeHandles(TimelineClip c)
+    {
+        var x0 = X(c.Start);
+        var x1 = X(c.Start + c.Length);
+        return (Math.Min(x1 - 4, x0 + Math.Max(4, c.FadeIn * PxPerSecond)), Math.Max(x0 + 4, x1 - Math.Max(4, c.FadeOut * PxPerSecond)));
     }
 
     private static StreamGeometry Poly(params Point[] pts)
@@ -355,7 +454,108 @@ public sealed class Timeline : Control
 
     // ---- Pointer ---------------------------------------------------------------------------------
 
-    private bool _dragging;
+    private enum DragKind
+    {
+        None,
+        Seek,
+        Move,
+        TrimStart,
+        TrimEnd,
+        FadeIn,
+        FadeOut,
+        Range,
+    }
+
+    private DragKind _drag;
+    private bool _moved;
+    private Point _pressAt;
+    private TimelineClip? _dragClip;
+    private int _dragLane, _curLane;
+    private double _anchorT, _curT, _snapAt = double.NaN;
+    private List<double> _snapPoints = [];
+
+    private double MoveDelta => _drag == DragKind.Move ? _curT - _anchorT : 0;
+
+    /// <summary>Lanes moved while dragging: only when every selected clip is on the one track.</summary>
+    private int LaneShift
+    {
+        get
+        {
+            if (_drag != DragKind.Move || Data is not { } d) return 0;
+            var lanes = d.Lanes.Select((l, i) => (l, i)).Where(x => x.l.Clips.Any(IsSelected)).Select(x => x.i).Distinct().ToList();
+            return lanes.Count == 1 ? _curLane - _dragLane : 0;
+        }
+    }
+
+    /// <summary>The clip as it would be after the edge or fade being dragged now.</summary>
+    private TimelineClip Previewed(TimelineClip c)
+    {
+        if (!_moved || _dragClip is null || c.ClipId != _dragClip.ClipId) return c;
+        var rate = Data?.Rate ?? 48000;
+        var min = 0.01;
+        switch (_drag)
+        {
+            case DragKind.TrimStart:
+            {
+                var earliest = c.Start - c.Offset / rate;
+                var ns = Math.Clamp(_curT, Math.Max(0, earliest), c.Start + c.Length - min);
+                var d = ns - c.Start;
+                var len = c.Length - d;
+                return c.With(ns, len, c.Offset + (long)(d * rate), Math.Clamp(c.FadeIn - Math.Max(0, d), 0, len), Math.Min(c.FadeOut, len));
+            }
+            case DragKind.TrimEnd:
+            {
+                var max = c.Start + ((Data?.SourceLength ?? double.MaxValue) - c.Offset / rate);
+                var ne = Math.Clamp(_curT, c.Start + min, Math.Max(c.Start + min, max));
+                var len = ne - c.Start;
+                return c.With(c.Start, len, c.Offset, Math.Min(c.FadeIn, len), Math.Clamp(c.FadeOut, 0, len));
+            }
+            case DragKind.FadeIn:
+                return c.With(c.Start, c.Length, c.Offset, Math.Clamp(_curT - c.Start, 0, c.Length - c.FadeOut), c.FadeOut);
+            case DragKind.FadeOut:
+                return c.With(c.Start, c.Length, c.Offset, c.FadeIn, Math.Clamp(c.Start + c.Length - _curT, 0, c.Length - c.FadeIn));
+            default:
+                return c;
+        }
+    }
+
+    private List<string> RangeLanes(TimelineData d)
+    {
+        var a = Math.Clamp(Math.Min(_dragLane, _curLane), 0, Math.Max(0, d.Lanes.Count - 1));
+        var z = Math.Clamp(Math.Max(_dragLane, _curLane), 0, Math.Max(0, d.Lanes.Count - 1));
+        return d.Lanes.Skip(a).Take(z - a + 1).Select(l => l.TrackId).ToList();
+    }
+
+    /// <summary>What part of a clip is under the pointer.</summary>
+    private DragKind Zone(Point p, out int lane, out TimelineClip? clip)
+    {
+        clip = null;
+        var lanes = Data?.Lanes ?? [];
+        lane = (int)Math.Floor(p.Y / LaneHeight);
+        if (lane < 0 || lane >= lanes.Count) return DragKind.None;
+        var t = T(p.X);
+        clip = lanes[lane].Clips.LastOrDefault(c => t >= c.Start && t <= c.Start + c.Length);
+        if (clip is null || !Editable || clip.Live) return DragKind.None;
+        var x0 = X(clip.Start);
+        var x1 = X(clip.Start + clip.Length);
+        var y = p.Y - lane * LaneHeight - 3;
+        if (x1 - x0 >= 24 && y <= 13 && IsSelected(clip))
+        {
+            var (hi, ho) = FadeHandles(clip);
+            if (Math.Abs(p.X - hi) <= 7) return DragKind.FadeIn;
+            if (Math.Abs(p.X - ho) <= 7) return DragKind.FadeOut;
+        }
+        if (x1 - x0 >= 18)
+        {
+            if (p.X - x0 <= 6) return DragKind.TrimStart;
+            if (x1 - p.X <= 6) return DragKind.TrimEnd;
+        }
+        return DragKind.Move;
+    }
+
+    private static readonly Cursor TrimCursor = new(StandardCursorType.SizeWestEast);
+    private static readonly Cursor MoveCursor = new(StandardCursorType.Hand);
+    private static readonly Cursor RangeCursor = new(StandardCursorType.Ibeam);
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -374,33 +574,217 @@ public sealed class Timeline : Control
                         return;
                     }
                 }
-            _dragging = true;
+            _drag = DragKind.Seek;
             e.Pointer.Capture(this);
             Seek?.Invoke(Math.Max(0, T(p.X)));
             e.Handled = true;
             return;
         }
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         var lanes = Data?.Lanes ?? [];
-        var i = (int)(p.Y / LaneHeight);
+        var zone = Zone(p, out var i, out var hit);
         if (i < 0 || i >= lanes.Count) return;
         var t = T(p.X);
-        var hit = lanes[i].Clips.LastOrDefault(c => t >= c.Start && t <= c.Start + c.Length);
-        Select?.Invoke(lanes[i].TrackId, hit?.ClipId);
-        // A double-click moves the playhead there too.
-        if (e.ClickCount >= 2) Seek?.Invoke(Math.Max(0, t));
+        var ctrl = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        var shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
+        // A double-click moves the playhead there.
+        if (e.ClickCount >= 2)
+        {
+            Seek?.Invoke(Math.Max(0, t));
+            e.Handled = true;
+            return;
+        }
+        _pressAt = p;
+        _moved = false;
+        _dragLane = _curLane = i;
+        _anchorT = _curT = t;
+        _snapAt = double.NaN;
+        _dragClip = hit;
+        if (Editable && (RangeTool || shift))
+            _drag = DragKind.Range;
+        else if (hit is not null && zone != DragKind.None)
+        {
+            if (!IsSelected(hit) || ctrl) PickClip?.Invoke(lanes[i].TrackId, hit.ClipId, ctrl);
+            _drag = ctrl ? DragKind.None : zone;
+            if (_drag is DragKind.TrimStart) _anchorT = hit.Start;
+            if (_drag is DragKind.TrimEnd) _anchorT = hit.Start + hit.Length;
+        }
+        else
+        {
+            if (hit is not null) PickClip?.Invoke(lanes[i].TrackId, hit.ClipId, ctrl);
+            else Select?.Invoke(lanes[i].TrackId, null);
+            _drag = DragKind.None;
+        }
+        if (_drag != DragKind.None)
+        {
+            _snapPoints = SnapPoints();
+            e.Pointer.Capture(this);
+        }
         e.Handled = true;
+    }
+
+    /// <summary>Times a drag can snap to: the start, markers, the playhead and the edges of clips not being dragged.</summary>
+    private List<double> SnapPoints()
+    {
+        var list = new List<double> { 0, Playhead };
+        if (Data is not { } d) return list;
+        list.AddRange(d.Markers.Select(m => m.At));
+        foreach (var l in d.Lanes)
+            foreach (var c in l.Clips)
+            {
+                if (_drag == DragKind.Move ? IsSelected(c) : c.ClipId == _dragClip?.ClipId) continue;
+                list.Add(c.Start);
+                list.Add(c.Start + c.Length);
+            }
+        if (!double.IsNaN(RangeFrom)) list.AddRange([RangeFrom, RangeTo]);
+        return list;
+    }
+
+    private double SnapTime(double t, bool free)
+    {
+        _snapAt = double.NaN;
+        if (free || !Snap) return t;
+        var reach = 8 / Math.Max(1e-6, PxPerSecond);
+        var best = double.NaN;
+        foreach (var s in _snapPoints)
+            if (Math.Abs(s - t) <= reach && (double.IsNaN(best) || Math.Abs(s - t) < Math.Abs(best - t)))
+                best = s;
+        if (double.IsNaN(best)) return t;
+        _snapAt = best;
+        return best;
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (_dragging) Seek?.Invoke(Math.Max(0, T(e.GetPosition(this).X)));
+        var p = e.GetPosition(this);
+        if (_drag == DragKind.Seek)
+        {
+            Seek?.Invoke(Math.Max(0, T(p.X)));
+            return;
+        }
+        if (Part != TimelinePart.Lanes) return;
+        if (_drag == DragKind.None)
+        {
+            var z = Editable && RangeTool ? DragKind.Range : Zone(p, out _, out _);
+            Cursor = z switch
+            {
+                DragKind.TrimStart or DragKind.TrimEnd or DragKind.FadeIn or DragKind.FadeOut => TrimCursor,
+                DragKind.Move => MoveCursor,
+                DragKind.Range => RangeCursor,
+                _ => Cursor.Default,
+            };
+            return;
+        }
+        if (!_moved && Math.Abs(p.X - _pressAt.X) < 4 && Math.Abs(p.Y - _pressAt.Y) < 4) return;
+        _moved = true;
+        var free = (e.KeyModifiers & KeyModifiers.Alt) != 0;
+        var lanes = Data?.Lanes.Count ?? 0;
+        _curLane = Math.Clamp((int)Math.Floor(p.Y / LaneHeight), 0, Math.Max(0, lanes - 1));
+        var t = Math.Max(0, T(p.X));
+        switch (_drag)
+        {
+            case DragKind.Move when _dragClip is not null:
+            {
+                // Snap the dragged clip's start, or else its end, to whatever is near.
+                var delta = t - _anchorT;
+                var start = SnapTime(_dragClip.Start + delta, free);
+                if (!double.IsNaN(_snapAt)) delta = start - _dragClip.Start;
+                else
+                {
+                    var end = SnapTime(_dragClip.Start + _dragClip.Length + delta, free);
+                    if (!double.IsNaN(_snapAt)) delta = end - _dragClip.Start - _dragClip.Length;
+                }
+                _curT = _anchorT + Math.Max(delta, -EarliestSelected());
+                break;
+            }
+            case DragKind.Range:
+                _curT = SnapTime(t, free);
+                break;
+            default:
+                _curT = SnapTime(t, free);
+                break;
+        }
+        InvalidateVisual();
     }
+
+    private double EarliestSelected() =>
+        Data?.Lanes.SelectMany(l => l.Clips).Where(IsSelected).Select(c => c.Start).DefaultIfEmpty(0).Min() ?? 0;
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        _dragging = false;
+        var drag = _drag;
+        _drag = DragKind.None;
+        _snapAt = double.NaN;
+        if (drag == DragKind.Seek || drag == DragKind.None) return;
+        e.Pointer.Capture(null);
+        if (!_moved)
+        {
+            // A plain click: with the range tool it moves the playhead and clears the stretch.
+            if (drag != DragKind.Range && _dragClip is { } only && Data?.Lanes.ElementAtOrDefault(_dragLane) is { } ol)
+                PickClip?.Invoke(ol.TrackId, only.ClipId, false);
+            if (drag == DragKind.Range)
+            {
+                PickRange?.Invoke(double.NaN, double.NaN, []);
+                if (Data?.Lanes.ElementAtOrDefault(_dragLane) is { } l) Select?.Invoke(l.TrackId, null);
+                Seek?.Invoke(Math.Max(0, _anchorT));
+            }
+            InvalidateVisual();
+            return;
+        }
+        var c = _dragClip;
+        switch (drag)
+        {
+            case DragKind.Move:
+                var shift = LaneShift;
+                var to = shift != 0 && Data is { } d ? d.Lanes[Math.Clamp(_dragLane + shift, 0, d.Lanes.Count - 1)].TrackId : null;
+                if (Math.Abs(MoveDeltaOf()) > 1e-9 || to is not null) MoveClips?.Invoke(MoveDeltaOf(), to);
+                break;
+            case DragKind.TrimStart when c is not null:
+                var ps = Previewed(c, drag);
+                TrimClip?.Invoke(c.ClipId, true, ps.Start);
+                break;
+            case DragKind.TrimEnd when c is not null:
+                var pe = Previewed(c, drag);
+                TrimClip?.Invoke(c.ClipId, false, pe.Start + pe.Length);
+                break;
+            case DragKind.FadeIn when c is not null:
+                FadeClip?.Invoke(c.ClipId, true, Previewed(c, drag).FadeIn);
+                break;
+            case DragKind.FadeOut when c is not null:
+                FadeClip?.Invoke(c.ClipId, false, Previewed(c, drag).FadeOut);
+                break;
+            case DragKind.Range when Data is { } rd:
+                _drag = DragKind.Range;
+                var tracks = RangeLanes(rd);
+                _drag = DragKind.None;
+                PickRange?.Invoke(Math.Min(_anchorT, _curT), Math.Max(_anchorT, _curT), tracks);
+                break;
+        }
+        _moved = false;
+        InvalidateVisual();
+    }
+
+    private double MoveDeltaOf() => _curT - _anchorT;
+
+    private TimelineClip Previewed(TimelineClip c, DragKind kind)
+    {
+        var was = _drag;
+        _drag = kind;
+        var r = Previewed(c);
+        _drag = was;
+        return r;
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (_drag is DragKind.Seek or DragKind.None) return;
+        _drag = DragKind.None;
+        _moved = false;
+        _snapAt = double.NaN;
+        InvalidateVisual();
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
