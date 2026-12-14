@@ -68,6 +68,10 @@ public sealed partial class NexAudioViewModel
     }
 
     public bool IsRecording => Tape.State == TapeState.Recording;
+
+    /// <summary>A desk channel's colour (from 1), as hex, for Studio's recording lanes. Empty when it has none.</summary>
+    internal string ChannelColourHex(int input) =>
+        input >= 1 && input <= _mix.Channels.Count && _mix.Channels[input - 1].Colour is { Length: > 0 } c ? c : "";
     public bool IsPlayingTape => Tape.State == TapeState.Playing;
     public bool IsTapePaused => Tape.State is TapeState.Paused or TapeState.Stopped;
     public bool PlaybackMode => Tape.Playback;

@@ -1,0 +1,180 @@
+using System.Text.Json;
+using Nexora.Audio.Mix;
+using Nexora.Audio.Record;
+
+namespace Nexora.Audio.Studio;
+
+/// <summary>
+/// A Studio session: how a recording is laid out on the timeline. The recorded files are never changed;
+/// the session only says which part of which file plays where, how loud, and where the markers are.
+/// It is saved as studio.json beside the recording, so it travels with it.
+/// </summary>
+public sealed class StudioSession
+{
+    public const string FileName = "studio.json";
+
+    public int Version { get; set; } = 1;
+    public string TakeId { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int SampleRate { get; set; }
+    /// <summary>Goes up with every change, so the screens know to read it again.</summary>
+    public long Rev { get; set; }
+    public List<StudioTrack> Tracks { get; set; } = [];
+    public List<StudioMarker> Markers { get; set; } = [];
+
+    /// <summary>Where the last clip ends, in frames.</summary>
+    public long Length => Tracks.SelectMany(t => t.Clips).Select(c => c.End).DefaultIfEmpty(0).Max();
+
+    public StudioTrack? Track(string id) => Tracks.FirstOrDefault(t => t.Id == id);
+
+    /// <summary>
+    /// A first layout for a recording: a track per recorded channel (and the main mix, kept quiet: it is the room's
+    /// own mix, there to compare against), each with one clip the length of the recording.
+    /// </summary>
+    public static StudioSession FromTake(Take take, string dir, IReadOnlyList<ChannelLook>? looks = null)
+    {
+        var s = new StudioSession { TakeId = take.Id, Name = take.Name, SampleRate = take.SampleRate, Rev = 1 };
+        var n = 0;
+        foreach (var tr in take.Tracks.OrderBy(t => t.Input == 0 ? int.MaxValue : t.Input))
+        {
+            long frames = take.Frames;
+            var channels = tr.Channels;
+            try
+            {
+                using var r = new WavReader(Multitrack.TrackPath(dir, tr));
+                frames = r.Frames;
+                channels = r.Channels;
+            }
+            catch (Exception) { }
+            var look = tr.Input > 0 ? looks?.FirstOrDefault(l => l.Input == tr.Input) : null;
+            var t = new StudioTrack
+            {
+                Id = "t" + (++n), Input = tr.Input, Name = tr.Name, Channels = channels,
+                Colour = look?.Colour is { Length: > 0 } c ? c : tr.Input == 0 ? "#E2BE76" : "",
+                Icon = look?.Icon ?? "",
+                Mute = tr.Input == 0,
+            };
+            if (frames > 0) t.Clips.Add(new StudioClip { Id = "c" + n, Source = tr.Input, Start = 0, Offset = 0, Length = frames, Name = tr.Name });
+            s.Tracks.Add(t);
+        }
+        var m = 0;
+        foreach (var mk in take.Markers.OrderBy(x => x.Frame))
+            s.Markers.Add(new StudioMarker { Id = "m" + (++m), Name = mk.Name, Frame = mk.Frame, Kind = mk.Kind });
+        return s;
+    }
+
+    // ---- Files -------------------------------------------------------------------------------------
+
+    private static readonly JsonSerializerOptions Json = new(MixState.Json) { WriteIndented = true };
+
+    public static StudioSession? Load(string dir)
+    {
+        try
+        {
+            var f = Path.Combine(dir, FileName);
+            if (!File.Exists(f)) return null;
+            using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var s = JsonSerializer.Deserialize<StudioSession>(fs, Json);
+            s?.Mend();
+            return s;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Writes studio.json, all at once (a reader never sees half a file).</summary>
+    public void Save(string dir)
+    {
+        var tmp = Path.Combine(dir, FileName + ".tmp");
+        File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+        File.Move(tmp, Path.Combine(dir, FileName), true);
+    }
+
+    public StudioSession Copy() => JsonSerializer.Deserialize<StudioSession>(JsonSerializer.Serialize(this, Json), Json)!;
+
+    /// <summary>Puts right anything a hand-edited or older file got wrong, so playback can trust it.</summary>
+    private void Mend()
+    {
+        Tracks ??= [];
+        Markers ??= [];
+        foreach (var t in Tracks)
+        {
+            t.Clips ??= [];
+            t.Name ??= "";
+            t.Colour ??= "";
+            t.Icon ??= "";
+            t.GainDb = Math.Clamp(double.IsFinite(t.GainDb) ? t.GainDb : 0, StudioTrack.MinDb, StudioTrack.MaxDb);
+            t.Pan = Math.Clamp(double.IsFinite(t.Pan) ? t.Pan : 0, -1, 1);
+            t.Clips.RemoveAll(c => c.Length <= 0);
+            foreach (var c in t.Clips)
+            {
+                c.Start = Math.Max(0, c.Start);
+                c.Offset = Math.Max(0, c.Offset);
+                c.FadeIn = Math.Clamp(c.FadeIn, 0, c.Length);
+                c.FadeOut = Math.Clamp(c.FadeOut, 0, c.Length - c.FadeIn);
+                c.GainDb = Math.Clamp(double.IsFinite(c.GainDb) ? c.GainDb : 0, StudioTrack.MinDb, StudioTrack.MaxDb);
+                c.Name ??= "";
+            }
+        }
+        foreach (var m in Markers)
+        {
+            m.Name ??= "";
+            m.Kind ??= "";
+            m.Frame = Math.Max(0, m.Frame);
+        }
+    }
+}
+
+/// <summary>The colour and icon a channel had on the desk, for its Studio track.</summary>
+public sealed record ChannelLook(int Input, string Colour, string Icon);
+
+public sealed class StudioTrack
+{
+    public const double MinDb = -60, MaxDb = 12;
+
+    public string Id { get; set; } = "";
+    /// <summary>The desk channel it was recorded from (from 1), or 0 for the main mix.</summary>
+    public int Input { get; set; }
+    public string Name { get; set; } = "";
+    public string Colour { get; set; } = "";
+    public string Icon { get; set; } = "";
+    public int Channels { get; set; } = 1;
+    /// <summary>The track's level in Studio, in dB (at or below <see cref="MinDb"/> is silent).</summary>
+    public double GainDb { get; set; }
+    /// <summary>-1 left to 1 right.</summary>
+    public double Pan { get; set; }
+    public bool Mute { get; set; }
+    public bool Solo { get; set; }
+    public List<StudioClip> Clips { get; set; } = [];
+}
+
+/// <summary>A piece of a recorded file placed on the timeline.</summary>
+public sealed class StudioClip
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>The recording's track it plays: the channel number (0 = the main mix).</summary>
+    public int Source { get; set; }
+    /// <summary>Where it starts on the timeline, in frames.</summary>
+    public long Start { get; set; }
+    /// <summary>Where in the file it starts, in frames.</summary>
+    public long Offset { get; set; }
+    public long Length { get; set; }
+    public double GainDb { get; set; }
+    public long FadeIn { get; set; }
+    public long FadeOut { get; set; }
+    public bool Mute { get; set; }
+
+    public long End => Start + Length;
+}
+
+public sealed class StudioMarker
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public long Frame { get; set; }
+    /// <summary>worship, word, prayer, offering, or empty for a plain marker.</summary>
+    public string Kind { get; set; } = "";
+}

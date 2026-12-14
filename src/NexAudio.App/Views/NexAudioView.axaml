@@ -185,35 +185,36 @@
     <!-- Tabs, and on the right the recorder light and the next cue with its GO button -->
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
     <WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="4">
-      <Button Classes="tab" Classes.selected="{Binding OnMixer}" Command="{Binding ShowTabCommand}" CommandParameter="Mixer" Content="Mixer" />
-      <Button Classes="tab" Classes.selected="{Binding OnChannel}" Command="{Binding ShowTabCommand}" CommandParameter="Channel" Content="Channel" />
-      <Button Classes="tab" Classes.selected="{Binding OnBridge}" Command="{Binding ShowTabCommand}" CommandParameter="Bridge" Content="Meter bridge" ToolTip.Tip="Every meter at once (Ctrl+B)" />
-      <Button Classes="tab" Classes.selected="{Binding OnOutputs}" Command="{Binding ShowTabCommand}" CommandParameter="Outputs" Content="Outputs" />
-      <Button Classes="tab" Classes.selected="{Binding OnRouting}" Command="{Binding ShowTabCommand}" CommandParameter="Routing">
+      <Button Classes="tab" Classes.selected="{Binding OnMixer}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Mixer" Content="Mixer" />
+      <Button Classes="tab" Classes.selected="{Binding OnChannel}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Channel" Content="Channel" />
+      <Button Classes="tab" Classes.selected="{Binding OnBridge}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Bridge" Content="Meter bridge" ToolTip.Tip="Every meter at once (Ctrl+B)" />
+      <Button Classes="tab" Classes.selected="{Binding OnOutputs}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Outputs" Content="Outputs" />
+      <Button Classes="tab" Classes.selected="{Binding OnRouting}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Routing">
         <StackPanel Orientation="Horizontal" Spacing="7">
           <Ellipse Width="7" Height="7" Fill="{StaticResource Live}" IsVisible="{Binding ToneOn}" VerticalAlignment="Center" />
           <TextBlock Text="Routing" />
         </StackPanel>
       </Button>
-      <Button Classes="tab" Classes.selected="{Binding OnGroups}" Command="{Binding ShowTabCommand}" CommandParameter="Groups" Content="Groups" />
-      <Button Classes="tab" Classes.selected="{Binding OnStream}" Command="{Binding ShowTabCommand}" CommandParameter="Stream" Content="Stream" />
-      <Button Classes="tab" Classes.selected="{Binding OnScenes}" Command="{Binding ShowTabCommand}" CommandParameter="Scenes" Content="Scenes" />
-      <Button Classes="tab" Classes.selected="{Binding OnShow}" Command="{Binding ShowTabCommand}" CommandParameter="Show" Content="Show" />
-      <Button Classes="tab" Classes.selected="{Binding OnSoundcheck}" Command="{Binding ShowTabCommand}" CommandParameter="Soundcheck">
+      <Button Classes="tab" Classes.selected="{Binding OnGroups}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Groups" Content="Groups" />
+      <Button Classes="tab" Classes.selected="{Binding OnStream}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Stream" Content="Stream" />
+      <Button Classes="tab" Classes.selected="{Binding OnScenes}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Scenes" Content="Scenes" />
+      <Button Classes="tab" Classes.selected="{Binding OnShow}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Show" Content="Show" />
+      <Button Classes="tab" Classes.selected="{Binding OnSoundcheck}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Soundcheck">
         <StackPanel Orientation="Horizontal" Spacing="7">
           <Ellipse Width="7" Height="7" Fill="{StaticResource Live}" IsVisible="{Binding IsRecording}" VerticalAlignment="Center" />
           <Ellipse Width="7" Height="7" Fill="{StaticResource Warn}" IsVisible="{Binding PlaybackMode}" VerticalAlignment="Center" />
           <TextBlock Text="Soundcheck" />
         </StackPanel>
       </Button>
-      <Button Classes="tab" Classes.selected="{Binding OnPlugins}" Command="{Binding ShowTabCommand}" CommandParameter="Plugins" Content="Plugins" />
-      <Button Classes="tab" Classes.selected="{Binding OnFailsafe}" Command="{Binding ShowTabCommand}" CommandParameter="Failsafe">
+      <Button Classes="tab" Classes.selected="{Binding OnStudio}" Command="{Binding ShowTabCommand}" CommandParameter="Studio" Content="Studio" />
+      <Button Classes="tab" Classes.selected="{Binding OnPlugins}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Plugins" Content="Plugins" />
+      <Button Classes="tab" Classes.selected="{Binding OnFailsafe}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Failsafe">
         <StackPanel Orientation="Horizontal" Spacing="7">
           <Ellipse Width="7" Height="7" Fill="{StaticResource PreviewBrush}" IsVisible="{Binding Armed}" VerticalAlignment="Center" />
           <TextBlock Text="Failsafe" />
         </StackPanel>
       </Button>
-      <Button Classes="tab" Classes.selected="{Binding OnRemote}" Command="{Binding ShowTabCommand}" CommandParameter="Remote">
+      <Button Classes="tab" Classes.selected="{Binding OnRemote}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Remote">
         <StackPanel Orientation="Horizontal" Spacing="7">
           <Ellipse Width="7" Height="7" Fill="{StaticResource PreviewBrush}" IsVisible="{Binding RemoteRunning}" VerticalAlignment="Center" />
           <TextBlock Text="Remote" />
@@ -234,7 +235,7 @@
           <TextBlock Text="{Binding ProjectTitle}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </Button>
-      <Border Classes="chip live" IsVisible="{Binding IsRecording}" ToolTip.Tip="NEX-Audio is recording (Soundcheck tab)">
+      <Border Classes="chip live" IsVisible="{Binding IsRecording}" ToolTip.Tip="NEX-Audio is recording (Studio and Soundcheck tabs)">
         <StackPanel Orientation="Horizontal"><Ellipse /><TextBlock Text="{Binding TapeClock, StringFormat=REC {0}}" /></StackPanel>
       </Border>
       <Border Background="{StaticResource Surface2}" CornerRadius="8" Padding="10,3" IsVisible="{Binding HasHeaderCue}">
@@ -266,7 +267,7 @@
     <StackPanel Grid.Row="4">
     <!-- Offline: preparing a show, nothing reaches the room -->
     <Border Background="{StaticResource TintPinned}" BorderBrush="{StaticResource Pinned}" BorderThickness="1" CornerRadius="8" Padding="12,6" Margin="0,8,0,0"
-            IsVisible="{Binding IsOffline}">
+            IsVisible="{Binding ShowOfflineBanner}">
       <Grid ColumnDefinitions="Auto,10,*,10,Auto">
         <c:Icon Kind="info" Width="16" Height="16" Foreground="{StaticResource Pinned}" />
         <TextBlock Grid.Column="2" Foreground="{StaticResource Pinned}" FontWeight="SemiBold" Text="{Binding OfflineBanner}" VerticalAlignment="Center" TextWrapping="Wrap" />
@@ -295,6 +296,7 @@
       <na:ScenesPage IsVisible="{Binding OnScenes}" />
       <na:ShowPage IsVisible="{Binding OnShow}" />
       <na:SoundcheckPage IsVisible="{Binding OnSoundcheck}" />
+      <na:StudioPage IsVisible="{Binding OnStudio}" />
       <na:PluginsPage IsVisible="{Binding OnPlugins}" />
       <na:FailsafePage IsVisible="{Binding OnFailsafe}" />
       <na:RemotePage IsVisible="{Binding OnRemote}" />

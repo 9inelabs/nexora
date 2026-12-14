@@ -50,11 +50,22 @@ public sealed class Take
     /// <summary>Mended after being cut short by a crash or power cut.</summary>
     public bool Recovered { get; set; }
     public List<TakeTrack> Tracks { get; set; } = [];
+    /// <summary>Markers dropped while recording ("Sermon starts"), for Studio.</summary>
+    public List<TakeMarker> Markers { get; set; } = [];
+}
+
+/// <summary>A marker dropped while recording, at a frame from the start of the recording.</summary>
+public sealed class TakeMarker
+{
+    public string Name { get; set; } = "";
+    public long Frame { get; set; }
+    /// <summary>What kind of moment: worship, word, prayer, offering, other (sets its colour in Studio).</summary>
+    public string Kind { get; set; } = "";
 }
 
 public sealed record TakeInfo(string Id, string Name, DateTime StartedUtc, string RecordedBy, int SampleRate, int Tracks, double Seconds, long Bytes,
     RecordTap Tap, bool Imported, bool Open, bool CanSoundcheck, string Session = "", bool Recovered = false,
-    IReadOnlyList<TakeTrackInfo>? TrackList = null);
+    IReadOnlyList<TakeTrackInfo>? TrackList = null, string Dir = "", IReadOnlyList<TakeMarker>? Markers = null, long Frames = 0);
 
 /// <summary>One file of a recording, for picking what to export.</summary>
 public sealed record TakeTrackInfo(int Input, string Name, string File);
@@ -292,6 +303,32 @@ public sealed class Multitrack : IDisposable
         OnChanged();
     }
 
+    /// <summary>Drops a marker in the recording going now, where it has got to. Returns false when nothing is recording.</summary>
+    public bool AddMarker(string name, string kind = "")
+    {
+        var rec = _rec;
+        if (rec is null) return false;
+        lock (_gate)
+        {
+            var at = rec.FramesQueued;
+            var label = string.IsNullOrWhiteSpace(name) ? $"Marker {rec.Take.Markers.Count + 1}" : name.Trim()[..Math.Min(40, name.Trim().Length)];
+            rec.Take.Markers.Add(new TakeMarker { Name = label, Frame = at, Kind = kind ?? "" });
+            try { WriteTake(rec.Dir, rec.Take); }
+            catch (Exception ex) { _log("Saving a marker: " + ex.Message); }
+        }
+        OnChanged();
+        return true;
+    }
+
+    /// <summary>The folder a recording is in, or null.</summary>
+    public string? TakeDir(string takeId) => FindTake(takeId)?.Dir;
+
+    /// <summary>A recording and its folder, or null.</summary>
+    public (string Dir, Take Take)? Find(string takeId) => FindTake(takeId);
+
+    /// <summary>The recording going now, or null.</summary>
+    public (string Dir, Take Take)? Current => _rec is { } r ? (r.Dir, r.Take) : null;
+
     // ---- Playback (virtual soundcheck) -------------------------------------------------------------
 
     /// <summary>Turns virtual soundcheck on or off: the recorded channels play the recording instead of the microphones.</summary>
@@ -437,7 +474,7 @@ public sealed class Multitrack : IDisposable
                     t.SampleRate > 0 ? frames / (double)t.SampleRate : 0, bytes, t.Tap, t.Imported, t.Open && _rec?.Take.Id != t.Id,
                     t.Tap == RecordTap.Input && t.Tracks.Any(x => x.Input > 0),
                     t.Session is { Length: > 0 } ses ? ses : DefaultSession(t.StartedUtc.ToLocalTime()), t.Recovered,
-                    t.Tracks.Select(x => new TakeTrackInfo(x.Input, x.Name, x.File)).ToList()));
+                    t.Tracks.Select(x => new TakeTrackInfo(x.Input, x.Name, x.File)).ToList(), dir, t.Markers, frames));
             }
         }
         catch (Exception ex) { _log("Recordings: " + ex.Message); }
@@ -538,6 +575,7 @@ public sealed class Multitrack : IDisposable
                 var take = g.First().Take;
                 var to = Path.Combine(folder, SafeName(take.Name) + (takes.Count(t => t.Take.Name == take.Name) > 1 ? " " + take.Id : ""));
                 Directory.CreateDirectory(to);
+                var copied = new List<TakeTrack>();
                 foreach (var f in g)
                 {
                     _exporting = $"Copying {++i} of {files.Count} files";
@@ -546,7 +584,26 @@ public sealed class Multitrack : IDisposable
                     if (!File.Exists(src)) continue;
                     var name = f.Track.Input == 0 ? "Main mix.wav" : $"{f.Track.Input:00} {SafeName(f.Track.Name)}.wav";
                     File.Copy(src, Path.Combine(to, name), overwrite: true);
+                    copied.Add(new TakeTrack { Input = f.Track.Input, Name = f.Track.Name, File = name, Channels = f.Track.Channels });
+                    // The waveform overview too, so Studio on another PC opens it at once.
+                    var pk = Studio.Peaks.PathFor(src);
+                    if (File.Exists(pk))
+                    {
+                        var dst = Studio.Peaks.PathFor(Path.Combine(to, name));
+                        Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                        File.Copy(pk, dst, overwrite: true);
+                    }
                 }
+                // What NEX-Audio needs to open it in Studio on another PC: the channel numbers, the markers and the Studio layout.
+                var dir = g.First().Dir;
+                var card = new Take
+                {
+                    Id = take.Id, Name = take.Name, StartedUtc = take.StartedUtc, RecordedBy = take.RecordedBy, SampleRate = take.SampleRate, Format = take.Format,
+                    Tap = take.Tap, Frames = take.Frames, Session = take.Session, Tracks = copied, Markers = take.Markers,
+                };
+                File.WriteAllText(Path.Combine(to, ExportCardFile), JsonSerializer.Serialize(card, Json));
+                var layout = Path.Combine(dir, Studio.StudioSession.FileName);
+                if (File.Exists(layout)) File.Copy(layout, Path.Combine(to, Studio.StudioSession.FileName), overwrite: true);
                 written.Add(to);
             }
         }
@@ -607,6 +664,7 @@ public sealed class Multitrack : IDisposable
     public Take Import(string folder, string? name = null)
     {
         if (!Directory.Exists(folder)) throw new InvalidOperationException("That folder could not be found.");
+        if (File.Exists(Path.Combine(folder, ExportCardFile))) return ImportExported(folder, name);
         var files = Directory.EnumerateFiles(folder, "*.wav").Order(StringComparer.OrdinalIgnoreCase).ToList();
         if (files.Count == 0) throw new InvalidOperationException("There are no WAV files in that folder.");
         var take = new Take
@@ -628,6 +686,44 @@ public sealed class Multitrack : IDisposable
         var dir = Path.Combine(Folder, take.Id + " " + SafeName(take.Name));
         Directory.CreateDirectory(dir);
         WriteTake(dir, take);
+        OnChanged();
+        return take;
+    }
+
+    /// <summary>Written beside an export: the recording's channel numbers, names and markers.</summary>
+    public const string ExportCardFile = "nexaudio-take.json";
+
+    /// <summary>
+    /// Brings in a recording exported from NEX-Audio (on this PC or the sound PC), keeping its channel numbers,
+    /// markers and Studio layout, so editing can go on here.
+    /// </summary>
+    private Take ImportExported(string folder, string? name)
+    {
+        var card = Load<Take>(Path.Combine(folder, ExportCardFile)) ?? throw new InvalidOperationException("The recording's details in that folder could not be read.");
+        var take = new Take
+        {
+            Id = "imp-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), Name = string.IsNullOrWhiteSpace(name) ? card.Name : name.Trim(),
+            StartedUtc = card.StartedUtc, RecordedBy = card.RecordedBy, SampleRate = card.SampleRate, Format = card.Format, Tap = card.Tap,
+            Frames = card.Frames, Session = card.Session, Imported = true, Markers = card.Markers ?? [],
+        };
+        foreach (var t in card.Tracks ?? [])
+        {
+            var f = Path.Combine(folder, Path.GetFileName(t.File));
+            if (File.Exists(f)) take.Tracks.Add(new TakeTrack { Input = t.Input, Name = t.Name, File = Path.GetFullPath(f), Channels = t.Channels });
+        }
+        if (take.Tracks.Count == 0) throw new InvalidOperationException("None of the recording's files are in that folder.");
+        if (Directory.Exists(Folder))
+            for (var k = 2; Directory.EnumerateDirectories(Folder, take.Id + " *").Any(); k++)
+                take.Id = "imp-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + k;
+        var dir = Path.Combine(Folder, take.Id + " " + SafeName(take.Name));
+        Directory.CreateDirectory(dir);
+        WriteTake(dir, take);
+        if (Studio.StudioSession.Load(folder) is { } layout)
+        {
+            layout.TakeId = take.Id;
+            try { layout.Save(dir); }
+            catch (Exception ex) { _log("Bringing in the Studio layout: " + ex.Message); }
+        }
         OnChanged();
         return take;
     }
@@ -749,12 +845,15 @@ public sealed class Multitrack : IDisposable
         private readonly int[] _inputs;
         private readonly WavWriter[] _writers;
         private readonly WavWriter? _mainWriter;
+        private readonly Studio.PeakWriter?[] _peaks;
+        private readonly Studio.PeakWriter? _mainPeaks;
         private readonly float[] _interleave;
         private readonly Thread _thread;
         private readonly Action<string> _log;
         private volatile bool _stop;
         private bool _dropThisBlock;
         private long _queued;
+        private long _peaksFlushed;
 
         public RecSession(string dir, Take take, int rate, int maxFrames, RecordFormat format, bool processed, Action<string> log)
         {
@@ -771,7 +870,10 @@ public sealed class Multitrack : IDisposable
             {
                 Main = new SampleRing(cap * 2);
                 _mainWriter = new WavWriter(Path.Combine(dir, main.File), rate, 2, format);
+                _mainPeaks = OpenPeaks(Path.Combine(dir, main.File), 2);
             }
+            // Studio's waveform overviews, written as the sound arrives so they grow on the screen while recording.
+            _peaks = tracks.Select(t => OpenPeaks(Path.Combine(dir, t.File), 1)).ToArray();
             _interleave = new float[maxFrames * 2];
             _thread = new Thread(Drain) { IsBackground = true, Name = "NEX-Audio recorder", Priority = ThreadPriority.AboveNormal };
             _thread.Start();
@@ -784,6 +886,18 @@ public sealed class Multitrack : IDisposable
         public long Overflows;
         public long FramesWritten => Interlocked.Read(ref _framesWritten);
         private long _framesWritten;
+        /// <summary>Frames handed to the disk thread so far (where the recording has got to now).</summary>
+        public long FramesQueued => Interlocked.Read(ref _queued);
+
+        private Studio.PeakWriter? OpenPeaks(string wav, int channels)
+        {
+            try { return new Studio.PeakWriter(Studio.Peaks.PathFor(wav), channels); }
+            catch (Exception ex)
+            {
+                _log("Waveform overview: " + ex.Message);
+                return null;
+            }
+        }
 
         /// <summary>Sound thread. Every track takes this block, or (if the disk has fallen behind) none do, so they stay in line.</summary>
         public void Capture(Func<int, float[]?> source, int frames)
@@ -842,11 +956,13 @@ public sealed class Multitrack : IDisposable
                         {
                             _rings[t].Read(buf, 0, n);
                             if (!failed) _writers[t].Write(buf.AsSpan(0, n));
+                            _peaks[t]?.Add(buf.AsSpan(0, n));
                         }
                         if (Main is not null)
                         {
                             Main.Read(buf, 0, n * 2);
                             if (!failed) _mainWriter!.Write(buf.AsSpan(0, n * 2));
+                            _mainPeaks?.Add(buf.AsSpan(0, n * 2));
                         }
                         Interlocked.Add(ref _framesWritten, n);
                         ready -= n;
@@ -858,12 +974,22 @@ public sealed class Multitrack : IDisposable
                     if (!failed) _log("Recording could not write to the disk: " + ex.Message);
                     failed = true;
                 }
+                if (moved && Environment.TickCount64 - _peaksFlushed > 250)
+                    try
+                    {
+                        foreach (var p in _peaks) p?.Flush();
+                        _mainPeaks?.Flush();
+                        _peaksFlushed = Environment.TickCount64;
+                    }
+                    catch (Exception) { }
                 if (stopping) break;
                 if (!moved) Thread.Sleep(10);
             }
             foreach (var w in _writers)
                 try { w.Dispose(); } catch (Exception) { }
             try { _mainWriter?.Dispose(); } catch (Exception) { }
+            foreach (var p in _peaks) p?.Dispose();
+            _mainPeaks?.Dispose();
         }
 
         public void Finish()

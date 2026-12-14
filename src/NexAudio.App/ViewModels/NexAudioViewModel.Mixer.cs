@@ -913,12 +913,14 @@ public sealed partial class NexAudioViewModel
         DeskStatus = d;
         ApplyTools(d);
         ApplyWorkflowStatus();
+        EnsureStudioOnlyOffline();
         ApplyRoutings(d);
         ApplyShow(d);
         ApplySurfaces(d);
         ApplyLaptops(d);
         LinkRemoteX32(d);
         ApplyTape(d.Tape);
+        Studio.Apply(d.Studio, d.Tape, Status.Outputs, Status.OutputNames);
         ApplyDrums(d);
         BuildDiagnostics();
         var key = string.Join("|", d.Scenes.Concat(d.Snapshots).Select(s => s.Id + s.Name + s.SavedUtc.Ticks)) + d.Settings.CurrentSceneId + _currentSnapshot;

@@ -79,6 +79,7 @@ public sealed record DeskStatus(
     /// <summary>The cue list and macros.</summary>
     public ShowState Show { get; init; } = new();
     public TapeStatus Tape { get; init; } = TapeStatus.Empty;
+    public Studio.StudioStatus Studio { get; init; } = Nexora.Audio.Studio.StudioStatus.Empty;
     public IReadOnlyList<BackupInfo> Backups { get; init; } = [];
     public DateTime LastBackupUtc { get; init; }
     /// <summary>A macro is running now.</summary>
@@ -151,6 +152,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
     private readonly List<PluginProcessor> _plugins = [];
     private readonly string _id = Guid.NewGuid().ToString("n")[..8];
     private readonly Multitrack _tape;
+    private readonly Studio.StudioPlayer _studio;
     private readonly string _showFile;
     private ShowState _show;
     private bool _backupDirty;
@@ -213,6 +215,9 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
         _show = LoadShow();
         _tape = new Multitrack(dataDir, _log);
         _tape.Changed += () => Changed?.Invoke();
+        _studio = new Studio.StudioPlayer(_tape, dataDir, _log, StudioLooks);
+        _studio.Changed += () => Changed?.Invoke();
+        _studio.ReopenLast();
         _lastBackup = ShowFiles.Backups(dataDir).FirstOrDefault()?.SavedUtc ?? DateTime.MinValue;
         if (_settings.ProjectUnsaved) _editSeq = 1;
         if (File.Exists(_mixFile)) _ = Task.Run(() => BackupNow("start"));
@@ -287,6 +292,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
         lock (_gate) engine.Load(_mix);
         _engine = engine;
         lock (_gate) _tape.Prepare(Math.Min(inputs, _mix.Channels.Count), sampleRate, frames);
+        _studio.Prepare(outputs, sampleRate, frames);
         Changed?.Invoke();
         return engine;
     }
@@ -294,6 +300,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
     public void Detach()
     {
         _tape.Detach();
+        _studio.Detach();
         _engine = null;
         DisposePlugins();
         Changed?.Invoke();
@@ -303,6 +310,15 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
 
     /// <summary>The multitrack recorder and virtual soundcheck player.</summary>
     public Multitrack Tape => _tape;
+    /// <summary>Studio: the multitrack editor's player.</summary>
+    public Studio.StudioPlayer Studio => _studio;
+
+    private IReadOnlyList<Studio.ChannelLook> StudioLooks()
+    {
+        MixState m;
+        lock (_gate) m = _mix;
+        return m.Channels.Select((c, i) => new Studio.ChannelLook(i + 1, c.Colour, c.Icon)).ToList();
+    }
 
     private Processor? MakePlugin(RackItem item)
     {
@@ -862,6 +878,8 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
 
             // The recorder's clock, twice a second.
             if ((_tape.Recording || _tape.Rolling) && _tick % 5 == 0) Changed?.Invoke();
+            // Studio's clock, and stopping at the end of a session.
+            if (_tick % 2 == 0) _studio.Tick();
 
             // A backup of the whole desk every ten minutes while it is being changed.
             if (_backupDirty && !_backingUp && DateTime.UtcNow - _lastBackup > TimeSpan.FromMinutes(10))
@@ -902,7 +920,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
                 _fadeTo != null ? Math.Clamp((DateTime.UtcNow - _fadeStart).TotalSeconds / _fadeSeconds, 0, 1) : 0)
             {
                 UndoText = _history.UndoLabel, RedoText = _history.RedoLabel, Presets = _presets.List(),
-                Show = ShowCopy, Tape = _tape.Status, Backups = ShowFiles.Backups(_dir), LastBackupUtc = _lastBackup, RunningMacro = _runningMacro,
+                Show = ShowCopy, Tape = _tape.Status, Studio = _studio.Status, Backups = ShowFiles.Backups(_dir), LastBackupUtc = _lastBackup, RunningMacro = _runningMacro,
                 Routings = Routings.List(), Latency = LatencyList(),
                 SurfaceSelected = _selected, SurfaceSelectSeq = Interlocked.Read(ref _selectSeq),
                 MidiInputs = _midiInputs, MidiOutputs = _midiOutputs, MidiText = MidiText(), MidiConnected = _midiInPort is not null,

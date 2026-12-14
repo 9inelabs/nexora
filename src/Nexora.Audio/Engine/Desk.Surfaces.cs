@@ -319,7 +319,7 @@ public sealed partial class Desk
     {
         if (on == _tape.Recording) return false;
         if (on) StartRecording(null, by);
-        else _tape.StopRecording();
+        else StopRecording();
         return true;
     }
 

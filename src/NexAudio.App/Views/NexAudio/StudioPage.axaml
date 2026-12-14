@@ -1,0 +1,349 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NexAudio.App.ViewModels"
+             xmlns:c="using:Nexora.App.Controls"
+             xmlns:nc="using:NexAudio.App.Controls"
+             x:Class="NexAudio.App.Views.NexAudio.StudioPage"
+             x:DataType="vm:NexAudioViewModel"
+             Focusable="True">
+  <UserControl.Styles>
+    <Style Selector="Button.tp">
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Height" Value="38" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.rec /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource TintLive}" />
+      <Setter Property="Foreground" Value="{StaticResource Live}" />
+    </Style>
+    <Style Selector="Button.recon /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Live}" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.mk">
+      <Setter Property="Padding" Value="9,4" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="ToggleButton.sm">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.solo:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#F2D06B" />
+      <Setter Property="Foreground" Value="#1A1609" />
+    </Style>
+    <Style Selector="ToggleButton.mute:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#6CB4F5" />
+      <Setter Property="Foreground" Value="#0B1520" />
+    </Style>
+    <Style Selector="Border.trow">
+      <Setter Property="Height" Value="56" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="#1B1C20" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="8,0,8,0" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.trow.sel">
+      <Setter Property="Background" Value="#1D1E23" />
+    </Style>
+    <Style Selector="TextBlock.k">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{StaticResource Text2}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.v">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontFamily" Value="avares://Nexora.UI/Assets/Fonts#JetBrains Mono" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*" DataContext="{Binding Studio}" x:DataType="vm:StudioScreen">
+
+    <!-- TOOLBAR -->
+    <Border Classes="card" Padding="12,10">
+      <Grid ColumnDefinitions="Auto,14,Auto,14,Auto,14,Auto,14,*,14,Auto">
+        <!-- The session: open another recording -->
+        <Button Classes="ghost" Padding="10,4" MinWidth="230" MaxWidth="300" HorizontalContentAlignment="Left" ToolTip.Tip="Open a recording in Studio">
+          <Grid ColumnDefinitions="*,8,Auto">
+            <StackPanel Spacing="0">
+              <TextBlock Classes="eyebrow" FontSize="10" Text="{Binding Eyebrow}" Foreground="{StaticResource Accent}" TextTrimming="CharacterEllipsis" />
+              <TextBlock FontWeight="Bold" FontSize="15" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <c:Icon Grid.Column="2" Kind="arrowdown" Width="12" Height="12" VerticalAlignment="Center" />
+          </Grid>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft">
+              <Grid RowDefinitions="Auto,8,*,Auto" Width="380" MaxHeight="560">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="h3" Text="Recordings" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="ghost small" x:Name="BringInButton"
+                          ToolTip.Tip="A recording exported from NEX-Audio (it keeps its markers and Studio layout), or a folder of WAV files from another program">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="upload" Width="12" Height="12" /><TextBlock Text="Bring in a folder…" /></StackPanel>
+                  </Button>
+                </Grid>
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                  <StackPanel>
+                    <TextBlock Classes="faint small" TextWrapping="Wrap" IsVisible="{Binding NoRecordings}" Text="No recordings yet. Arm the channels and press Record." />
+                    <ItemsControl ItemsSource="{Binding Sessions}">
+                      <ItemsControl.DataTemplates>
+                        <DataTemplate DataType="vm:StudioSessionHeading">
+                          <TextBlock Classes="eyebrow" Text="{Binding Title}" Foreground="{StaticResource Accent}" Margin="2,8,0,4" />
+                        </DataTemplate>
+                        <DataTemplate DataType="vm:StudioSessionRow">
+                          <Button Classes="ghost" Command="{Binding OpenCommand}" IsEnabled="{Binding CanOpen}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,6" Margin="0,0,0,4">
+                            <StackPanel Spacing="1">
+                              <TextBlock FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="faint" FontSize="10.5" Text="{Binding Sub}" TextWrapping="Wrap" />
+                            </StackPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.DataTemplates>
+                    </ItemsControl>
+                  </StackPanel>
+                </ScrollViewer>
+                <Border Grid.Row="3" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,8,0,0" IsVisible="{Binding CanBeStudioOnly}">
+                  <Grid ColumnDefinitions="*,10,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock FontWeight="SemiBold" Text="Studio only on this PC" />
+                      <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap"
+                                 Text="For an office PC or laptop that edits recordings. Hides the desk pages and keeps the desk offline: nothing reaches an X32, the failsafe or the stream." />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" IsChecked="{Binding StudioOnly}" OnContent="" OffContent="" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </Grid>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+
+        <!-- Transport -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+          <Button Classes="tp ghost" Command="{Binding ToStartCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="Back to the start (Home)"><c:Icon Kind="restart" Width="16" Height="16" /></Button>
+          <Button Classes="tp ghost" Command="{Binding BackCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="Back 10 seconds"><TextBlock Text="−10" FontWeight="Bold" /></Button>
+          <Button Classes="tp primary" Width="56" Command="{Binding PlayStopCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="Play or stop (Space)">
+            <Panel>
+              <c:Icon Kind="play" Width="18" Height="18" IsVisible="{Binding !IsPlaying}" />
+              <c:Icon Kind="pause" Width="18" Height="18" IsVisible="{Binding IsPlaying}" />
+            </Panel>
+          </Button>
+          <Button Classes="tp ghost" Command="{Binding ForwardCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="Forward 10 seconds"><TextBlock Text="+10" FontWeight="Bold" /></Button>
+          <Button Classes="tp rec" Width="104" Command="{Binding RecordCommand}" IsVisible="{Binding ShowRecord}" IsEnabled="{Binding CanRecord}"
+                  ToolTip.Tip="Record every armed channel onto a new timeline">
+            <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="record" Width="14" Height="14" /><TextBlock Text="Record" FontWeight="Bold" /></StackPanel>
+          </Button>
+          <Button Classes="tp recon" Width="148" Command="{Binding StopRecordingCommand}" IsVisible="{Binding IsRecording}" ToolTip.Tip="Stop recording (everything is kept)">
+            <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Kind="stop" Width="13" Height="13" /><TextBlock Text="Stop recording" FontWeight="Bold" /></StackPanel>
+          </Button>
+        </StackPanel>
+
+        <!-- The clock -->
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <TextBlock Classes="display mono" FontSize="28" Text="{Binding Clock}" Foreground="{StaticResource Live}" IsVisible="{Binding IsRecording}" />
+          <TextBlock Classes="display mono" FontSize="28" Text="{Binding Clock}" IsVisible="{Binding !IsRecording}" />
+          <TextBlock Classes="faint small" Text="{Binding LengthText}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+        </StackPanel>
+
+        <!-- Markers -->
+        <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsEnabled="{Binding IsOpen}">
+          <TextBlock Classes="eyebrow" FontSize="9.5" Text="MARKER" VerticalAlignment="Center" Margin="0,0,4,0" />
+          <Button Classes="mk ghost" Foreground="#A78BFA" Command="{Binding MarkerCommand}" CommandParameter="worship" Content="Worship" />
+          <Button Classes="mk ghost" Foreground="#4FD1C5" Command="{Binding MarkerCommand}" CommandParameter="word" Content="Sermon" />
+          <Button Classes="mk ghost" Foreground="#6CB4F5" Command="{Binding MarkerCommand}" CommandParameter="prayer" Content="Prayer" />
+          <Button Classes="mk ghost" Foreground="#F2D06B" Command="{Binding MarkerCommand}" CommandParameter="offering" Content="Offering" />
+          <Button Classes="mk ghost" Command="{Binding MarkerCommand}" CommandParameter="" ToolTip.Tip="A plain marker (M), to name later">
+            <StackPanel Orientation="Horizontal" Spacing="5"><c:Icon Kind="plus" Width="11" Height="11" /><TextBlock Text="M" /></StackPanel>
+          </Button>
+        </StackPanel>
+
+        <!-- Zoom and where it plays -->
+        <StackPanel Grid.Column="8" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Right">
+          <Button Classes="ghost small" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Zoom out (Ctrl + wheel)"><TextBlock Text="−" FontWeight="Bold" /></Button>
+          <Button Classes="ghost small" Command="{Binding FitCommand}" Content="Fit" ToolTip.Tip="See the whole recording" />
+          <Button Classes="ghost small" Command="{Binding ZoomInCommand}" ToolTip.Tip="Zoom in (Ctrl + wheel)"><TextBlock Text="+" FontWeight="Bold" /></Button>
+          <ToggleButton Classes="small" IsChecked="{Binding Follow}" Content="Follow" ToolTip.Tip="The page turns to keep the playhead in view" Margin="6,0,0,0" />
+        </StackPanel>
+        <StackPanel Grid.Column="10" Spacing="2" VerticalAlignment="Center" Width="230">
+          <TextBlock Classes="eyebrow" FontSize="9.5" Text="STUDIO PLAYS ON" />
+          <ComboBox ItemsSource="{Binding OutputChoices}" SelectedItem="{Binding PlayOn}" HorizontalAlignment="Stretch"
+                    ToolTip.Tip="A pair of outputs for your headphones or the control-room speakers. Studio uses them only while it plays." />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- The desk is recording: Studio only takes markers -->
+    <Border Grid.Row="1" Background="{StaticResource TintLive}" BorderBrush="{StaticResource Live}" BorderThickness="1" CornerRadius="8" Padding="12,7" Margin="0,8,0,0"
+            IsVisible="{Binding IsRecording}">
+      <Grid ColumnDefinitions="Auto,10,*">
+        <Ellipse Width="9" Height="9" Fill="{StaticResource Live}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Foreground="{StaticResource Live}" FontWeight="SemiBold" Text="{Binding LockText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- BODY -->
+    <Grid Grid.Row="2" Margin="0,8,0,0" ColumnDefinitions="*,10,300">
+      <Border Classes="card" Padding="0" ClipToBounds="True">
+        <Panel>
+          <!-- Nothing open yet -->
+          <StackPanel IsVisible="{Binding IsEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" MaxWidth="460">
+            <TextBlock Classes="h2" Text="Studio" HorizontalAlignment="Center" />
+            <TextBlock Classes="small" Foreground="{StaticResource Warn}" TextWrapping="Wrap" TextAlignment="Center" IsVisible="{Binding IsRemote}" Text="{Binding RemoteText}" />
+            <TextBlock Classes="faint" TextWrapping="Wrap" TextAlignment="Center"
+                       Text="Press Record to record every armed channel onto a timeline, or open a recording (top left) to listen back, look through it and drop markers." />
+          </StackPanel>
+
+          <Grid IsVisible="{Binding IsOpen}" RowDefinitions="40,*,Auto" ColumnDefinitions="240,*">
+            <!-- Track list heading -->
+            <Border Background="#16171A" BorderBrush="#1F2125" BorderThickness="0,0,1,1">
+              <Grid ColumnDefinitions="*,Auto" Margin="12,0,8,0">
+                <TextBlock Classes="eyebrow" FontSize="10" VerticalAlignment="Center" Text="{Binding Tracks.Count, StringFormat=TRACKS · {0}}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" IsVisible="{Binding CanEdit}">
+                  <Button Classes="ghost small" Command="{Binding ClearSoloCommand}" Content="No solo" ToolTip.Tip="Turn every solo off" />
+                  <Button Classes="ghost small" Command="{Binding ClearMuteCommand}" Content="No mute" ToolTip.Tip="Turn every mute off" />
+                </StackPanel>
+              </Grid>
+            </Border>
+            <!-- The ruler -->
+            <Panel Grid.Column="1" x:Name="RulerHost">
+              <nc:Timeline x:Name="Ruler" Part="Ruler" Data="{Binding Data}" PxPerSecond="{Binding PxPerSecond}" ScrollSeconds="{Binding ScrollSeconds}"
+                           Revision="{Binding Revision}" IsRecording="{Binding IsRecording}" />
+            </Panel>
+
+            <!-- Tracks and lanes scroll up and down together -->
+            <ScrollViewer Grid.Row="1" Grid.ColumnSpan="2" x:Name="LaneScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <Grid ColumnDefinitions="240,*" VerticalAlignment="Top">
+                <Border BorderBrush="#1F2125" BorderThickness="0,0,1,0" Background="#16171A">
+                  <ItemsControl ItemsSource="{Binding Tracks}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:StudioTrackRow">
+                        <Border Classes="trow" Classes.sel="{Binding Selected}" Tapped="TrackTapped">
+                          <Grid ColumnDefinitions="6,10,*,6,Auto">
+                            <Border Background="{Binding Colour}" CornerRadius="3" Height="34" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
+                              <TextBlock FontSize="13" FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="faint" FontSize="11" Text="{Binding Sub}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" IsVisible="{Binding Editable}">
+                              <ToggleButton Classes="sm solo" IsChecked="{Binding Solo}" Content="S" ToolTip.Tip="Solo: hear only the soloed tracks" />
+                              <ToggleButton Classes="sm mute" IsChecked="{Binding Mute}" Content="M" ToolTip.Tip="Mute this track in Studio" />
+                            </StackPanel>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
+                <nc:Timeline Grid.Column="1" x:Name="Lanes" Part="Lanes" Data="{Binding Data}" PxPerSecond="{Binding PxPerSecond}" ScrollSeconds="{Binding ScrollSeconds}"
+                             Revision="{Binding Revision}" IsRecording="{Binding IsRecording}" SelectedClip="{Binding SelectedClip}" SelectedTrack="{Binding SelectedTrack}"
+                             LaneHeight="{Binding LaneHeight}" VerticalAlignment="Top" />
+              </Grid>
+            </ScrollViewer>
+            <!-- The playhead over the ruler and the lanes -->
+            <nc:PlayheadLine Grid.Column="1" Grid.RowSpan="2" Margin="0,0,0,0" PxPerSecond="{Binding PxPerSecond}" ScrollSeconds="{Binding ScrollSeconds}"
+                             Playhead="{Binding Playhead}" IsRecording="{Binding IsRecording}" />
+
+            <!-- Sideways scroll, and a line about what is going on -->
+            <Grid Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="240,*" Background="#16171A">
+              <TextBlock Classes="faint" FontSize="11" Margin="12,0" VerticalAlignment="Center" Text="{Binding BuildingText}" />
+              <ScrollBar Grid.Column="1" Orientation="Horizontal" Minimum="0" Maximum="{Binding ScrollMax}" Value="{Binding ScrollSeconds}"
+                         ViewportSize="{Binding ViewSeconds}" AllowAutoHide="False" Margin="0,2" />
+            </Grid>
+          </Grid>
+        </Panel>
+      </Border>
+
+      <!-- DETAILS -->
+      <Border Grid.Column="2" Classes="card" Padding="16">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="8">
+            <!-- While recording -->
+            <StackPanel Spacing="6" IsVisible="{Binding IsRecording}">
+              <TextBlock Classes="eyebrow" Text="THIS RECORDING" Foreground="{StaticResource Live}" />
+              <TextBlock Classes="h3" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="small" Text="{Binding ArmedText}" />
+              <TextBlock Classes="faint small" Text="{Binding RecordingFacts}" TextWrapping="Wrap" />
+              <TextBlock Classes="small" Foreground="{StaticResource PreviewBrush}" Text="{Binding DiskText}" />
+              <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap"
+                         Text="The desk's settings were saved with the recording, so Studio can start its mix from them. If the PC stops, the recording is mended when NEX-Audio starts again." />
+            </StackPanel>
+
+            <!-- The selected track -->
+            <StackPanel Spacing="6" IsVisible="{Binding HasTrack}">
+              <TextBlock Classes="eyebrow" Text="TRACK" />
+              <TextBlock Classes="h3" Text="{Binding TrackTitle}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="faint small" Text="{Binding TrackSub}" />
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Classes="k" Text="Level in Studio" />
+                <Button Grid.Column="2" Classes="ghost small" Command="{Binding ResetGainCommand}" Padding="6,2" ToolTip.Tip="Back to 0 dB">
+                  <TextBlock Classes="v" Text="{Binding TrackGainText}" />
+                </Button>
+              </Grid>
+              <Slider Minimum="-60" Maximum="12" Value="{Binding TrackGain}" SmallChange="0.5" LargeChange="3" Margin="0,-8" />
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Classes="k" Text="Pan" />
+                <Button Grid.Column="2" Classes="ghost small" Command="{Binding ResetPanCommand}" Padding="6,2" ToolTip.Tip="Back to the centre">
+                  <TextBlock Classes="v" Text="{Binding TrackPanText}" />
+                </Button>
+              </Grid>
+              <Slider Minimum="-100" Maximum="100" Value="{Binding TrackPan}" SmallChange="5" LargeChange="25" Margin="0,-8" />
+              <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="Studio's levels are its own: they never change the live desk." />
+            </StackPanel>
+
+            <!-- The selected clip -->
+            <StackPanel Spacing="4" IsVisible="{Binding HasClip}" Margin="0,8,0,0">
+              <TextBlock Classes="eyebrow" Text="CLIP" />
+              <TextBlock FontWeight="SemiBold" Text="{Binding ClipTitle}" TextTrimming="CharacterEllipsis" />
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="26,26,26,26,26">
+                <TextBlock Classes="k" Text="Starts" /><TextBlock Grid.Column="1" Classes="v" Text="{Binding ClipStart}" />
+                <TextBlock Grid.Row="1" Classes="k" Text="Length" /><TextBlock Grid.Row="1" Grid.Column="1" Classes="v" Text="{Binding ClipLength}" />
+                <TextBlock Grid.Row="2" Classes="k" Text="Clip gain" /><TextBlock Grid.Row="2" Grid.Column="1" Classes="v" Text="{Binding ClipGainText}" />
+                <TextBlock Grid.Row="3" Classes="k" Text="Fades" /><TextBlock Grid.Row="3" Grid.Column="1" Classes="v" Text="{Binding ClipFades}" />
+                <TextBlock Grid.Row="4" Classes="k" Text="File" /><TextBlock Grid.Row="4" Grid.Column="1" Classes="v" FontSize="10.5" Text="{Binding ClipSource}" MaxWidth="170" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </StackPanel>
+
+            <!-- Markers -->
+            <StackPanel Spacing="6" IsVisible="{Binding IsOpen}" Margin="0,8,0,0">
+              <TextBlock Classes="eyebrow" Text="MARKERS" />
+              <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" IsVisible="{Binding !Markers.Count}"
+                         Text="None yet. Press a marker button above (or M) at the moment, for example when the sermon starts." />
+              <ItemsControl ItemsSource="{Binding Markers}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:StudioMarkerRow">
+                    <Border Background="{StaticResource Surface2}" CornerRadius="8" Padding="8,4" Margin="0,0,0,4">
+                      <Grid ColumnDefinitions="Auto,8,*,6,Auto,4,Auto">
+                        <Ellipse Width="9" Height="9" Fill="{Binding Colour}" VerticalAlignment="Center" />
+                        <TextBox Grid.Column="2" Text="{Binding Name}" IsEnabled="{Binding Editable}" MinHeight="28" Padding="6,3" FontSize="12"
+                                 LostFocus="MarkerNameLostFocus" KeyDown="MarkerNameKeyDown" />
+                        <Button Grid.Column="4" Classes="ghost small" Command="{Binding JumpCommand}" Padding="6,2" ToolTip.Tip="Go there">
+                          <TextBlock Classes="mono" FontSize="11" Text="{Binding Time}" />
+                        </Button>
+                        <Button Grid.Column="6" Classes="ghost small" Command="{Binding DeleteCommand}" IsVisible="{Binding Editable}" Padding="5,2" ToolTip.Tip="Remove this marker">
+                          <c:Icon Kind="x" Width="10" Height="10" />
+                        </Button>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <TextBlock Classes="small" Foreground="{StaticResource Warn}" Text="{Binding Note}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -635,6 +635,7 @@ public sealed partial class NexAudioViewModel
     private void ApplyWorkflowStatus()
     {
         OnPropertyChanged(nameof(IsOffline));
+        OnPropertyChanged(nameof(ShowOfflineBanner));
     }
 }
 
