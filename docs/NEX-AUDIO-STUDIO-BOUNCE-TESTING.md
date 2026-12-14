@@ -13,7 +13,9 @@ Earlier sheets: `NEX-AUDIO-STUDIO-TESTING.md`, `-EDITING-`, `-MIXER-`, `-GROUPS-
     tracks stay mono).
   - **Part**: the whole session, only the picked stretch, or from a marker to the next one (for example just the
     sermon for the podcast).
-  - **File**: WAV 24-bit or 32-bit float. (MP3: waiting on your choice.)
+  - **File**: WAV 24-bit, WAV 32-bit float, or MP3 at 320, 192 or 128 kbit/s (128 is plenty for speech and the
+    podcast). MP3s are constant bit rate with a length tag at the front, so players show the exact length. Files
+    "for another program" are always WAV, so they line up.
   - **Loudness** (main mix and markers): As mixed, Stream −14 LUFS, Podcast −16 LUFS, CD −9 LUFS. Studio measures the
     stretch first, then sets the level to the target, never above −1 dB true peak (a peaky mix may land a little
     under the target rather than clip). Stems always keep the mix's levels.
@@ -35,10 +37,13 @@ Earlier sheets: `NEX-AUDIO-STUDIO-TESTING.md`, `-EDITING-`, `-MIXER-`, `-GROUPS-
 3. Each marker as its own file: one file per section, named after the markers.
 4. Stems per folder with a Drums folder: one Drums file and one per loose track.
 5. Tracks for another program: import all files into Reaper or Audition at 0:00. They line up with each other.
-6. Start a long bounce and press Stop: it stops; start one and press the desk's Record: it stops too.
+6. MP3 192 of the main mix and Podcast −16 of the Sermon marker: both play in VLC or on a phone, show the right
+   length, and the podcast file measures about −16 LUFS.
+7. Start a long bounce and press Stop: it stops; start one and press the desk's Record: it stops too.
 
 ## Known limits
 
-- No MP3 yet (see the card in the thread).
+- MP3s are made by the LAME encoder (libmp3lame.64.dll, LGPL), which ships beside NexAudio.exe (about 1 MB). If it
+  is missing, the bounce card says so; reinstall NEX-Audio or bounce to WAV.
 - Bounces are 48 kHz (or whatever the recording is); no sample-rate change.
 - The bounce card cannot be screenshotted here (it is a pop-up); 15-bouncing shows the progress in the edit bar.

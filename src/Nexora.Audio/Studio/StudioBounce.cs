@@ -25,7 +25,8 @@ public enum BounceWhat
 /// <param name="From">Where to start, in frames.</param>
 /// <param name="To">Where to stop, in frames (past the start).</param>
 /// <param name="TargetLufs">Bring the mix to this loudness (integrated LUFS), or null to leave it as mixed.</param>
-public sealed record BounceOptions(BounceWhat What, long From, long To, RecordFormat Format, double? TargetLufs, string Folder);
+/// <param name="Mp3Kbps">Make MP3 files at this bit rate instead of WAV (0 for WAV). Aligned files stay WAV.</param>
+public sealed record BounceOptions(BounceWhat What, long From, long To, RecordFormat Format, double? TargetLufs, string Folder, int Mp3Kbps = 0);
 
 /// <summary>What a bounce made: the files, and the loudness of the (first) mix file as written.</summary>
 public sealed record BounceResult(IReadOnlyList<string> Files, double Lufs, double TruePeak);
@@ -48,7 +49,11 @@ public static class StudioBounce
     {
         if (o.To <= o.From) throw new InvalidOperationException("There is nothing to bounce in that stretch.");
         Directory.CreateDirectory(o.Folder);
+        var mp3 = o.Mp3Kbps > 0 && o.What != BounceWhat.Aligned;
+        if (mp3 && !Mp3Writer.Available)
+            throw new InvalidOperationException("The MP3 encoder (libmp3lame) is missing. Reinstall NEX-Audio, or bounce to WAV.");
         var jobs = Jobs(session, o, safeName);
+        if (mp3) jobs = jobs.Select(j => j with { File = Path.ChangeExtension(j.File, ".mp3") }).ToList();
         if (jobs.Count == 0) throw new InvalidOperationException("Nothing to bounce: every track is muted or empty there.");
         var total = jobs.Sum(j => (double)(j.To - j.From) * (o.TargetLufs is not null && j.Loudness ? 2 : 1));
         var done = 0.0;
@@ -75,7 +80,7 @@ public static class StudioBounce
                 }
             }
             var path = Path.Combine(o.Folder, j.File);
-            var (wl, wp) = Write(dir, take, j.Session, j.From, j.To, makeMix, j.Plain, j.Mono, gain, path, o.Format, Step, ct);
+            var (wl, wp) = Write(dir, take, j.Session, j.From, j.To, makeMix, j.Plain, j.Mono, gain, path, o.Format, mp3 ? o.Mp3Kbps : 0, Step, ct);
             files.Add(path);
             if (files.Count == 1)
             {
@@ -182,13 +187,33 @@ public static class StudioBounce
     }
 
     private static (double Lufs, double TruePeak) Write(string dir, Take take, StudioSession s, long from, long to, MixMaker makeMix, bool plain, bool mono,
-        double gain, string path, RecordFormat format, Action<long> step, CancellationToken ct)
+        double gain, string path, RecordFormat format, int mp3Kbps, Action<long> step, CancellationToken ct)
     {
         var meter = new LoudnessMeter(StudioOps.Rate(s));
         var tmp = path + ".part";
         var inter = new float[Block * 2];
         try
         {
+            if (mp3Kbps > 0)
+            {
+                using (var m = new Mp3Writer(tmp, (int)StudioOps.Rate(s), mono ? 1 : 2, mp3Kbps))
+                {
+                    var g = (float)gain;
+                    Render(dir, take, s, from, to, makeMix, plain, (l, r, n) =>
+                    {
+                        for (var i = 0; i < n; i++)
+                        {
+                            l[i] *= g;
+                            r[i] *= g;
+                        }
+                        meter.Push(l, r, n);
+                        m.Write(l, r, n);
+                    }, step, ct);
+                }
+                File.Move(tmp, path, true);
+                meter.Update();
+                return (meter.Integrated, meter.MaxTruePeakDb);
+            }
             using (var w = new WavWriter(tmp, (int)StudioOps.Rate(s), mono ? 1 : 2, format))
             {
                 var g = (float)gain;

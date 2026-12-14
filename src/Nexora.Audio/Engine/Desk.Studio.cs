@@ -419,7 +419,7 @@ public sealed partial class Desk
 
     /// <summary>
     /// Bounces the open session: what (mix, tracks, folders, markers, aligned), from and to in seconds (empty for the
-    /// whole session), format (pcm24 or float32), target (LUFS, empty to leave it as mixed), folder (empty for a new
+    /// whole session), format (pcm24, float32, or mp3-128/192/256/320), target (LUFS, empty to leave it as mixed), folder (empty for a new
     /// folder under Bounces beside the recordings).
     /// </summary>
     public void StudioBounce(Func<string, string?> arg)
@@ -442,8 +442,15 @@ public sealed partial class Desk
         var folder = arg("folder") is { Length: > 0 } f ? f
             : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_tape.Folder).TrimEnd(Path.DirectorySeparatorChar)) ?? _dir, "Bounces",
                 Nexora.Audio.Record.Multitrack.SafeName($"{(s.Name.Length > 0 ? s.Name : "Studio")} {DateTime.Now:yyyy-MM-dd HH.mm.ss}"));
-        var format = arg("format") == "float32" ? Nexora.Audio.Record.RecordFormat.Float32 : Nexora.Audio.Record.RecordFormat.Pcm24;
-        _studio.Bounce(new BounceOptions(what, from, to, format, target, folder));
+        var f0 = arg("format") ?? "";
+        var format = f0 == "float32" ? Nexora.Audio.Record.RecordFormat.Float32 : Nexora.Audio.Record.RecordFormat.Pcm24;
+        // MP3 as "mp3-192" (kbit/s); aligned files for another program stay WAV.
+        var kbps = f0.StartsWith("mp3", StringComparison.Ordinal)
+            ? int.TryParse(f0.AsSpan(Math.Min(f0.Length, 4)), out var k) && Nexora.Audio.Record.Mp3Writer.BitRates.Contains(k) ? k : 192
+            : 0;
+        if (kbps > 0 && what != BounceWhat.Aligned && !Nexora.Audio.Record.Mp3Writer.Available)
+            throw new InvalidOperationException("The MP3 encoder (libmp3lame) is missing. Reinstall NEX-Audio, or bounce to WAV.");
+        _studio.Bounce(new BounceOptions(what, from, to, format, target, folder, kbps));
     }
 
     /// <summary>With Studio's own mix, a track's level and pan are its mix channel's fader and pan.</summary>

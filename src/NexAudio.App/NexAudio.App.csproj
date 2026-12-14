@@ -22,6 +22,11 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <!-- Only for its libmp3lame.64.dll (LAME 3.100, LGPL, loaded at run time by Nexora.Audio's Mp3Writer for Studio's MP3 bounces). -->
+    <PackageReference Include="NAudio.Lame" Version="2.1.0" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(PkgNAudio_Lame)\build\libmp3lame.64.dll" Link="libmp3lame.64.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Nexora.Core\Nexora.Core.csproj" />

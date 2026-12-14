@@ -34,6 +34,9 @@ public sealed partial class StudioScreen
     [
         new("pcm24", "WAV 24-bit"),
         new("float32", "WAV 32-bit float"),
+        new("mp3-320", "MP3 320 kbit/s"),
+        new("mp3-192", "MP3 192 kbit/s"),
+        new("mp3-128", "MP3 128 kbit/s (speech, podcast)"),
     ];
 
     [ObservableProperty] private BounceChoice? _bounceWhat;
@@ -97,11 +100,15 @@ public sealed partial class StudioScreen
                 _ => 1,
             };
             var channels = WhatKey == "aligned" ? 1 : 2;
-            var bytes = secs * Rate * channels * ((BounceFormat ?? BounceFormats[0]).Key == "float32" ? 4 : 3) * Math.Max(1, files);
+            var key = (BounceFormat ?? BounceFormats[0]).Key;
+            var mp3 = key.StartsWith("mp3", StringComparison.Ordinal) && WhatKey != "aligned";
+            var bytes = mp3 && int.TryParse(key.AsSpan(4), out var kbps)
+                ? secs * kbps * 125.0 * Math.Max(1, files)
+                : secs * Rate * channels * (key == "float32" ? 4 : 3) * Math.Max(1, files);
             var loud = WhatKey is "mix" or "markers" && (BounceLoudness ?? BounceLoudnesses[0]).Key.Length > 0
                 ? " The level is set to the target, never above −1 dB true peak."
                 : WhatKey is "mix" or "markers" ? "" : " Stems keep the mix's levels (no loudness target).";
-            var mix = WhatKey == "aligned" ? " No effects, track levels or pans: for mixing in another program."
+            var mix = WhatKey == "aligned" ? " No effects, track levels or pans: for mixing in another program." + (key.StartsWith("mp3", StringComparison.Ordinal) ? " Always WAV, so they line up." : "")
                 : s.Mix is not null ? " Through Studio's own mix." : " The plain mix (track levels and pans).";
             return $"{Duration(secs)} · {(WhatKey == "markers" ? "a file per marker" : files == 1 ? "1 file" : $"{files} files")} · about {Size(bytes)}.{mix}{loud}";
         }

@@ -158,4 +158,26 @@ public class StudioBounceTests : IDisposable
         Assert.Contains(Path.Combine(data, "Bounces"), file);
         Assert.Equal(300 * 64 * 2, Read(file, out _).Length);
     }
+    [Fact]
+    public void Mp3_bounces_come_out_as_mp3_files_at_the_bit_rate_asked_with_the_length_tag_and_aligned_files_stay_wav()
+    {
+        Assert.True(Mp3Writer.Available);
+        var (take, s) = Make();
+        var r = StudioBounce.Run(_dir, take, s, new BounceOptions(BounceWhat.Markers, 0, s.Length, RecordFormat.Pcm24, -16, Path.Combine(_dir, "mp3"), 192), NoMix, n => n);
+        Assert.Equal(["01 Start.mp3", "02 Worship.mp3", "03 Sermon.mp3"], r.Files.Select(Path.GetFileName));
+        var bytes = File.ReadAllBytes(r.Files[1]);
+        // An MPEG frame sync at the very start, the LAME length tag ("Info" for constant bit rate) inside it.
+        Assert.Equal(0xFF, bytes[0]);
+        Assert.Equal(0xE0, bytes[1] & 0xE0);
+        var head = System.Text.Encoding.ASCII.GetString(bytes, 0, 400);
+        Assert.Contains("Info", head);
+        Assert.Contains("LAME", head);
+        // 2 s at 192 kbit/s is about 48 kB.
+        Assert.InRange(bytes.Length, 40_000, 56_000);
+        Assert.False(File.Exists(r.Files[0] + ".part"));
+        Assert.InRange(r.Lufs, -16.6, -15.4);
+
+        r = StudioBounce.Run(_dir, take, s, new BounceOptions(BounceWhat.Aligned, 0, s.Length, RecordFormat.Float32, null, Path.Combine(_dir, "al"), 320), NoMix, n => n);
+        Assert.All(r.Files, f => Assert.EndsWith(".wav", f));
+    }
 }
