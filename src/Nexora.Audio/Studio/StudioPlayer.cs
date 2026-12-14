@@ -1,3 +1,5 @@
+using Nexora.Audio.Dsp;
+using Nexora.Audio.Mix;
 using Nexora.Audio.Record;
 
 namespace Nexora.Audio.Studio;
@@ -27,7 +29,11 @@ public sealed record StudioStatus(
     double SampleRate,
     /// <summary>What Undo would take back ("Cut", "Move 3 clips"…), or null when there is nothing to undo.</summary>
     string? UndoLabel = null,
-    string? RedoLabel = null)
+    string? RedoLabel = null,
+    /// <summary>True when Studio plays through its own mix (a copy of the desk), false for the plain mix.</summary>
+    bool HasMix = false,
+    /// <summary>Each track's level while playing (0 to 1, in the session's track order), for the mixer's meters.</summary>
+    float[]? Levels = null)
 {
     public static StudioStatus Empty { get; } = new(StudioState.Closed, null, null, null, 0, 0, 0, -1, 0, null, 0);
 }
@@ -58,8 +64,10 @@ public sealed class StudioPlayer : IDisposable
     private volatile bool _ready;
     private string? _note;
 
-    public StudioPlayer(Multitrack tape, string dataDir, Action<string>? log = null, Func<IReadOnlyList<ChannelLook>>? looks = null)
+    public StudioPlayer(Multitrack tape, string dataDir, Action<string>? log = null, Func<IReadOnlyList<ChannelLook>>? looks = null,
+        Func<RackItem, double, int, Processor?>? plugins = null)
     {
+        _plugins = plugins;
         _tape = tape;
         _log = log ?? (_ => { });
         _looks = looks ?? (() => []);
@@ -73,6 +81,68 @@ public sealed class StudioPlayer : IDisposable
     }
 
     private readonly string _lastFile;
+
+    // ---- Studio's own mix ----------------------------------------------------------------------
+
+    private readonly Func<RackItem, double, int, Processor?>? _plugins;
+    private readonly List<Processor> _made = [];
+    private MixEngine? _mix;
+    private string? _mixLoaded;
+
+    /// <summary>The mixer Studio plays through, kept while the recording is open so effects keep their state between plays.</summary>
+    public MixEngine? MixEngine => _mix;
+
+    /// <summary>Brings Studio's mixer up to date with the session (made, changed, or dropped for the plain mix).</summary>
+    private void SyncMix(StudioSession? s)
+    {
+        if (s?.Mix is not { Length: > 0 } json)
+        {
+            if (_mix is not null)
+            {
+                // Stop first, so no effect is closed while the sound is still running through it.
+                Stop();
+                DropMix();
+            }
+            return;
+        }
+        var rate = s.SampleRate > 0 ? s.SampleRate : _rate > 0 ? _rate : 48000;
+        if (_mix is null || Math.Abs(_mix.SampleRate - rate) > 1)
+        {
+            DropMix();
+            _mix = new MixEngine(Math.Max(MixState.ChannelCount, s.Tracks.Select(t => t.Input).DefaultIfEmpty(0).Max()), MixState.OutputCount, BlockFrames, rate,
+                item =>
+                {
+                    var p = _plugins?.Invoke(item, rate, BlockFrames);
+                    if (p is not null) lock (_made) _made.Add(p);
+                    return p;
+                });
+        }
+        if (_mixLoaded == json) return;
+        if (MixState.FromJson(json) is { } m)
+        {
+            _mix.Load(m);
+            foreach (var gone in _mix.DropUnused(m))
+            {
+                lock (_made) _made.Remove(gone);
+                (gone as IDisposable)?.Dispose();
+            }
+        }
+        _mixLoaded = json;
+    }
+
+    private void DropMix()
+    {
+        if (_voice is { } v) v.Renderer.Mix = null;
+        _mix = null;
+        _mixLoaded = null;
+        List<Processor> list;
+        lock (_made)
+        {
+            list = [.. _made];
+            _made.Clear();
+        }
+        foreach (var p in list) (p as IDisposable)?.Dispose();
+    }
 
     /// <summary>Opens again whatever was open when NEX-Audio (or the PC) last stopped, if it is still there.</summary>
     public void ReopenLast()
@@ -165,6 +235,7 @@ public sealed class StudioPlayer : IDisposable
             catch (Exception ex) { throw new InvalidOperationException("Studio could not save its layout beside the recording: " + ex.Message); }
         }
         Stop();
+        DropMix();
         lock (_gate)
         {
             _dir = dir;
@@ -192,6 +263,7 @@ public sealed class StudioPlayer : IDisposable
             _session = null;
             Interlocked.Exchange(ref _position, 0);
         }
+        DropMix();
         try { File.Delete(_lastFile); }
         catch (Exception) { }
         Changed?.Invoke();
@@ -236,7 +308,8 @@ public sealed class StudioPlayer : IDisposable
 
     private void Start(string dir, Take take, StudioSession s, long from)
     {
-        var v = new Voice(new StudioRenderer(dir, take, s), from, Math.Max(BlockFrames * 8, _maxFrames * 6), _maxFrames, _outLeft, s.Length, _log);
+        SyncMix(s);
+        var v = new Voice(new StudioRenderer(dir, take, s) { Mix = _mix }, from, Math.Max(BlockFrames * 8, _maxFrames * 6), _maxFrames, _outLeft, s.Length, _log);
         Interlocked.Exchange(ref _position, from);
         var old = _voice;
         _voice = v;
@@ -356,8 +429,10 @@ public sealed class StudioPlayer : IDisposable
             _note = "Studio could not save the change: " + ex.Message;
             _log(_note);
         }
+        SyncMix(copy);
         if (_voice is { } v)
         {
+            v.Renderer.Mix = _mix;
             v.Renderer.Session = copy;
             v.Length = copy.Length;
         }
@@ -385,7 +460,8 @@ public sealed class StudioPlayer : IDisposable
                 var pos = v is not null ? Math.Min(v.Position, v.Length) : Interlocked.Read(ref _position);
                 return new StudioStatus(v is null ? StudioState.Stopped : StudioState.Playing, _take?.Id, _take?.Name, _dir, _session.Rev,
                     pos / rate, _session.Length / rate, _outLeft, v?.Underruns ?? 0, _note, _rate,
-                    _undo.Count > 0 ? _undo[^1].Label : null, _redo.Count > 0 ? _redo[^1].Label : null);
+                    _undo.Count > 0 ? _undo[^1].Label : null, _redo.Count > 0 ? _redo[^1].Label : null,
+                    _session.Mix is { Length: > 0 }, v is null ? null : (float[])v.Renderer.Levels.Clone());
             }
         }
     }

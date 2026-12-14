@@ -604,6 +604,9 @@ public sealed class Multitrack : IDisposable
                 File.WriteAllText(Path.Combine(to, ExportCardFile), JsonSerializer.Serialize(card, Json));
                 var layout = Path.Combine(dir, Studio.StudioSession.FileName);
                 if (File.Exists(layout)) File.Copy(layout, Path.Combine(to, Studio.StudioSession.FileName), overwrite: true);
+                // The desk's settings at the start, so "Start from the desk" works on the other PC too.
+                var snapshot = Path.Combine(dir, Studio.StudioMix.SnapshotFile);
+                if (File.Exists(snapshot)) File.Copy(snapshot, Path.Combine(to, Studio.StudioMix.SnapshotFile), overwrite: true);
                 written.Add(to);
             }
         }
@@ -724,6 +727,12 @@ public sealed class Multitrack : IDisposable
             try { layout.Save(dir); }
             catch (Exception ex) { _log("Bringing in the Studio layout: " + ex.Message); }
         }
+        try
+        {
+            var snapshot = Path.Combine(folder, Studio.StudioMix.SnapshotFile);
+            if (File.Exists(snapshot)) File.Copy(snapshot, Path.Combine(dir, Studio.StudioMix.SnapshotFile), overwrite: true);
+        }
+        catch (Exception ex) { _log("Bringing in the desk settings: " + ex.Message); }
         OnChanged();
         return take;
     }

@@ -215,7 +215,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
         _show = LoadShow();
         _tape = new Multitrack(dataDir, _log);
         _tape.Changed += () => Changed?.Invoke();
-        _studio = new Studio.StudioPlayer(_tape, dataDir, _log, StudioLooks);
+        _studio = new Studio.StudioPlayer(_tape, dataDir, _log, StudioLooks, StudioPlugin);
         _studio.Changed += () => Changed?.Invoke();
         _studio.ReopenLast();
         _lastBackup = ShowFiles.Backups(dataDir).FirstOrDefault()?.SavedUtc ?? DateTime.MinValue;
@@ -335,6 +335,21 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
         catch (Exception ex)
         {
             Notice?.Invoke($"Could not start the plugin {item.Plugin.Name}: {ex.Message}", true);
+            return null;
+        }
+    }
+
+    /// <summary>A plug-in for Studio's own mixer: its own copy, apart from the desk's, so the live sound is never touched.</summary>
+    private Processor? StudioPlugin(RackItem item, double rate, int frames)
+    {
+        if (item.Plugin is null) return null;
+        try
+        {
+            return new PluginProcessor(item, rate, frames, _dir, _launcher, _log);
+        }
+        catch (Exception ex)
+        {
+            Notice?.Invoke($"Studio could not start the plugin {item.Plugin.Name}: {ex.Message}", true);
             return null;
         }
     }

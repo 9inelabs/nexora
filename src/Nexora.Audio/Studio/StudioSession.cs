@@ -23,6 +23,11 @@ public sealed class StudioSession
     public List<StudioMarker> Markers { get; set; } = [];
     /// <summary>How long the recorded files are, in frames (how far a clip can be stretched).</summary>
     public long SourceFrames { get; set; }
+    /// <summary>
+    /// Studio's own mix (a whole desk mix, as JSON), or null to play the tracks plainly with their levels and pans.
+    /// See <see cref="StudioMix"/>.
+    /// </summary>
+    public string? Mix { get; set; }
 
     /// <summary>Where the last clip ends, in frames.</summary>
     public long Length => Tracks.SelectMany(t => t.Clips).Select(c => c.End).DefaultIfEmpty(0).Max();

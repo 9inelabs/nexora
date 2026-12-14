@@ -1,4 +1,5 @@
 using System.Globalization;
+using Nexora.Audio.Mix;
 using Nexora.Audio.Studio;
 
 namespace Nexora.Audio.Engine;
@@ -47,8 +48,14 @@ public sealed partial class Desk
             {
                 case "track.mute" when t is not null: t.Mute = Bool(value); return true;
                 case "track.solo" when t is not null: t.Solo = Bool(value); return true;
-                case "track.gain" when t is not null: t.GainDb = Math.Clamp(Num(value), StudioTrack.MinDb, StudioTrack.MaxDb); return true;
-                case "track.pan" when t is not null: t.Pan = Math.Clamp(Num(value), -1, 1); return true;
+                case "track.gain" when t is not null:
+                    t.GainDb = Math.Clamp(Num(value), StudioTrack.MinDb, StudioTrack.MaxDb);
+                    MirrorToMix(s, t);
+                    return true;
+                case "track.pan" when t is not null:
+                    t.Pan = Math.Clamp(Num(value), -1, 1);
+                    MirrorToMix(s, t);
+                    return true;
                 case "track.name" when t is not null && value.Trim().Length > 0: t.Name = Trim(value, 40); return true;
                 case "marker.name" when mk is not null && value.Trim().Length > 0: mk.Name = Trim(value, 40); return true;
                 case "marker.kind" when mk is not null: mk.Kind = value.Trim(); return true;
@@ -95,6 +102,11 @@ public sealed partial class Desk
         if (op == "redo")
         {
             if (!_studio.Redo()) throw new InvalidOperationException("Nothing to redo.");
+            return;
+        }
+        if (op.StartsWith("mix.", StringComparison.Ordinal))
+        {
+            StudioMixOp(op, arg);
             return;
         }
         var clips = Ids(arg("clips"));
@@ -152,6 +164,99 @@ public sealed partial class Desk
                     arg("threshold") is { Length: > 0 } th ? Num(th) : -45,
                     arg("min") is { Length: > 0 } mn ? Num(mn) : 1.0,
                     arg("pad") is { Length: > 0 } pd ? Num(pd) : 0.15), "Strip silence");
+                break;
+            default:
+                throw new InvalidOperationException("Studio does not know the edit \"" + op + "\".");
+        }
+    }
+
+    /// <summary>With Studio's own mix, a track's level and pan are its mix channel's fader and pan.</summary>
+    private static void MirrorToMix(StudioSession s, StudioTrack t)
+    {
+        if (StudioMix.Read(s) is not { } m) return;
+        StudioMix.TrackToMix(t, m);
+        StudioMix.Write(s, m);
+    }
+
+    /// <summary>
+    /// Studio's own mix. <paramref name="op"/>: mix.start (from "snapshot", the desk as it was when recording began,
+    /// or "desk", the desk now), mix.off (back to the plain mix), mix.set (a path and a JSON value, as the desk's own
+    /// settings), mix.rack.add (strip, type, style), mix.rack.remove (strip, item).
+    /// </summary>
+    private void StudioMixOp(string op, Func<string, string?> arg)
+    {
+        switch (op)
+        {
+            case "mix.start":
+            {
+                var st = _studio.Status;
+                var dir = st.Dir ?? throw new InvalidOperationException("Open a recording in Studio first.");
+                var take = st.TakeId is { } id ? _tape.Find(id)?.Take : null;
+                var fromDesk = arg("from") == "desk";
+                var m = fromDesk ? Mix : StudioMix.Snapshot(dir)
+                    ?? throw new InvalidOperationException("This recording has no saved desk settings (it was brought in, or made before Studio). Start from the desk as it is now instead.");
+                StudioMix.Prepare(m, take?.Tap ?? Nexora.Audio.Record.RecordTap.Input);
+                _studio.Edit(s =>
+                {
+                    StudioMix.Write(s, m);
+                    StudioMix.TracksFromMix(s, m);
+                    return true;
+                }, fromDesk ? "Start from the desk now" : "Start from the desk");
+                break;
+            }
+            case "mix.off":
+                _studio.Edit(s =>
+                {
+                    if (s.Mix is null) return false;
+                    s.Mix = null;
+                    return true;
+                }, "Plain mix");
+                break;
+            case "mix.set":
+            {
+                var path = arg("path") ?? "";
+                var raw = arg("value") ?? "null";
+                object? value;
+                try { value = System.Text.Json.Nodes.JsonNode.Parse(raw); }
+                catch (System.Text.Json.JsonException) { value = raw; }
+                _studio.Edit(s =>
+                {
+                    if (StudioMix.Read(s) is not { } m || !MixParams.Apply(m, path, value)) return false;
+                    StudioMix.Write(s, m);
+                    // A channel fader or pan moved on Studio's mixer: the track shows it.
+                    StudioMix.TracksFromMix(s, m);
+                    return true;
+                }, "Studio mix", "mix:" + path);
+                break;
+            }
+            case "mix.rack.add":
+            {
+                var type = arg("type") ?? "";
+                if (Effects.Get(type) is null) throw new InvalidOperationException("That effect is not known.");
+                var item = Effects.Default(type, arg("style"));
+                string? why = null;
+                _studio.Edit(s =>
+                {
+                    if (StudioMix.Read(s) is not { } m) return false;
+                    if (m.Find(arg("strip") ?? "") is { } st && Effects.WhyNot(m, st, item.Type) is { } w)
+                    {
+                        why = w;
+                        return false;
+                    }
+                    if (!MixParams.AddRackItem(m, arg("strip") ?? "", item)) return false;
+                    StudioMix.Write(s, m);
+                    return true;
+                }, "Add effect");
+                if (why is not null) throw new InvalidOperationException(why);
+                break;
+            }
+            case "mix.rack.remove":
+                _studio.Edit(s =>
+                {
+                    if (StudioMix.Read(s) is not { } m || !MixParams.RemoveRackItem(m, arg("strip") ?? "", arg("item") ?? "")) return false;
+                    StudioMix.Write(s, m);
+                    return true;
+                }, "Remove effect");
                 break;
             default:
                 throw new InvalidOperationException("Studio does not know the edit \"" + op + "\".");
