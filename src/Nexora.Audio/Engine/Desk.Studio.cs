@@ -91,7 +91,7 @@ public sealed partial class Desk
     /// mute, crossfade, delete, delete.range, strip.silence, undo, redo. Times are in seconds; clips and tracks are
     /// comma-separated ids.
     /// </summary>
-    public void StudioOp(string op, Func<string, string?> arg)
+    public void StudioOp(string op, Func<string, string?> arg, PluginRef? plugin = null)
     {
         if (_tape.Recording) throw new InvalidOperationException("The desk is recording. Studio edits again when the recording stops.");
         if (op == "undo")
@@ -106,7 +106,7 @@ public sealed partial class Desk
         }
         if (op.StartsWith("mix.", StringComparison.Ordinal))
         {
-            StudioMixOp(op, arg);
+            StudioMixOp(op, arg, plugin);
             return;
         }
         var clips = Ids(arg("clips"));
@@ -183,7 +183,7 @@ public sealed partial class Desk
     /// or "desk", the desk now), mix.off (back to the plain mix), mix.set (a path and a JSON value, as the desk's own
     /// settings), mix.rack.add (strip, type, style), mix.rack.remove (strip, item).
     /// </summary>
-    private void StudioMixOp(string op, Func<string, string?> arg)
+    private void StudioMixOp(string op, Func<string, string?> arg, PluginRef? plugin)
     {
         switch (op)
         {
@@ -232,8 +232,11 @@ public sealed partial class Desk
             case "mix.rack.add":
             {
                 var type = arg("type") ?? "";
-                if (Effects.Get(type) is null) throw new InvalidOperationException("That effect is not known.");
-                var item = Effects.Default(type, arg("style"));
+                RackItem item;
+                if (type == "plugin")
+                    item = new RackItem { Type = "plugin", Plugin = plugin ?? throw new InvalidOperationException("Pick a plugin.") };
+                else if (Effects.Get(type) is null) throw new InvalidOperationException("That effect is not known.");
+                else item = Effects.Default(type, arg("style"));
                 string? why = null;
                 _studio.Edit(s =>
                 {

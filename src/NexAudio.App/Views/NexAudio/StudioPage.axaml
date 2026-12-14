@@ -68,6 +68,20 @@
       <Setter Property="HorizontalAlignment" Value="Right" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <Style Selector="ToggleButton.chip">
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="7,0" />
+      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.chip:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#3A3322" />
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
   </UserControl.Styles>
 
   <Grid RowDefinitions="Auto,Auto,Auto,*" DataContext="{Binding Studio}" x:DataType="vm:StudioScreen">
@@ -174,6 +188,9 @@
           <Button Classes="ghost small" Command="{Binding FitCommand}" Content="Fit" ToolTip.Tip="See the whole recording" />
           <Button Classes="ghost small" Command="{Binding ZoomInCommand}" ToolTip.Tip="Zoom in (Ctrl + wheel)"><TextBlock Text="+" FontWeight="Bold" /></Button>
           <ToggleButton Classes="small" IsChecked="{Binding Follow}" Content="Follow" ToolTip.Tip="The page turns to keep the playhead in view" Margin="6,0,0,0" />
+          <ToggleButton Classes="small" IsChecked="{Binding MixerOpen}" IsEnabled="{Binding CanEdit}" Margin="6,0,0,0" ToolTip.Tip="Studio's own mixer, under the timeline (X)">
+            <StackPanel Orientation="Horizontal" Spacing="5"><c:Icon Kind="faders" Width="12" Height="12" /><TextBlock Text="Mixer" /></StackPanel>
+          </ToggleButton>
         </StackPanel>
         <StackPanel Grid.Column="10" Spacing="2" VerticalAlignment="Center" Width="230">
           <TextBlock Classes="eyebrow" FontSize="9.5" Text="STUDIO PLAYS ON" />
@@ -262,6 +279,7 @@
 
     <!-- BODY -->
     <Grid Grid.Row="3" Margin="0,8,0,0" ColumnDefinitions="*,10,300">
+      <Grid RowDefinitions="*,Auto">
       <Border Classes="card" Padding="0" ClipToBounds="True">
         <Panel>
           <!-- Nothing open yet -->
@@ -333,6 +351,155 @@
           </Grid>
         </Panel>
       </Border>
+
+      <!-- STUDIO MIXER -->
+      <Border Grid.Row="1" Classes="card" Padding="12,10" Margin="0,8,0,0" Height="410">
+        <Border.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="MixerOpen" />
+            <Binding Path="CanEdit" />
+          </MultiBinding>
+        </Border.IsVisible>
+        <Grid RowDefinitions="Auto,8,*">
+          <Grid ColumnDefinitions="Auto,12,*,12,Auto">
+            <TextBlock Classes="eyebrow" Text="STUDIO MIX" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Classes="faint" FontSize="11.5" Text="{Binding MixStateText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button Classes="primary small" Command="{Binding StartFromSnapshotCommand}" IsVisible="{Binding CanStartFromSnapshot}"
+                      Content="Start from the desk" ToolTip.Tip="Copy the desk as it was when this recording began: EQ, dynamics, effects, effect returns, faders and pans" />
+              <Button Classes="ghost small" Command="{Binding StartFromDeskNowCommand}" Content="Start from the desk as it is now"
+                      ToolTip.Tip="Copy the desk's settings as they are at this moment" />
+              <Button Classes="ghost small" Command="{Binding PlainMixOnCommand}" IsVisible="{Binding HasMix}" Content="Back to the plain mix"
+                      ToolTip.Tip="Drop Studio's mix and hear the tracks with their levels and pans only (Undo brings it back)" />
+            </StackPanel>
+          </Grid>
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding HasMix}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ItemsControl ItemsSource="{Binding MixStrips}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:StudioStripRow">
+                    <Border Width="132" Background="{StaticResource Surface2}" CornerRadius="10" Padding="8,6" ClipToBounds="True">
+                      <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+                        <Border Height="3" CornerRadius="2" Background="{Binding Colour}" Margin="0,0,0,5" />
+                        <StackPanel Grid.Row="1" Spacing="0">
+                          <TextBlock FontWeight="SemiBold" FontSize="12" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="faint" FontSize="10" Text="{Binding Sub}" />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,5,0,4">
+                          <StackPanel Spacing="4">
+                            <WrapPanel ItemSpacing="3" LineSpacing="3">
+                              <ToggleButton Classes="chip" IsChecked="{Binding Hpf}" Content="Low cut" />
+                              <ToggleButton Classes="chip" IsChecked="{Binding Eq}" Content="EQ" />
+                              <ToggleButton Classes="chip" IsChecked="{Binding Gate}" Content="Gate" IsVisible="{Binding IsChannel}" />
+                              <ToggleButton Classes="chip" IsChecked="{Binding Comp}" Content="Comp" />
+                            </WrapPanel>
+                            <ItemsControl ItemsSource="{Binding Rack}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:StudioRackRow">
+                                  <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
+                                    <ToggleButton Classes="chip" IsChecked="{Binding On, Mode=OneWay}" Command="{Binding ToggleCommand}" HorizontalAlignment="Stretch"
+                                                  ToolTip.Tip="On or off">
+                                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    </ToggleButton>
+                                    <Button Grid.Column="1" Classes="ghost small" Padding="4,1" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove"><c:Icon Kind="x" Width="9" Height="9" /></Button>
+                                  </Grid>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding AddChoice}" PlaceholderText="+ Effect" HorizontalAlignment="Stretch" FontSize="11" MinHeight="26" Padding="6,2">
+                              <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AddChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                              </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <ItemsControl ItemsSource="{Binding Sends}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:StudioSendRow">
+                                  <StackPanel Spacing="0" Margin="0,2,0,0">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                      <TextBlock Classes="faint" FontSize="10" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                      <TextBlock Grid.Column="1" Classes="mono" FontSize="9.5" Text="{Binding LevelText}" />
+                                    </Grid>
+                                    <Slider Minimum="-60" Maximum="10" Value="{Binding Level}" Margin="0,-10,0,-10" />
+                                  </StackPanel>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </ScrollViewer>
+                        <Slider Grid.Row="3" Minimum="-100" Maximum="100" Value="{Binding Pan}" IsVisible="{Binding HasPan}" Margin="0,-10,0,-6" ToolTip.Tip="Pan" />
+                        <Grid Grid.Row="4" ColumnDefinitions="*,6,8" Height="112">
+                          <Slider Orientation="Vertical" Minimum="-60" Maximum="10" Value="{Binding Fader}" HorizontalAlignment="Center" />
+                          <Border Grid.Column="2" Background="#0E0F11" CornerRadius="3" VerticalAlignment="Stretch" Margin="0,6">
+                            <Border Background="{StaticResource PreviewBrush}" CornerRadius="3" VerticalAlignment="Bottom" Height="{Binding LevelHeight}" />
+                          </Border>
+                          <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Spacing="2">
+                            <Button Classes="ghost small" Padding="4,1" Command="{Binding ResetFaderCommand}" ToolTip.Tip="Back to 0 dB">
+                              <TextBlock Classes="mono" FontSize="10" Text="{Binding FaderText}" />
+                            </Button>
+                            <ToggleButton Classes="chip" IsChecked="{Binding Mute}" Content="Mute" />
+                          </StackPanel>
+                        </Grid>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border Width="1" Background="{StaticResource Line}" Margin="4,0" />
+              <ItemsControl ItemsSource="{Binding MixReturns}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:StudioStripRow">
+                    <Border Width="116" Background="{StaticResource Surface3}" CornerRadius="10" Padding="8,6">
+                      <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+                        <Border Height="3" CornerRadius="2" Background="{Binding Colour}" Margin="0,0,0,5" />
+                        <StackPanel Grid.Row="1">
+                          <TextBlock FontWeight="SemiBold" FontSize="12" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="faint" FontSize="10" Text="{Binding Sub}" />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,5,0,4">
+                          <StackPanel Spacing="4">
+                            <WrapPanel ItemSpacing="3" LineSpacing="3">
+                              <ToggleButton Classes="chip" IsChecked="{Binding Eq}" Content="EQ" />
+                              <ToggleButton Classes="chip" IsChecked="{Binding Comp}" Content="Comp" />
+                            </WrapPanel>
+                            <ItemsControl ItemsSource="{Binding Rack}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:StudioRackRow">
+                                  <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
+                                    <ToggleButton Classes="chip" IsChecked="{Binding On, Mode=OneWay}" Command="{Binding ToggleCommand}" HorizontalAlignment="Stretch">
+                                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    </ToggleButton>
+                                    <Button Grid.Column="1" Classes="ghost small" Padding="4,1" Command="{Binding RemoveCommand}"><c:Icon Kind="x" Width="9" Height="9" /></Button>
+                                  </Grid>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding AddChoice}" PlaceholderText="+ Effect" HorizontalAlignment="Stretch" FontSize="11" MinHeight="26" Padding="6,2">
+                              <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AddChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                              </ComboBox.ItemTemplate>
+                            </ComboBox>
+                          </StackPanel>
+                        </ScrollViewer>
+                        <Slider Grid.Row="3" Minimum="-100" Maximum="100" Value="{Binding Pan}" IsVisible="{Binding HasPan}" Margin="0,-10,0,-6" ToolTip.Tip="Balance" />
+                        <Grid Grid.Row="4" ColumnDefinitions="*" Height="112">
+                          <Slider Orientation="Vertical" Minimum="-60" Maximum="10" Value="{Binding Fader}" HorizontalAlignment="Center" />
+                          <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Spacing="2">
+                            <Button Classes="ghost small" Padding="4,1" Command="{Binding ResetFaderCommand}"><TextBlock Classes="mono" FontSize="10" Text="{Binding FaderText}" /></Button>
+                            <ToggleButton Classes="chip" IsChecked="{Binding Mute}" Content="Mute" />
+                          </StackPanel>
+                        </Grid>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+      </Grid>
 
       <!-- DETAILS -->
       <Border Grid.Column="2" Classes="card" Padding="16">

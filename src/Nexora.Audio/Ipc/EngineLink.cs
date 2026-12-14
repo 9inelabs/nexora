@@ -806,7 +806,7 @@ public sealed class EngineServer : IDisposable
                 desk.StudioEdit(m.Arg("what") ?? "", m.Arg("id") ?? "", m.Arg("value") ?? "");
                 return true;
             case "studio.op":
-                desk.StudioOp(m.Arg("op") ?? "", m.Arg);
+                desk.StudioOp(m.Arg("op") ?? "", m.Arg, m.Arg("type") == "plugin" && m.Data is { } pd ? pd.Deserialize<PluginRef>(MixState.Json) : null);
                 return true;
             case "tape.load":
                 desk.Tape.Load(m.Arg("id") ?? "");

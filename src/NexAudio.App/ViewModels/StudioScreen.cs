@@ -67,6 +67,8 @@ public sealed partial class StudioScreen : ObservableObject
         if (wasRecording != IsRecording) _fitPending = true;
         foreach (var p in Watched) OnPropertyChanged(p);
         RaiseUndo();
+        RaiseMixer();
+        ApplyMixLevels();
     }
 
     private static readonly string[] Watched =
@@ -234,6 +236,8 @@ public sealed partial class StudioScreen : ObservableObject
             Data = TimelineData.Empty;
             Tracks.Clear();
             Markers.Clear();
+            MixStrips.Clear();
+            MixReturns.Clear();
         }
         if (_fitPending) Fit();
         RaiseScroll();
@@ -272,6 +276,7 @@ public sealed partial class StudioScreen : ObservableObject
         Sync(Markers, s.Markers.Select(m => new StudioMarkerRow(m.Id, m.Name, m.Kind, m.Frame / (double)rate, this)).ToList());
         PruneSelection(s);
         RaiseEditing();
+        BuildMixer(s);
         if (SelectedTrack is null || s.Track(SelectedTrack) is null) SelectedTrack = s.Tracks.FirstOrDefault()?.Id;
         RaiseSelection();
     }

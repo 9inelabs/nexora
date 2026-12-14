@@ -89,6 +89,7 @@ public partial class StudioPage : UserControl
             case Key.Right: s.ForwardCommand.Execute(null); break;
             case Key.S when s.CanEdit: s.CutCommand.Execute(null); break;
             case Key.R when s.CanEdit: s.RangeTool = !s.RangeTool; break;
+            case Key.X when s.CanEdit: s.MixerOpen = !s.MixerOpen; break;
             case Key.Delete or Key.Back when shift: s.CloseGapCommand.Execute(null); break;
             case Key.Delete or Key.Back: s.DeleteCommand.Execute(null); break;
             case Key.Escape: s.ClearSelectionCommand.Execute(null); break;
