@@ -66,6 +66,8 @@ public sealed class TimelineLane
     public Color Colour { get; init; }
     /// <summary>Muted, or left out by a solo: drawn faint.</summary>
     public bool Dim { get; init; }
+    /// <summary>A folder's lane: shows its tracks' clips together; clicking picks the folder, nothing is dragged.</summary>
+    public bool Summary { get; init; }
     public List<TimelineClip> Clips { get; } = [];
 }
 
@@ -302,7 +304,7 @@ public sealed class Timeline : Control
         // Clips being moved, on top, where they would land.
         if (moving)
             for (var i = 0; i < d.Lanes.Count; i++)
-                foreach (var c in d.Lanes[i].Clips.Where(IsSelected))
+                foreach (var c in d.Lanes[i].Summary ? [] : d.Lanes[i].Clips.Where(IsSelected))
                 {
                     var to = Math.Clamp(i + LaneShift, 0, d.Lanes.Count - 1);
                     DrawClip(ctx, b, d.Lanes[to], c.With(Math.Max(0, c.Start + MoveDelta), c.Length, c.Offset, c.FadeIn, c.FadeOut), to * h + 3, h - 6, d.Rate);
@@ -382,7 +384,7 @@ public sealed class Timeline : Control
         }
         if (c.Live) ctx.FillRectangle(Red, new Rect(x1 - 2, top, 2, height));
         // Fade handles on a selected clip, at the top corners (or where the fades reach).
-        if (selected && Editable && box.Width >= 24)
+        if (selected && Editable && !lane.Summary && box.Width >= 24)
         {
             var (hi, ho) = FadeHandles(c);
             ctx.FillRectangle(Handle, new Rect(hi - 3.5, top + 1, 7, 7));
@@ -482,7 +484,7 @@ public sealed class Timeline : Control
         get
         {
             if (_drag != DragKind.Move || Data is not { } d) return 0;
-            var lanes = d.Lanes.Select((l, i) => (l, i)).Where(x => x.l.Clips.Any(IsSelected)).Select(x => x.i).Distinct().ToList();
+            var lanes = d.Lanes.Select((l, i) => (l, i)).Where(x => !x.l.Summary && x.l.Clips.Any(IsSelected)).Select(x => x.i).Distinct().ToList();
             return lanes.Count == 1 ? _curLane - _dragLane : 0;
         }
     }
@@ -600,7 +602,12 @@ public sealed class Timeline : Control
         _anchorT = _curT = t;
         _snapAt = double.NaN;
         _dragClip = hit;
-        if (Editable && (RangeTool || shift))
+        if (lanes[i].Summary && !(Editable && (RangeTool || shift)))
+        {
+            Select?.Invoke(lanes[i].TrackId, null);
+            _drag = DragKind.None;
+        }
+        else if (Editable && (RangeTool || shift))
             _drag = DragKind.Range;
         else if (hit is not null && zone != DragKind.None)
         {

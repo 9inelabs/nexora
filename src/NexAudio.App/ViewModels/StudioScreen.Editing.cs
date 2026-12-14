@@ -19,9 +19,11 @@ public sealed partial class StudioScreen
     internal void PickClip(string track, string clip, bool add)
     {
         var set = add ? new HashSet<string>(_clipSet) : [];
-        if (add && set.Contains(clip)) set.Remove(clip);
-        else set.Add(clip);
+        var linked = LinkedPick(clip);
+        if (add && set.Contains(clip)) set.ExceptWith(linked);
+        else set.UnionWith(linked);
         SetClips(set);
+        _trackSet.Clear();
         SelectedTrack = track;
         SelectedClip = set.Contains(clip) ? clip : set.FirstOrDefault();
         ClearRangeQuiet();
@@ -45,6 +47,7 @@ public sealed partial class StudioScreen
     [RelayCommand]
     private void ClearSelection()
     {
+        _trackSet.Clear();
         SetClips([]);
         SelectedClip = null;
         ClearRangeQuiet();
@@ -84,7 +87,7 @@ public sealed partial class StudioScreen
 
     public bool HasRange => !double.IsNaN(RangeFrom) && RangeTo > RangeFrom;
     public string RangeText => HasRange
-        ? $"{Timeline.Clock(RangeFrom)} to {Timeline.Clock(RangeTo)} · {Duration(RangeTo - RangeFrom)} on {TracksText(RangeTracks)}"
+        ? $"{Timeline.Clock(RangeFrom)} to {Timeline.Clock(RangeTo)} · {Duration(RangeTo - RangeFrom)} on {TracksText(RealTracks(RangeTracks))}"
         : "";
 
     private string TracksText(IReadOnlyCollection<string>? ids) =>
@@ -140,7 +143,7 @@ public sealed partial class StudioScreen
         if (!CanEdit) return;
         if (HasRange)
         {
-            var tracks = Join(RangeTracks);
+            var tracks = Join(RealTracks(RangeTracks));
             Op("split", ("at", S(RangeFrom)), ("tracks", tracks));
             Op("split", ("at", S(RangeTo)), ("tracks", tracks));
             return;
@@ -155,7 +158,7 @@ public sealed partial class StudioScreen
         if (!CanEdit) return;
         if (HasRange)
         {
-            Op("delete.range", ("from", S(RangeFrom)), ("to", S(RangeTo)), ("tracks", Join(RangeTracks)), ("close", "false"));
+            Op("delete.range", ("from", S(RangeFrom)), ("to", S(RangeTo)), ("tracks", Join(RealTracks(RangeTracks))), ("close", "false"));
             ClearRange();
             return;
         }
@@ -169,7 +172,7 @@ public sealed partial class StudioScreen
     private void CloseGap()
     {
         if (!CanEdit || !HasRange) return;
-        Op("delete.range", ("from", S(RangeFrom)), ("to", S(RangeTo)), ("tracks", Join(RangeTracks)), ("close", "true"));
+        Op("delete.range", ("from", S(RangeFrom)), ("to", S(RangeTo)), ("tracks", Join(RealTracks(RangeTracks))), ("close", "true"));
         if (Playhead > RangeTo) SeekTo(Playhead - (RangeTo - RangeFrom));
         ClearRange();
     }
@@ -206,7 +209,7 @@ public sealed partial class StudioScreen
 
     private List<string> EditTracks()
     {
-        if (HasRange && RangeTracks is { Count: > 0 } rt) return rt.ToList();
+        if (HasRange && RangeTracks is { Count: > 0 } rt) return RealTracks(rt);
         if (_clipSet.Count > 0 && _session is not null)
             return _session.Tracks.Where(t => t.Clips.Any(c => _clipSet.Contains(c.Id))).Select(t => t.Id).ToList();
         return SelectedTrack is { } st ? [st] : [];
@@ -229,6 +232,7 @@ public sealed partial class StudioScreen
     {
         if (!CanEdit || _clipSet.Count == 0) return;
         var args = new List<(string, string)> { ("clips", Join(_clipSet)), ("delta", S(delta)) };
+        if (toTrack is not null && FolderOf(toTrack) is not null) toTrack = null;
         if (toTrack is not null) args.Add(("to", toTrack));
         Op("move", [.. args]);
         if (toTrack is not null) SelectedTrack = toTrack;
@@ -322,7 +326,7 @@ public sealed partial class StudioScreen
     private static readonly string[] EditingProps =
     [
         nameof(SelectedCount), nameof(HasClips), nameof(HasRange), nameof(RangeText), nameof(CanUndo), nameof(CanRedo), nameof(UndoTip), nameof(RedoTip),
-        nameof(HasSelection), nameof(CanCrossfade), nameof(SelectionText), nameof(SilenceTargetText), nameof(ClipGain), nameof(ClipGainValueText),
+        nameof(HasSelection), nameof(CanCrossfade), nameof(SelectionText), nameof(SilenceTargetText), nameof(GroupTargetText), nameof(ClipGain), nameof(ClipGainValueText),
         nameof(FadeInMs), nameof(FadeOutMs), nameof(FadeInText), nameof(FadeOutText), nameof(FadeMaxMs), nameof(ClipMuted),
     ];
 
@@ -332,6 +336,7 @@ public sealed partial class StudioScreen
     {
         var d = new Dictionary<string, string> { ["op"] = op };
         foreach (var (k, v) in args) d[k] = v;
+        if (!LinksOn) d["linked"] = "0";
         Send("studio.op", d);
     }
 

@@ -90,6 +90,8 @@ public partial class StudioPage : UserControl
             case Key.S when s.CanEdit: s.CutCommand.Execute(null); break;
             case Key.R when s.CanEdit: s.RangeTool = !s.RangeTool; break;
             case Key.X when s.CanEdit: s.MixerOpen = !s.MixerOpen; break;
+            case Key.G when s.CanEdit: s.NewFolderCommand.Execute(null); break;
+            case Key.L when s.CanEdit: s.ToggleLinksCommand.Execute(null); break;
             case Key.Delete or Key.Back when shift: s.CloseGapCommand.Execute(null); break;
             case Key.Delete or Key.Back: s.DeleteCommand.Execute(null); break;
             case Key.Escape: s.ClearSelectionCommand.Execute(null); break;
@@ -100,7 +102,9 @@ public partial class StudioPage : UserControl
 
     private void TrackTapped(object? sender, TappedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is StudioTrackRow row) row.PickCommand.Execute(null);
+        if ((sender as Control)?.DataContext is not StudioTrackRow row || Screen is not { } sc) return;
+        // Ctrl + click picks more than one track (for a folder or a link set).
+        sc.PickTrack(row.Id, (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0);
     }
 
     private void MarkerNameLostFocus(object? sender, RoutedEventArgs e)

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Avalonia;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -248,26 +249,43 @@ public sealed partial class StudioScreen : ObservableObject
     {
         var take = Session;
         var rate = s.SampleRate > 0 ? s.SampleRate : 48000;
-        var anySolo = s.Tracks.Any(t => t.Solo);
+        var anySolo = StudioGroups.AnySolo(s);
         var data = new TimelineData { Rate = rate, Length = s.Length / (double)rate, SourceLength = s.SourceFrames > 0 ? s.SourceFrames / (double)rate : double.MaxValue };
         var rows = new List<StudioTrackRow>();
+        var shownFolders = new HashSet<string>();
+        TimelineClip ClipOf(StudioTrack t, StudioClip c, string laneId, string? name = null)
+        {
+            var file = FileOf(dir, take, c.Source);
+            if (file is not null) BuildPeaksLater(file);
+            return new TimelineClip
+            {
+                TrackId = laneId, ClipId = c.Id, Name = name ?? (c.Name.Length > 0 ? c.Name : t.Name), Start = c.Start / (double)rate, Length = c.Length / (double)rate,
+                Offset = c.Offset, Peaks = file is null ? [] : PeaksOf(file), Gain = Math.Pow(10, c.GainDb / 20), FadeIn = c.FadeIn / (double)rate,
+                FadeOut = c.FadeOut / (double)rate, Muted = c.Mute,
+            };
+        }
         foreach (var t in s.Tracks)
         {
-            var colour = TrackColour(t.Colour, t.Input);
-            var lane = new TimelineLane { TrackId = t.Id, Colour = colour, Dim = t.Mute || (anySolo && !t.Solo) };
-            foreach (var c in t.Clips)
+            var folder = s.Folder(t.Folder);
+            if (folder is not null && shownFolders.Add(folder.Id))
             {
-                var file = FileOf(dir, take, c.Source);
-                lane.Clips.Add(new TimelineClip
-                {
-                    TrackId = t.Id, ClipId = c.Id, Name = c.Name.Length > 0 ? c.Name : t.Name, Start = c.Start / (double)rate, Length = c.Length / (double)rate,
-                    Offset = c.Offset, Peaks = file is null ? [] : PeaksOf(file), Gain = Math.Pow(10, c.GainDb / 20), FadeIn = c.FadeIn / (double)rate,
-                    FadeOut = c.FadeOut / (double)rate, Muted = c.Mute,
-                });
-                if (file is not null) BuildPeaksLater(file);
+                // The folder's own lane: every clip of its tracks, together, to see where they play (closed, it is all there is).
+                var inside = s.Tracks.Where(x => x.Folder == folder.Id).ToList();
+                var fc = TrackColour(folder.Colour, inside[0].Input);
+                var fid = FolderLane + folder.Id;
+                var flane = new TimelineLane { TrackId = fid, Colour = fc, Summary = true, Dim = !inside.Any(x => StudioGroups.Heard(s, x, anySolo)) };
+                foreach (var x in inside)
+                    foreach (var c in x.Clips)
+                        flane.Clips.Add(ClipOf(x, c, fid, folder.Name));
+                data.Lanes.Add(flane);
+                rows.Add(StudioTrackRow.ForFolder(folder, inside.Count, fc, this));
             }
+            if (folder is { Open: false }) continue;
+            var colour = TrackColour(t.Colour, t.Input);
+            var lane = new TimelineLane { TrackId = t.Id, Colour = colour, Dim = !StudioGroups.Heard(s, t, anySolo) };
+            foreach (var c in t.Clips) lane.Clips.Add(ClipOf(t, c, t.Id));
             data.Lanes.Add(lane);
-            rows.Add(new StudioTrackRow(t, colour, this));
+            rows.Add(new StudioTrackRow(t, colour, this) { InFolder = folder is not null, Link = StudioGroups.LinkOf(s, t.Id) });
         }
         foreach (var m in s.Markers)
             data.Markers.Add(new TimelineMarker { Id = m.Id, Name = m.Name, At = m.Frame / (double)rate, Colour = MarkerColour(m.Kind) });
@@ -277,7 +295,8 @@ public sealed partial class StudioScreen : ObservableObject
         PruneSelection(s);
         RaiseEditing();
         BuildMixer(s);
-        if (SelectedTrack is null || s.Track(SelectedTrack) is null) SelectedTrack = s.Tracks.FirstOrDefault()?.Id;
+        if (SelectedTrack is null || (s.Track(SelectedTrack) is null && FolderOf(SelectedTrack) is null)) SelectedTrack = s.Tracks.FirstOrDefault()?.Id;
+        BuildGroups(s);
         RaiseSelection();
     }
 
@@ -512,7 +531,8 @@ public sealed partial class StudioScreen : ObservableObject
 
     private void RaiseSelection()
     {
-        foreach (var r in Tracks) r.Selected = r.Id == SelectedTrack;
+        foreach (var r in Tracks) r.Selected = r.Id == SelectedTrack || _trackSet.Contains(r.Id);
+        RaiseGroups();
         _trackGain = Track?.GainDb ?? 0;
         _trackPan = (Track?.Pan ?? 0) * 100;
         foreach (var p in new[]
@@ -542,7 +562,7 @@ public sealed partial class StudioScreen : ObservableObject
             _trackGain = Math.Round(value, 1);
             OnPropertyChanged();
             OnPropertyChanged(nameof(TrackGainText));
-            Send("studio.edit", new() { ["what"] = "track.gain", ["id"] = t.Id, ["value"] = _trackGain.ToString(CultureInfo.InvariantCulture) });
+            Send("studio.edit", new() { ["what"] = "track.gain", ["id"] = t.Id, ["value"] = _trackGain.ToString(CultureInfo.InvariantCulture), ["linked"] = LinksOn ? "1" : "0" });
         }
     }
 
@@ -591,7 +611,12 @@ public sealed partial class StudioScreen : ObservableObject
         {
             return;
         }
-        Send("studio.edit", new() { ["what"] = "track." + what, ["id"] = row.Id, ["value"] = on ? "true" : "false" });
+        if (row.IsFolder)
+        {
+            Op("folder.set", ("folder", row.Id[FolderLane.Length..]), ("field", what), ("value", on ? "true" : "false"));
+            return;
+        }
+        Send("studio.edit", new() { ["what"] = "track." + what, ["id"] = row.Id, ["value"] = on ? "true" : "false", ["linked"] = LinksOn ? "1" : "0" });
     }
 
     [RelayCommand] private void ClearSolo() => Send("studio.edit", new() { ["what"] = "solo.clear" });
@@ -674,14 +699,43 @@ public sealed partial class StudioTrackRow : ObservableObject
         Colour = new SolidColorBrush(colour);
         _solo = t.Solo;
         _mute = t.Mute;
-        Sub = recording ? (t.Input == 0 ? "Main mix · recording" : $"Ch {t.Input} · recording") :
+        SoloSafe = t.SoloSafe;
+        _sub = recording ? (t.Input == 0 ? "Main mix · recording" : $"Ch {t.Input} · recording") :
             (t.Input == 0 ? "Main mix · to compare" : $"Ch {t.Input}") + (Math.Abs(t.GainDb) > 0.05 ? $" · {t.GainDb:+0.0;−0.0} dB" : "");
+    }
+
+    /// <summary>A track folder's heading row (its Id is the folder lane's).</summary>
+    public static StudioTrackRow ForFolder(StudioFolder f, int count, Color colour, StudioScreen s)
+    {
+        var t = new StudioTrack { Id = StudioScreen.FolderLane + f.Id, Name = f.Name, Solo = f.Solo, Mute = f.Mute, Input = -1 };
+        return new StudioTrackRow(t, colour, s)
+        {
+            IsFolder = true,
+            Open = f.Open,
+            FolderSub = $"Folder · {count} track{(count == 1 ? "" : "s")}" + (Math.Abs(f.GainDb) > 0.05 ? $" · {f.GainDb:+0.0;−0.0} dB" : ""),
+        };
     }
 
     public string Id { get; }
     public string Name { get; }
     public int Input { get; }
-    public string Sub { get; }
+    public string Sub => IsFolder ? FolderSub : _sub;
+    private readonly string _sub;
+    private string FolderSub { get; init; } = "";
+    public bool IsFolder { get; init; }
+    public bool IsTrack => !IsFolder;
+    /// <summary>A folder row: showing its tracks.</summary>
+    public bool Open { get; init; }
+    public string Chevron => Open ? "▾" : "▸";
+    public bool InFolder { get; init; }
+    public Thickness Indent => InFolder ? new Thickness(14, 0, 0, 0) : default;
+    public StudioLink? Link { get; init; }
+    public bool HasLink => Link is not null;
+    public string LinkName => Link?.Name ?? "";
+    public IBrush LinkBrush => Link is { } l && Color.TryParse(l.Colour, out var c) ? new SolidColorBrush(c) : Brushes.Transparent;
+    public IBrush LinkBack => Link is { } l && Color.TryParse(l.Colour, out var c) ? new SolidColorBrush(Color.FromArgb(l.On ? (byte)40 : (byte)16, c.R, c.G, c.B)) : Brushes.Transparent;
+    public double LinkOpacity => Link is { On: false } ? 0.5 : 1;
+    public bool SoloSafe { get; init; }
     public bool Recording { get; }
     public bool Editable => !Recording;
     public IBrush Colour { get; }
@@ -693,6 +747,7 @@ public sealed partial class StudioTrackRow : ObservableObject
     partial void OnMuteChanged(bool value) => _s.TrackFlag(this, "mute", value);
 
     [RelayCommand] private void Pick() => _s.Select(Id, null);
+    [RelayCommand] private void ToggleOpen() => _s.ToggleFolder(this);
 }
 
 public sealed partial class StudioMarkerRow(string id, string name, string kind, double at, StudioScreen s) : ObservableObject

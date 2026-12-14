@@ -54,6 +54,9 @@
       <Setter Property="Padding" Value="8,0,8,0" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
+    <Style Selector="Border.trow.folder">
+      <Setter Property="Background" Value="#1A1B1F" />
+    </Style>
     <Style Selector="Border.trow.sel">
       <Setter Property="Background" Value="#1D1E23" />
     </Style>
@@ -202,7 +205,7 @@
 
     <!-- EDITING -->
     <Border Grid.Row="1" Classes="card" Padding="10,6" Margin="0,8,0,0" IsVisible="{Binding CanEdit}">
-      <Grid ColumnDefinitions="Auto,12,Auto,12,Auto,12,*">
+      <Grid ColumnDefinitions="Auto,12,Auto,12,Auto,12,Auto,12,*">
         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
           <Button Classes="ghost small" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{Binding UndoTip}">
             <StackPanel Orientation="Horizontal" Spacing="5"><c:Icon Kind="restart" Width="12" Height="12" /><TextBlock Text="Undo" /></StackPanel>
@@ -261,7 +264,44 @@
             </Button.Flyout>
           </Button>
         </StackPanel>
-        <Grid Grid.Column="6" ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <ToggleButton Classes="small" IsChecked="{Binding LinksOn}" ToolTip.Tip="{Binding LinksTip}">
+            <StackPanel Orientation="Horizontal" Spacing="5"><c:Icon Kind="link" Width="12" Height="12" /><TextBlock Text="Links" /></StackPanel>
+          </ToggleButton>
+          <Button Classes="ghost small" ToolTip.Tip="Put tracks in a folder, or take them out">
+            <StackPanel Orientation="Horizontal" Spacing="5"><c:Icon Kind="folder" Width="12" Height="12" /><TextBlock Text="Folder…" /></StackPanel>
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <StackPanel Width="280" Spacing="8">
+                  <TextBlock Classes="h3" Text="Track folder" />
+                  <TextBlock Classes="faint small" TextWrapping="Wrap" Text="Keeps tracks together under one heading (the drums, the choir). The folder has one mute, solo and level for them all, and closes to a single lane." />
+                  <TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="{Binding GroupTargetText}" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                    <Button Classes="ghost small" Command="{Binding LeaveFolderCommand}" Content="Take out of folder" />
+                    <Button Classes="primary small" Command="{Binding NewFolderCommand}" Content="New folder (G)" />
+                  </StackPanel>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <Button Classes="ghost small" ToolTip.Tip="Link tracks so they share their level, mute, solo and edits">
+            <TextBlock Text="Link set…" />
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <StackPanel Width="280" Spacing="8">
+                  <TextBlock Classes="h3" Text="Link set" />
+                  <TextBlock Classes="faint small" TextWrapping="Wrap" Text="Linked tracks share what the set ticks: level, mute, solo, edits (a cut or trim on one clip happens on the clips lined up with it) and picking. Change what a set shares on the right." />
+                  <TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="{Binding GroupTargetText}" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                    <Button Classes="ghost small" Command="{Binding LeaveLinkCommand}" Content="Take out of link set" />
+                    <Button Classes="primary small" Command="{Binding NewLinkCommand}" Content="Link these tracks" />
+                  </StackPanel>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
+        <Grid Grid.Column="8" ColumnDefinitions="*,Auto">
           <TextBlock Classes="faint" FontSize="11.5" Text="{Binding SelectionText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" HorizontalAlignment="Right" />
           <Button Grid.Column="1" Classes="ghost small" Command="{Binding ClearSelectionCommand}" IsVisible="{Binding HasSelection}" Margin="6,0,0,0" Content="Clear" ToolTip.Tip="Pick nothing (Esc)" />
         </Grid>
@@ -314,16 +354,34 @@
                   <ItemsControl ItemsSource="{Binding Tracks}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:StudioTrackRow">
-                        <Border Classes="trow" Classes.sel="{Binding Selected}" Tapped="TrackTapped">
-                          <Grid ColumnDefinitions="6,10,*,6,Auto">
+                        <Border Classes="trow" Classes.sel="{Binding Selected}" Classes.folder="{Binding IsFolder}" Tapped="TrackTapped">
+                          <Grid ColumnDefinitions="6,10,*,6,Auto" Margin="{Binding Indent}">
                             <Border Background="{Binding Colour}" CornerRadius="3" Height="34" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
-                              <TextBlock FontSize="13" FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                              <TextBlock Classes="faint" FontSize="11" Text="{Binding Sub}" TextTrimming="CharacterEllipsis" />
+                              <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Button Classes="ghost small" IsVisible="{Binding IsFolder}" Command="{Binding ToggleOpenCommand}" Padding="2,0" MinWidth="0"
+                                        ToolTip.Tip="Open or close the folder">
+                                  <TextBlock Text="{Binding Chevron}" FontSize="12" />
+                                </Button>
+                                <c:Icon Kind="folder" Width="12" Height="12" IsVisible="{Binding IsFolder}" VerticalAlignment="Center" Foreground="{StaticResource Text2}" />
+                                <TextBlock FontSize="13" FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                              </StackPanel>
+                              <StackPanel Orientation="Horizontal" Spacing="5">
+                                <TextBlock Classes="faint" FontSize="11" Text="{Binding Sub}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <Border IsVisible="{Binding HasLink}" Background="{Binding LinkBack}" CornerRadius="4" Padding="5,0" Opacity="{Binding LinkOpacity}"
+                                        ToolTip.Tip="In this link set">
+                                  <StackPanel Orientation="Horizontal" Spacing="3">
+                                    <c:Icon Kind="link" Width="9" Height="9" Foreground="{Binding LinkBrush}" VerticalAlignment="Center" />
+                                    <TextBlock FontSize="10" Foreground="{Binding LinkBrush}" Text="{Binding LinkName}" />
+                                  </StackPanel>
+                                </Border>
+                                <TextBlock IsVisible="{Binding SoloSafe}" FontSize="10" Foreground="{StaticResource Warn}" Text="solo safe" VerticalAlignment="Center"
+                                           ToolTip.Tip="Stays heard when other tracks are soloed" />
+                              </StackPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" IsVisible="{Binding Editable}">
-                              <ToggleButton Classes="sm solo" IsChecked="{Binding Solo}" Content="S" ToolTip.Tip="Solo: hear only the soloed tracks" />
-                              <ToggleButton Classes="sm mute" IsChecked="{Binding Mute}" Content="M" ToolTip.Tip="Mute this track in Studio" />
+                              <ToggleButton Classes="sm solo" IsChecked="{Binding Solo}" Content="S" ToolTip.Tip="Solo: hear only the soloed tracks (a folder's solo is for every track in it)" />
+                              <ToggleButton Classes="sm mute" IsChecked="{Binding Mute}" Content="M" ToolTip.Tip="Mute in Studio (a folder's mute is for every track in it)" />
                             </StackPanel>
                           </Grid>
                         </Border>
@@ -536,6 +594,59 @@
               </Grid>
               <Slider Minimum="-100" Maximum="100" Value="{Binding TrackPan}" SmallChange="5" LargeChange="25" Margin="0,-8" />
               <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="Studio's levels are its own: they never change the live desk." />
+              <TextBlock Classes="faint small" Text="{Binding TrackGroupsText}" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox IsChecked="{Binding TrackSoloSafe}" Content="Solo safe" ToolTip.Tip="Stays heard when other tracks are soloed (a room mic, for example)" />
+                <Button Classes="ghost small" Command="{Binding SoloOnlyCommand}" Content="Solo only this" ToolTip.Tip="Solo this track and turn every other solo off" />
+              </StackPanel>
+            </StackPanel>
+
+            <!-- The selected folder -->
+            <StackPanel Spacing="6" IsVisible="{Binding HasFolder}">
+              <TextBlock Classes="eyebrow" Text="FOLDER" />
+              <TextBox Text="{Binding FolderName, UpdateSourceTrigger=LostFocus}" FontWeight="SemiBold" />
+              <TextBlock Classes="faint small" Text="{Binding FolderSubText}" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Classes="k" Text="Folder level" />
+                <Button Grid.Column="2" Classes="ghost small" Command="{Binding ResetFolderGainCommand}" Padding="6,2" ToolTip.Tip="Back to 0 dB">
+                  <TextBlock Classes="v" Text="{Binding FolderGainText}" />
+                </Button>
+              </Grid>
+              <Slider Minimum="-60" Maximum="12" Value="{Binding FolderGain}" SmallChange="0.5" LargeChange="3" Margin="0,-8" />
+              <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="Added to the level of every track in the folder. Its mute and solo are for them all too." />
+              <Button Classes="ghost small" Command="{Binding RemoveFolderCommand}" Content="Remove folder (keep the tracks)" HorizontalAlignment="Left" />
+            </StackPanel>
+
+            <!-- Link sets -->
+            <StackPanel Spacing="6" IsVisible="{Binding HasLinkSets}" Margin="0,8,0,0">
+              <TextBlock Classes="eyebrow" Text="LINK SETS" />
+              <ItemsControl ItemsSource="{Binding LinkSets}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:StudioLinkRow">
+                    <Border Background="{StaticResource Surface2}" CornerRadius="8" Padding="8" Margin="0,0,0,6">
+                      <StackPanel Spacing="5">
+                        <Grid ColumnDefinitions="8,6,*,Auto">
+                          <Border Background="{Binding Colour}" CornerRadius="3" Height="18" VerticalAlignment="Center" />
+                          <TextBox Grid.Column="2" Text="{Binding Name, UpdateSourceTrigger=LostFocus}" FontWeight="SemiBold" Padding="4,2" MinHeight="0" />
+                          <ToggleSwitch Grid.Column="3" IsChecked="{Binding On}" OnContent="" OffContent="" Margin="6,0,0,0" ToolTip.Tip="Off for now: each track goes its own way" />
+                        </Grid>
+                        <TextBlock Classes="faint" FontSize="11" Text="{Binding Tracks}" TextWrapping="Wrap" />
+                        <WrapPanel>
+                          <ToggleButton Classes="chip" IsChecked="{Binding Level}" Content="Level" Margin="0,0,4,4" ToolTip.Tip="A level change moves the others by as much" />
+                          <ToggleButton Classes="chip" IsChecked="{Binding Mute}" Content="Mute" Margin="0,0,4,4" />
+                          <ToggleButton Classes="chip" IsChecked="{Binding Solo}" Content="Solo" Margin="0,0,4,4" />
+                          <ToggleButton Classes="chip" IsChecked="{Binding Edits}" Content="Edits" Margin="0,0,4,4" ToolTip.Tip="Cuts, moves, trims, fades and deletes happen on the clips lined up with it" />
+                          <ToggleButton Classes="chip" IsChecked="{Binding Picking}" Content="Picking" Margin="0,0,4,4" ToolTip.Tip="Picking a clip picks the clips lined up with it" />
+                        </WrapPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <Button Classes="ghost small" Command="{Binding AddPickedCommand}" Content="+ Picked tracks" />
+                          <Button Classes="ghost small" Command="{Binding RemoveCommand}" Content="Remove set" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
 
             <!-- The selected clip -->
