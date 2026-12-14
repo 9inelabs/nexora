@@ -803,7 +803,7 @@ public sealed class EngineServer : IDisposable
                 desk.StudioMarker(m.Arg("name") ?? "", m.Arg("kind") ?? "", m.Arg("seconds") is { Length: > 0 } sec ? Dbl(sec) : null);
                 return true;
             case "studio.edit":
-                desk.StudioEdit(m.Arg("what") ?? "", m.Arg("id") ?? "", m.Arg("value") ?? "");
+                desk.StudioEdit(m.Arg("what") ?? "", m.Arg("id") ?? "", m.Arg("value") ?? "", m.Arg("linked") != "0");
                 return true;
             case "studio.op":
                 desk.StudioOp(m.Arg("op") ?? "", m.Arg, m.Arg("type") == "plugin" && m.Data is { } pd ? pd.Deserialize<PluginRef>(MixState.Json) : null);

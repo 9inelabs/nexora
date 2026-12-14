@@ -68,9 +68,7 @@ public sealed class StudioRenderer : IDisposable
         var s = Session;
         var mix = Mix;
         if (mix is not null && frames > mix.MaxFrames) mix = null;
-        var anySolo = false;
-        foreach (var t in s.Tracks)
-            if (t.Solo) { anySolo = true; break; }
+        var anySolo = StudioGroups.AnySolo(s);
         if (_track.Length < frames * 2) _track = new float[frames * 2];
         if (mix is not null) PrepareMix(mix, s, frames);
         if (Levels.Length != s.Tracks.Count) Levels = new float[s.Tracks.Count];
@@ -79,10 +77,14 @@ public sealed class StudioRenderer : IDisposable
         {
             ti++;
             // A muted track, or one left out by a solo, goes quiet straight away (its level ramps back up when it returns).
-            var audible = !t.Mute && (!anySolo || t.Solo) && t.GainDb > StudioTrack.MinDb;
-            // Through the mixer, a channel's fader and pan are the mixer's (they follow the track's level and pan).
+            // A folder's mute, solo and level count for every track in it.
+            var gainDb = StudioGroups.GainDb(s, t);
+            var audible = StudioGroups.Heard(s, t, anySolo) && gainDb > StudioTrack.MinDb;
+            // Through the mixer, a channel's fader and pan are the mixer's (they follow the track's level and pan);
+            // only the folder's level is added here.
             var viaMix = mix is not null && t.Input >= 1 && t.Input <= _inputs.Length;
-            var (gl, gr) = !audible ? (0f, 0f) : viaMix ? (1f, 1f) : PanGains(Db(t.GainDb), t.Pan);
+            var folderDb = StudioGroups.FolderDb(s, t);
+            var (gl, gr) = !audible ? (0f, 0f) : viaMix ? (folderDb <= StudioTrack.MinDb ? (0f, 0f) : (Db(folderDb), Db(folderDb))) : PanGains(Db(gainDb), t.Pan);
             // The first block starts at the level (no glide up from silence).
             if (!_lastGain.TryGetValue(t.Id, out var was)) was = (gl, gr);
             _lastGain[t.Id] = (gl, gr);

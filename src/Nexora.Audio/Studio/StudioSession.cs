@@ -28,11 +28,17 @@ public sealed class StudioSession
     /// See <see cref="StudioMix"/>.
     /// </summary>
     public string? Mix { get; set; }
+    /// <summary>Track folders: tracks kept together under one heading, with one mute, solo and level for them all.</summary>
+    public List<StudioFolder> Folders { get; set; } = [];
+    /// <summary>Link sets: tracks that share what is ticked (level, mute, solo, edits, picking).</summary>
+    public List<StudioLink> Links { get; set; } = [];
 
     /// <summary>Where the last clip ends, in frames.</summary>
     public long Length => Tracks.SelectMany(t => t.Clips).Select(c => c.End).DefaultIfEmpty(0).Max();
 
     public StudioTrack? Track(string id) => Tracks.FirstOrDefault(t => t.Id == id);
+    public StudioFolder? Folder(string? id) => id is { Length: > 0 } ? Folders.FirstOrDefault(f => f.Id == id) : null;
+    public StudioLink? Link(string? id) => id is { Length: > 0 } ? Links.FirstOrDefault(l => l.Id == id) : null;
 
     /// <summary>
     /// A first layout for a recording: a track per recorded channel (and the main mix, kept quiet: it is the room's
@@ -107,6 +113,8 @@ public sealed class StudioSession
     {
         Tracks ??= [];
         Markers ??= [];
+        Folders ??= [];
+        Links ??= [];
         if (SourceFrames <= 0) SourceFrames = Tracks.SelectMany(t => t.Clips ?? []).Select(c => c.Offset + c.Length).DefaultIfEmpty(0).Max();
         foreach (var t in Tracks)
         {
@@ -127,6 +135,23 @@ public sealed class StudioSession
                 c.Name ??= "";
             }
         }
+        foreach (var f in Folders)
+        {
+            f.Name ??= "";
+            f.Colour ??= "";
+            f.GainDb = Math.Clamp(double.IsFinite(f.GainDb) ? f.GainDb : 0, StudioTrack.MinDb, StudioTrack.MaxDb);
+        }
+        foreach (var t in Tracks)
+            if (t.Folder is { Length: > 0 } && Folder(t.Folder) is null) t.Folder = null;
+        foreach (var l in Links)
+        {
+            l.Name ??= "";
+            l.Colour ??= "";
+            l.Tracks ??= [];
+            l.Tracks.RemoveAll(id => Track(id) is null);
+        }
+        Links.RemoveAll(l => l.Tracks.Count == 0);
+        StudioGroups.KeepFoldersTogether(this);
         foreach (var m in Markers)
         {
             m.Name ??= "";
@@ -156,6 +181,10 @@ public sealed class StudioTrack
     public double Pan { get; set; }
     public bool Mute { get; set; }
     public bool Solo { get; set; }
+    /// <summary>Stays heard when other tracks are soloed (a room mic, the click of the main mix).</summary>
+    public bool SoloSafe { get; set; }
+    /// <summary>The folder it sits in, if any.</summary>
+    public string? Folder { get; set; }
     public List<StudioClip> Clips { get; set; } = [];
 }
 
@@ -186,4 +215,37 @@ public sealed class StudioMarker
     public long Frame { get; set; }
     /// <summary>worship, word, prayer, offering, or empty for a plain marker.</summary>
     public string Kind { get; set; } = "";
+}
+
+/// <summary>A track folder: tracks kept together under one heading, which can be closed to a single lane.</summary>
+public sealed class StudioFolder
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Colour { get; set; } = "";
+    /// <summary>Open shows every track in it; closed shows one lane for them all.</summary>
+    public bool Open { get; set; } = true;
+    public bool Mute { get; set; }
+    public bool Solo { get; set; }
+    /// <summary>Added to the level of every track in it, in dB.</summary>
+    public double GainDb { get; set; }
+}
+
+/// <summary>A link set: tracks that share the ticked things.</summary>
+public sealed class StudioLink
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Colour { get; set; } = "";
+    public List<string> Tracks { get; set; } = [];
+    /// <summary>Off for now: each track goes its own way until it is turned back on.</summary>
+    public bool On { get; set; } = true;
+    /// <summary>A track's level moves the others' by as much.</summary>
+    public bool Level { get; set; } = true;
+    public bool Mute { get; set; } = true;
+    public bool Solo { get; set; } = true;
+    /// <summary>Cuts, moves, trims, fades and deletes on a clip happen to the clips lined up with it on the others.</summary>
+    public bool Edits { get; set; } = true;
+    /// <summary>Picking a clip picks the clips lined up with it on the others.</summary>
+    public bool Picking { get; set; } = true;
 }

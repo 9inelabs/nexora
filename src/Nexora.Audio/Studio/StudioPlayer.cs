@@ -371,7 +371,7 @@ public sealed class StudioPlayer : IDisposable
     /// Undo will say. Changes with the same <paramref name="merge"/> key less than two seconds apart (a level slider
     /// being dragged) make one undo step.
     /// </summary>
-    public void Edit(Func<StudioSession, bool> change, string label = "Change", string? merge = null)
+    public bool Edit(Func<StudioSession, bool> change, string label = "Change", string? merge = null)
     {
         StudioSession copy;
         string dir;
@@ -379,7 +379,7 @@ public sealed class StudioPlayer : IDisposable
         {
             if (_session is null || _dir is null) throw new InvalidOperationException("Open a recording in Studio first.");
             copy = _session.Copy();
-            if (!change(copy)) return;
+            if (!change(copy)) return false;
             var now = DateTime.UtcNow;
             if (merge is null || merge != _mergeKey || now - _mergeAt > TimeSpan.FromSeconds(2) || _undo.Count == 0)
             {
@@ -394,6 +394,7 @@ public sealed class StudioPlayer : IDisposable
             dir = _dir;
         }
         Commit(copy, dir);
+        return true;
     }
 
     /// <summary>Takes the last change back. False when there is nothing to undo.</summary>

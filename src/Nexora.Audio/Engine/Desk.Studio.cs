@@ -34,9 +34,11 @@ public sealed partial class Desk
 
     /// <summary>
     /// One change to the open Studio session. <paramref name="what"/> names it: track.mute, track.solo, track.gain,
-    /// track.pan, track.name, marker.name, marker.kind, marker.move, marker.delete, solo.clear, mute.clear.
+    /// track.pan, track.name, track.solo.only, track.solosafe, marker.name, marker.kind, marker.move, marker.delete,
+    /// solo.clear, mute.clear. A track's mute, solo and level carry to the tracks in its link set that share them,
+    /// unless <paramref name="linked"/> is false.
     /// </summary>
-    public void StudioEdit(string what, string id, string value)
+    public void StudioEdit(string what, string id, string value, bool linked = true)
     {
         if (_tape.Recording && what != "marker.name" && what != "marker.kind")
             throw new InvalidOperationException("The desk is recording. Studio only takes markers until the recording stops.");
@@ -46,12 +48,30 @@ public sealed partial class Desk
             var mk = s.Markers.FirstOrDefault(x => x.Id == id);
             switch (what)
             {
-                case "track.mute" when t is not null: t.Mute = Bool(value); return true;
-                case "track.solo" when t is not null: t.Solo = Bool(value); return true;
+                case "track.mute" when t is not null:
+                    t.Mute = Bool(value);
+                    if (linked) foreach (var o in StudioGroups.Sharing(s, t.Id, l => l.Mute)) o.Mute = t.Mute;
+                    return true;
+                case "track.solo" when t is not null:
+                    t.Solo = Bool(value);
+                    if (linked) foreach (var o in StudioGroups.Sharing(s, t.Id, l => l.Solo)) o.Solo = t.Solo;
+                    return true;
+                case "track.solo.only" when t is not null: return StudioGroups.SoloOnly(s, t.Id, linked);
+                case "track.solosafe" when t is not null: t.SoloSafe = Bool(value); return true;
                 case "track.gain" when t is not null:
+                {
+                    var was = t.GainDb;
                     t.GainDb = Math.Clamp(Num(value), StudioTrack.MinDb, StudioTrack.MaxDb);
                     MirrorToMix(s, t);
+                    // Linked levels move by as much (in dB), each within its own limits.
+                    if (linked)
+                        foreach (var o in StudioGroups.Sharing(s, t.Id, l => l.Level))
+                        {
+                            o.GainDb = Math.Clamp(o.GainDb + t.GainDb - was, StudioTrack.MinDb, StudioTrack.MaxDb);
+                            MirrorToMix(s, o);
+                        }
                     return true;
+                }
                 case "track.pan" when t is not null:
                     t.Pan = Math.Clamp(Num(value), -1, 1);
                     MirrorToMix(s, t);
@@ -64,8 +84,14 @@ public sealed partial class Desk
                     s.Markers.Sort((a, b) => a.Frame.CompareTo(b.Frame));
                     return true;
                 case "marker.delete" when mk is not null: s.Markers.Remove(mk); return true;
-                case "solo.clear": foreach (var x in s.Tracks) x.Solo = false; return true;
-                case "mute.clear": foreach (var x in s.Tracks) x.Mute = false; return true;
+                case "solo.clear":
+                    foreach (var x in s.Tracks) x.Solo = false;
+                    foreach (var f in s.Folders) f.Solo = false;
+                    return true;
+                case "mute.clear":
+                    foreach (var x in s.Tracks) x.Mute = false;
+                    foreach (var f in s.Folders) f.Mute = false;
+                    return true;
                 default: return false;
             }
         }, EditLabel(what), what is "track.gain" or "track.pan" ? what + ":" + id : null);
@@ -75,6 +101,8 @@ public sealed partial class Desk
     {
         "track.mute" => "Mute",
         "track.solo" => "Solo",
+        "track.solo.only" => "Solo only this",
+        "track.solosafe" => "Solo safe",
         "track.gain" => "Track level",
         "track.pan" => "Pan",
         "track.name" => "Rename track",
@@ -109,8 +137,24 @@ public sealed partial class Desk
             StudioMixOp(op, arg, plugin);
             return;
         }
-        var clips = Ids(arg("clips"));
+        if (op.StartsWith("folder.", StringComparison.Ordinal) || op.StartsWith("link.", StringComparison.Ordinal))
+        {
+            StudioGroupOp(op, arg);
+            return;
+        }
+        // Edits carry to the clips lined up on the tracks of the same link set, unless linked=0 (links off for now).
+        var linked = arg("linked") != "0";
+        var session = _studio.Session;
+        HashSet<string> Linked(HashSet<string> ids) =>
+            linked && session is not null && ids.Count > 0 ? StudioGroups.WithLinkedClips(session, ids, l => l.Edits) : ids;
+        var picked = Ids(arg("clips"));
+        // A clip moved onto another track goes on its own.
+        var clips = op == "move" && arg("to") is { Length: > 0 } ? picked : Linked(picked);
         var tracks = Ids(arg("tracks"));
+        if (linked && session is not null && tracks.Count > 0 && op is "split" or "delete.range")
+            tracks = StudioGroups.WithLinkedTracks(session, tracks, l => l.Edits);
+        string One() => arg("clip") ?? "";
+        IEnumerable<string> Each() => Linked(One().Length > 0 ? [One()] : []);
         var rate = _studio.Session?.SampleRate is > 0 and var sr ? sr : 48000;
         long F(string name) => (long)Math.Round(Num(arg(name) ?? "0") * rate);
         var n = clips.Count;
@@ -124,15 +168,24 @@ public sealed partial class Desk
                 _studio.Edit(s => StudioOps.Move(s, clips, F("delta"), arg("to")), Many("Move"));
                 break;
             case "trim.start":
-                _studio.Edit(s => StudioOps.TrimStart(s, arg("clip") ?? "", F("at")), "Trim");
+            {
+                var each = Each().ToList();
+                _studio.Edit(s => each.Aggregate(false, (any, id) => StudioOps.TrimStart(s, id, F("at")) | any), "Trim");
                 break;
+            }
             case "trim.end":
-                _studio.Edit(s => StudioOps.TrimEnd(s, arg("clip") ?? "", F("at")), "Trim");
+            {
+                var each = Each().ToList();
+                _studio.Edit(s => each.Aggregate(false, (any, id) => StudioOps.TrimEnd(s, id, F("at")) | any), "Trim");
                 break;
+            }
             case "fades":
-                _studio.Edit(s => StudioOps.SetFades(s, arg("clip") ?? "",
-                    arg("in") is { Length: > 0 } ? F("in") : null, arg("out") is { Length: > 0 } ? F("out") : null), "Fade", "fade:" + arg("clip"));
+            {
+                var each = Each().ToList();
+                long? fin = arg("in") is { Length: > 0 } ? F("in") : null, fout = arg("out") is { Length: > 0 } ? F("out") : null;
+                _studio.Edit(s => each.Aggregate(false, (any, id) => StudioOps.SetFades(s, id, fin, fout) | any), "Fade", "fade:" + arg("clip"));
                 break;
+            }
             case "gain":
                 _studio.Edit(s => StudioOps.SetGain(s, clips, Num(arg("db") ?? "0")), "Clip level", "clipgain:" + arg("clips"));
                 break;
@@ -140,8 +193,11 @@ public sealed partial class Desk
                 _studio.Edit(s => StudioOps.SetMute(s, clips, Bool(arg("on") ?? "")), Bool(arg("on") ?? "") ? Many("Mute") : Many("Unmute"));
                 break;
             case "crossfade":
-                _studio.Edit(s => StudioOps.Crossfade(s, arg("clip") ?? "", F("length")), "Crossfade");
+            {
+                var each = Each().ToList();
+                _studio.Edit(s => each.Aggregate(false, (any, id) => StudioOps.Crossfade(s, id, F("length")) | any), "Crossfade");
                 break;
+            }
             case "delete":
                 _studio.Edit(s => StudioOps.Delete(s, clips), Many("Delete"));
                 break;
@@ -169,6 +225,47 @@ public sealed partial class Desk
                 throw new InvalidOperationException("Studio does not know the edit \"" + op + "\".");
         }
     }
+
+    /// <summary>
+    /// Track folders and link sets. folder.new (name, tracks), folder.set (folder, field, value), folder.add (folder,
+    /// tracks), folder.out (tracks), folder.remove (folder); link.new (name, tracks), link.set (link, field, value),
+    /// link.add (link, tracks), link.out (tracks), link.remove (link).
+    /// </summary>
+    private void StudioGroupOp(string op, Func<string, string?> arg)
+    {
+        var tracks = Ids(arg("tracks"));
+        var folder = arg("folder") ?? "";
+        var link = arg("link") ?? "";
+        var field = arg("field") ?? "";
+        var value = arg("value") ?? "";
+        var done = op switch
+        {
+            "folder.new" => _studio.Edit(s => StudioGroups.NewFolder(s, arg("name") ?? "", tracks) is not null, "New folder"),
+            "folder.set" => _studio.Edit(s => StudioGroups.SetFolder(s, folder, field, value), FolderLabel(field, value),
+                field is "gain" or "name" ? "folder:" + field + ":" + folder : null),
+            "folder.add" => _studio.Edit(s => StudioGroups.IntoFolder(s, folder, tracks), "Into folder"),
+            "folder.out" => _studio.Edit(s => StudioGroups.OutOfFolder(s, tracks), "Out of folder"),
+            "folder.remove" => _studio.Edit(s => StudioGroups.RemoveFolder(s, folder), "Remove folder"),
+            "link.new" => _studio.Edit(s => StudioGroups.NewLink(s, arg("name") ?? "", tracks) is not null, "New link set"),
+            "link.set" => _studio.Edit(s => StudioGroups.SetLink(s, link, field, value), "Link set", field == "name" ? "link:name:" + link : null),
+            "link.add" => _studio.Edit(s => StudioGroups.JoinLink(s, link, tracks), "Into link set"),
+            "link.out" => _studio.Edit(s => StudioGroups.LeaveLinks(s, tracks), "Out of link set"),
+            "link.remove" => _studio.Edit(s => StudioGroups.RemoveLink(s, link), "Remove link set"),
+            _ => throw new InvalidOperationException("Studio does not know the edit \"" + op + "\"."),
+        };
+        if (!done && op is "folder.new") throw new InvalidOperationException("Pick the tracks to put in the folder first.");
+        if (!done && op is "link.new") throw new InvalidOperationException("Pick two or more tracks to link.");
+    }
+
+    private static string FolderLabel(string field, string value) => field switch
+    {
+        "open" => Bool(value) ? "Open folder" : "Close folder",
+        "mute" => "Folder mute",
+        "solo" => "Folder solo",
+        "gain" => "Folder level",
+        "name" => "Rename folder",
+        _ => "Folder",
+    };
 
     /// <summary>With Studio's own mix, a track's level and pan are its mix channel's fader and pan.</summary>
     private static void MirrorToMix(StudioSession s, StudioTrack t)
