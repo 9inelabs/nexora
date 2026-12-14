@@ -143,9 +143,11 @@ public class MultitrackTests : IDisposable
         var written = await desk.Tape.Export([take.Id], Usb, tracks: new HashSet<int> { 1, 0 });
         var folder = Assert.Single(written);
         Assert.Equal("Sunday", Path.GetFileName(folder));
-        var files = Directory.GetFiles(folder).Select(Path.GetFileName).Order().ToList();
+        var files = Directory.GetFiles(folder, "*.wav").Select(Path.GetFileName).Order().ToList();
         Assert.Equal(2, files.Count);
         Assert.Contains("Main mix.wav", files);
+        // The card lets Studio on another PC keep channel numbers, markers and layout.
+        Assert.True(File.Exists(Path.Combine(folder, Multitrack.ExportCardFile)));
         Assert.StartsWith("01 ", files.First(f => f != "Main mix.wav"));
         Assert.Null(desk.Tape.Status.Exporting);
         Assert.Contains("Exported", desk.Tape.Status.Note);

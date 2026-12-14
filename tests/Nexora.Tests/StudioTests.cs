@@ -223,4 +223,48 @@ public class StudioTests : IDisposable
         desk.Studio.Open(st.TakeId!);
         Assert.Equal(-4.5, desk.Studio.Session!.Track("t1")!.GainDb);
     }
+
+    [Fact]
+    public async Task An_exported_recording_opens_on_another_PC_with_its_channels_markers_and_levels()
+    {
+        string exported;
+        using (var desk = NewDesk())
+        {
+            var (_, take) = Record(desk, each: b => { if (b == 99) desk.StudioMarker("Sermon", "word"); });
+            desk.StudioEdit("track.gain", "t2", "-6");
+            var folders = await desk.Tape.Export([take.Id], Path.Combine(_dir, "usb"));
+            exported = Assert.Single(folders);
+            Assert.True(File.Exists(Path.Combine(exported, Multitrack.ExportCardFile)));
+        }
+
+        var other = Path.Combine(_dir, "office-pc");
+        using var office = new Desk(other, launcher: new InProcessHostLauncher(), network: false);
+        var imported = office.Tape.Import(exported);
+        office.Studio.Open(imported.Id);
+        var s = office.Studio.Session!;
+        Assert.Equal(imported.Id, s.TakeId);
+        Assert.Equal([1, 2, 3, 0], s.Tracks.Select(t => t.Input));
+        Assert.Equal(-6, s.Track("t2")!.GainDb);
+        var m = Assert.Single(s.Markers);
+        Assert.Equal("Sermon", m.Name);
+        Assert.Equal(100 * 64, m.Frame);
+    }
+
+    [Fact]
+    public void Studio_opens_the_same_recording_again_after_a_restart()
+    {
+        string id;
+        using (var desk = NewDesk())
+        {
+            var (_, take) = Record(desk);
+            id = take.Id;
+        }
+        using (var again = NewDesk())
+        {
+            Assert.Equal(id, again.Studio.Status.TakeId);
+            again.Studio.Close();
+        }
+        using var third = NewDesk();
+        Assert.Equal(StudioState.Closed, third.Studio.Status.State);
+    }
 }

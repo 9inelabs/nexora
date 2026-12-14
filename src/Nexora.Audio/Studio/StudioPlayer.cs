@@ -61,11 +61,26 @@ public sealed class StudioPlayer : IDisposable
         _log = log ?? (_ => { });
         _looks = looks ?? (() => []);
         _settingsFile = Path.Combine(dataDir, "studio.txt");
+        _lastFile = Path.Combine(dataDir, "studio-last.txt");
         try
         {
             if (File.Exists(_settingsFile) && int.TryParse(File.ReadAllText(_settingsFile).Trim(), out var l)) _outLeft = l;
         }
         catch (Exception) { }
+    }
+
+    private readonly string _lastFile;
+
+    /// <summary>Opens again whatever was open when NEX-Audio (or the PC) last stopped, if it is still there.</summary>
+    public void ReopenLast()
+    {
+        try
+        {
+            if (!File.Exists(_lastFile)) return;
+            var id = File.ReadAllText(_lastFile).Trim();
+            if (id.Length > 0 && _tape.Find(id) is not null) Open(id);
+        }
+        catch (Exception ex) { _log("Studio could not open the last recording again: " + ex.Message); }
     }
 
     /// <summary>Something the Studio screen shows changed.</summary>
@@ -155,6 +170,8 @@ public sealed class StudioPlayer : IDisposable
             Interlocked.Exchange(ref _position, 0);
             _note = null;
         }
+        try { File.WriteAllText(_lastFile, take.Id); }
+        catch (Exception) { }
         _log($"Studio opened \"{take.Name}\".");
         Changed?.Invoke();
     }
@@ -169,6 +186,8 @@ public sealed class StudioPlayer : IDisposable
             _session = null;
             Interlocked.Exchange(ref _position, 0);
         }
+        try { File.Delete(_lastFile); }
+        catch (Exception) { }
         Changed?.Invoke();
     }
 

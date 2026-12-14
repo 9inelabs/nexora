@@ -25,6 +25,7 @@ public enum NexAudioTab
     Scenes,
     Show,
     Soundcheck,
+    Studio,
     Plugins,
     Failsafe,
     Meters,
@@ -79,6 +80,7 @@ public sealed partial class NexAudioViewModel : ViewModelBase
             }
         });
         _x32.Changed += () => Dispatcher.UIThread.Post(ApplyConsole);
+        Studio = new StudioScreen(this);
         HookDesk();
         HookShow();
         HookLaptops();
@@ -90,7 +92,8 @@ public sealed partial class NexAudioViewModel : ViewModelBase
         LoadPrefs();
         X32Address = LoadLocal().X32Address ?? "";
         // On a laptop the X32 address comes from the sound PC once it answers (see LinkRemoteX32).
-        if (X32Address.Length > 0 && !IsRemoteDesk) _ = ConnectConsole();
+        if (X32Address.Length > 0 && !IsRemoteDesk && !StudioOnly) _ = ConnectConsole();
+        StartStudioOnly();
         _ = RunPcCheck();
     }
 
@@ -98,7 +101,7 @@ public sealed partial class NexAudioViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OnMeters), nameof(OnPatch), nameof(OnLatency), nameof(OnDriver), nameof(OnConsole), nameof(OnPcCheck), nameof(OnResources),
-        nameof(OnMixer), nameof(OnChannel), nameof(OnOutputs), nameof(OnRouting), nameof(OnGroups), nameof(OnStream), nameof(OnScenes), nameof(OnShow), nameof(OnSoundcheck), nameof(OnPlugins), nameof(OnFailsafe), nameof(OnSetup), nameof(OnBridge), nameof(OnRemote), nameof(OnDiagnostics))]
+        nameof(OnMixer), nameof(OnChannel), nameof(OnOutputs), nameof(OnRouting), nameof(OnGroups), nameof(OnStream), nameof(OnScenes), nameof(OnShow), nameof(OnSoundcheck), nameof(OnStudio), nameof(OnPlugins), nameof(OnFailsafe), nameof(OnSetup), nameof(OnBridge), nameof(OnRemote), nameof(OnDiagnostics))]
     private NexAudioTab _tab = NexAudioTab.Mixer;
 
     public bool OnMixer => Tab == NexAudioTab.Mixer;
@@ -109,6 +112,7 @@ public sealed partial class NexAudioViewModel : ViewModelBase
     public bool OnScenes => Tab == NexAudioTab.Scenes;
     public bool OnShow => Tab == NexAudioTab.Show;
     public bool OnSoundcheck => Tab == NexAudioTab.Soundcheck;
+    public bool OnStudio => Tab == NexAudioTab.Studio;
     public bool OnPlugins => Tab == NexAudioTab.Plugins;
     public bool OnFailsafe => Tab == NexAudioTab.Failsafe;
     public bool OnRemote => Tab == NexAudioTab.Remote;
@@ -125,6 +129,9 @@ public sealed partial class NexAudioViewModel : ViewModelBase
 
     [RelayCommand]
     private void ShowTab(string tab) => Tab = Enum.Parse<NexAudioTab>(tab);
+
+    /// <summary>Studio, the multitrack editor.</summary>
+    public StudioScreen Studio { get; }
 
     /// <summary>Trainees can look at everything but cannot change the sound.</summary>
     public bool CanControl => Live.User?.IsTrainee != true;

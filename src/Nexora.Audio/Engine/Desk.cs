@@ -217,6 +217,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
         _tape.Changed += () => Changed?.Invoke();
         _studio = new Studio.StudioPlayer(_tape, dataDir, _log, StudioLooks);
         _studio.Changed += () => Changed?.Invoke();
+        _studio.ReopenLast();
         _lastBackup = ShowFiles.Backups(dataDir).FirstOrDefault()?.SavedUtc ?? DateTime.MinValue;
         if (_settings.ProjectUnsaved) _editSeq = 1;
         if (File.Exists(_mixFile)) _ = Task.Run(() => BackupNow("start"));

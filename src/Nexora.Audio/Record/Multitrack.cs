@@ -575,6 +575,7 @@ public sealed class Multitrack : IDisposable
                 var take = g.First().Take;
                 var to = Path.Combine(folder, SafeName(take.Name) + (takes.Count(t => t.Take.Name == take.Name) > 1 ? " " + take.Id : ""));
                 Directory.CreateDirectory(to);
+                var copied = new List<TakeTrack>();
                 foreach (var f in g)
                 {
                     _exporting = $"Copying {++i} of {files.Count} files";
@@ -583,7 +584,26 @@ public sealed class Multitrack : IDisposable
                     if (!File.Exists(src)) continue;
                     var name = f.Track.Input == 0 ? "Main mix.wav" : $"{f.Track.Input:00} {SafeName(f.Track.Name)}.wav";
                     File.Copy(src, Path.Combine(to, name), overwrite: true);
+                    copied.Add(new TakeTrack { Input = f.Track.Input, Name = f.Track.Name, File = name, Channels = f.Track.Channels });
+                    // The waveform overview too, so Studio on another PC opens it at once.
+                    var pk = Studio.Peaks.PathFor(src);
+                    if (File.Exists(pk))
+                    {
+                        var dst = Studio.Peaks.PathFor(Path.Combine(to, name));
+                        Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                        File.Copy(pk, dst, overwrite: true);
+                    }
                 }
+                // What NEX-Audio needs to open it in Studio on another PC: the channel numbers, the markers and the Studio layout.
+                var dir = g.First().Dir;
+                var card = new Take
+                {
+                    Id = take.Id, Name = take.Name, StartedUtc = take.StartedUtc, RecordedBy = take.RecordedBy, SampleRate = take.SampleRate, Format = take.Format,
+                    Tap = take.Tap, Frames = take.Frames, Session = take.Session, Tracks = copied, Markers = take.Markers,
+                };
+                File.WriteAllText(Path.Combine(to, ExportCardFile), JsonSerializer.Serialize(card, Json));
+                var layout = Path.Combine(dir, Studio.StudioSession.FileName);
+                if (File.Exists(layout)) File.Copy(layout, Path.Combine(to, Studio.StudioSession.FileName), overwrite: true);
                 written.Add(to);
             }
         }
@@ -644,6 +664,7 @@ public sealed class Multitrack : IDisposable
     public Take Import(string folder, string? name = null)
     {
         if (!Directory.Exists(folder)) throw new InvalidOperationException("That folder could not be found.");
+        if (File.Exists(Path.Combine(folder, ExportCardFile))) return ImportExported(folder, name);
         var files = Directory.EnumerateFiles(folder, "*.wav").Order(StringComparer.OrdinalIgnoreCase).ToList();
         if (files.Count == 0) throw new InvalidOperationException("There are no WAV files in that folder.");
         var take = new Take
@@ -665,6 +686,44 @@ public sealed class Multitrack : IDisposable
         var dir = Path.Combine(Folder, take.Id + " " + SafeName(take.Name));
         Directory.CreateDirectory(dir);
         WriteTake(dir, take);
+        OnChanged();
+        return take;
+    }
+
+    /// <summary>Written beside an export: the recording's channel numbers, names and markers.</summary>
+    public const string ExportCardFile = "nexaudio-take.json";
+
+    /// <summary>
+    /// Brings in a recording exported from NEX-Audio (on this PC or the sound PC), keeping its channel numbers,
+    /// markers and Studio layout, so editing can go on here.
+    /// </summary>
+    private Take ImportExported(string folder, string? name)
+    {
+        var card = Load<Take>(Path.Combine(folder, ExportCardFile)) ?? throw new InvalidOperationException("The recording's details in that folder could not be read.");
+        var take = new Take
+        {
+            Id = "imp-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), Name = string.IsNullOrWhiteSpace(name) ? card.Name : name.Trim(),
+            StartedUtc = card.StartedUtc, RecordedBy = card.RecordedBy, SampleRate = card.SampleRate, Format = card.Format, Tap = card.Tap,
+            Frames = card.Frames, Session = card.Session, Imported = true, Markers = card.Markers ?? [],
+        };
+        foreach (var t in card.Tracks ?? [])
+        {
+            var f = Path.Combine(folder, Path.GetFileName(t.File));
+            if (File.Exists(f)) take.Tracks.Add(new TakeTrack { Input = t.Input, Name = t.Name, File = Path.GetFullPath(f), Channels = t.Channels });
+        }
+        if (take.Tracks.Count == 0) throw new InvalidOperationException("None of the recording's files are in that folder.");
+        if (Directory.Exists(Folder))
+            for (var k = 2; Directory.EnumerateDirectories(Folder, take.Id + " *").Any(); k++)
+                take.Id = "imp-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + k;
+        var dir = Path.Combine(Folder, take.Id + " " + SafeName(take.Name));
+        Directory.CreateDirectory(dir);
+        WriteTake(dir, take);
+        if (Studio.StudioSession.Load(folder) is { } layout)
+        {
+            layout.TakeId = take.Id;
+            try { layout.Save(dir); }
+            catch (Exception ex) { _log("Bringing in the Studio layout: " + ex.Message); }
+        }
         OnChanged();
         return take;
     }
