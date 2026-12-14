@@ -142,7 +142,7 @@ public sealed class EngineCore
                 tape?.PreMix(In, frames);
                 mix.Process(In, Out, frames);
                 tape?.PostMix(mix, frames);
-                Volatile.Read(ref _studio)?.Process(Out, frames);
+                Volatile.Read(ref _studio)?.Process(In, Out, frames);
                 mixed = true;
             }
             catch (Exception ex)

@@ -12,7 +12,7 @@ public sealed class StudioRenderer : IDisposable
 {
     private readonly string _dir;
     private readonly Take _take;
-    private readonly Dictionary<int, WavReader?> _readers = [];
+    private readonly Dictionary<string, WavReader?> _readers = [];
     private readonly Dictionary<string, (float L, float R)> _lastGain = [];
     private StudioSession _session;
     private float[] _read = [];
@@ -164,7 +164,7 @@ public sealed class StudioRenderer : IDisposable
     /// <summary>Adds one clip's part of the block into the track buffer (interleaved L R). True if the source is stereo.</summary>
     private bool ReadClip(StudioClip c, long from, int frames)
     {
-        var r = Reader(c.Source);
+        var r = Reader(c);
         if (r is null) return false;
         var first = Math.Max(from, c.Start);
         var last = Math.Min(from + frames, c.End);
@@ -216,20 +216,23 @@ public sealed class StudioRenderer : IDisposable
 
     public static float Db(double db) => db <= StudioTrack.MinDb ? 0f : (float)Math.Pow(10, db / 20);
 
-    private WavReader? Reader(int source)
+    private WavReader? Reader(StudioClip c)
     {
-        if (_readers.TryGetValue(source, out var r)) return r;
-        var tr = _take.Tracks.FirstOrDefault(t => t.Input == source);
+        // A take recorded in Studio has its own file; otherwise the recording's track for the clip's channel.
+        var key = c.File is { Length: > 0 } f ? f : "#" + c.Source;
+        if (_readers.TryGetValue(key, out var r)) return r;
+        var tr = c.File is { Length: > 0 } ? null : _take.Tracks.FirstOrDefault(t => t.Input == c.Source);
         try
         {
-            r = tr is null ? null : new WavReader(Multitrack.TrackPath(_dir, tr));
+            r = c.File is { Length: > 0 } file ? new WavReader(Path.Combine(_dir, file))
+                : tr is null ? null : new WavReader(Multitrack.TrackPath(_dir, tr));
         }
         catch (Exception)
         {
             r = null;
         }
-        if (r is null) Missing.Add(tr?.File ?? $"track {source}");
-        _readers[source] = r;
+        if (r is null) Missing.Add(c.File ?? tr?.File ?? $"track {c.Source}");
+        _readers[key] = r;
         return r;
     }
 

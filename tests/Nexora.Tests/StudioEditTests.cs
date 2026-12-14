@@ -147,7 +147,7 @@ public class StudioEditTests : IDisposable
             var t = k * per / 48000.0;
             peaks[k] = (byte)(t is >= 2 and < 4 or >= 7 and < 8 ? 200 : 2);
         }
-        Assert.True(StudioOps.StripSilence(s, ["t1"], src => src == 1 ? peaks : null, -45, 1.0, 0.1));
+        Assert.True(StudioOps.StripSilence(s, ["t1"], c => c.Source == 1 ? peaks : null, -45, 1.0, 0.1));
         var c = s.Track("t1")!.Clips;
         Assert.Equal(2, c.Count);
         Assert.InRange(c[0].Start / 48000.0, 1.88, 1.92);

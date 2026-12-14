@@ -119,6 +119,13 @@ public sealed class StudioSession
         foreach (var t in Tracks)
         {
             t.Clips ??= [];
+            t.Takes ??= [];
+            foreach (var k in t.Takes)
+            {
+                k.Name ??= "";
+                k.Clips ??= [];
+                k.Clips.RemoveAll(c => c.Length <= 0);
+            }
             t.Name ??= "";
             t.Colour ??= "";
             t.Icon ??= "";
@@ -186,6 +193,21 @@ public sealed class StudioTrack
     /// <summary>The folder it sits in, if any.</summary>
     public string? Folder { get; set; }
     public List<StudioClip> Clips { get; set; } = [];
+    /// <summary>
+    /// Takes recorded onto this track in Studio (and "Original", what the track held before the first). The clips on
+    /// the track itself are what plays: the best take, put together from parts of the takes.
+    /// </summary>
+    public List<StudioTake> Takes { get; set; } = [];
+    /// <summary>The takes are shown in lanes under the track.</summary>
+    public bool TakesOpen { get; set; }
+}
+
+/// <summary>One pass recorded onto a track in Studio, kept so its parts can be used in the best take.</summary>
+public sealed class StudioTake
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public List<StudioClip> Clips { get; set; } = [];
 }
 
 /// <summary>A piece of a recorded file placed on the timeline.</summary>
@@ -204,6 +226,13 @@ public sealed class StudioClip
     public long FadeIn { get; set; }
     public long FadeOut { get; set; }
     public bool Mute { get; set; }
+    /// <summary>
+    /// A file recorded in Studio (relative to the recording's folder), played instead of the recording's own track
+    /// <see cref="Source"/>. Null for the recording's own files.
+    /// </summary>
+    public string? File { get; set; }
+    /// <summary>How long <see cref="File"/> is, in frames (how far the clip can be stretched).</summary>
+    public long FileFrames { get; set; }
 
     public long End => Start + Length;
 }

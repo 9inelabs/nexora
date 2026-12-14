@@ -34,9 +34,12 @@ public static class StudioOps
         return null;
     }
 
+    /// <summary>How far into its file a clip can reach, in frames.</summary>
+    public static long SourceEnd(StudioSession s, StudioClip c) => c.File is { Length: > 0 } && c.FileFrames > 0 ? c.FileFrames : SourceEnd(s);
+
     public static string NewClipId(StudioSession s)
     {
-        var taken = s.Tracks.SelectMany(t => t.Clips).Select(c => c.Id).ToHashSet();
+        var taken = s.Tracks.SelectMany(t => t.Clips.Concat(t.Takes.SelectMany(k => k.Clips))).Select(c => c.Id).ToHashSet();
         for (var n = taken.Count + 1; ; n++)
             if (!taken.Contains("c" + n)) return "c" + n;
     }
@@ -75,6 +78,8 @@ public static class StudioOps
             Id = NewClipId(s),
             Name = c.Name,
             Source = c.Source,
+            File = c.File,
+            FileFrames = c.FileFrames,
             Start = at,
             Offset = c.Offset + leftLen,
             Length = c.Length - leftLen,
@@ -122,7 +127,7 @@ public static class StudioOps
     }
 
     /// <summary>Cuts away the parts of other clips on the track that lie under <paramref name="top"/>.</summary>
-    private static void Cover(StudioSession s, StudioTrack t, StudioClip top, IReadOnlyCollection<string> keep)
+    internal static void Cover(StudioSession s, StudioTrack t, StudioClip top, IReadOnlyCollection<string> keep)
     {
         for (var i = t.Clips.Count - 1; i >= 0; i--)
         {
@@ -187,7 +192,7 @@ public static class StudioOps
 
     private static void TrimEndTo(StudioSession s, StudioClip c, long newEnd)
     {
-        var max = c.Start + (SourceEnd(s) - c.Offset);
+        var max = c.Start + (SourceEnd(s, c) - c.Offset);
         newEnd = Math.Clamp(newEnd, c.Start + MinLength, Math.Max(c.Start + MinLength, max));
         var d = newEnd - c.End;
         c.Length += d;
@@ -260,7 +265,7 @@ public static class StudioOps
         var centre = a.End <= b.Start ? (a.End + b.Start) / 2 : (b.Start + a.End) / 2;
         var half = length / 2;
         // Each side only reaches as far as its file has sound.
-        var aMax = a.Start + (SourceEnd(s) - a.Offset);
+        var aMax = a.Start + (SourceEnd(s, a) - a.Offset);
         var bMin = b.Start - b.Offset;
         half = Math.Min(half, Math.Min(aMax - centre, centre - bMin));
         half = Math.Min(half, Math.Min(centre - a.Start - MinLength, b.End - centre - MinLength));
@@ -310,11 +315,15 @@ public static class StudioOps
                 if (c.Start == to && removed > 0) c.FadeIn = Math.Max(c.FadeIn, Math.Min(fade, c.Length - c.FadeOut));
             }
             if (closeGap)
+            {
                 foreach (var c in t.Clips.Where(c => c.Start >= to))
                 {
                     c.Start -= gap;
                     any = true;
                 }
+                // The takes' clips after the gap move up too, so they still line up with the track.
+                foreach (var c in t.Takes.SelectMany(k => k.Clips).Where(c => c.Start >= to)) c.Start -= gap;
+            }
             Sort(t);
         }
         if (closeGap && all)
@@ -332,7 +341,7 @@ public static class StudioOps
     /// <paramref name="thresholdDb"/> for at least <paramref name="minSilence"/> seconds goes, leaving
     /// <paramref name="pad"/> seconds either side so words and notes are not clipped. The sound left keeps its place.
     /// </summary>
-    public static bool StripSilence(StudioSession s, IReadOnlyCollection<string> trackIds, Func<int, byte[]?> peaksFor,
+    public static bool StripSilence(StudioSession s, IReadOnlyCollection<string> trackIds, Func<StudioClip, byte[]?> peaksFor,
         double thresholdDb = -45, double minSilence = 1.0, double pad = 0.15)
     {
         var rate = Rate(s);
@@ -346,7 +355,7 @@ public static class StudioOps
             var result = new List<StudioClip>();
             foreach (var c in t.Clips.ToList())
             {
-                var peaks = peaksFor(c.Source);
+                var peaks = peaksFor(c);
                 if (peaks is null || peaks.Length == 0)
                 {
                     result.Add(c);
@@ -393,6 +402,8 @@ public static class StudioOps
                         Id = firstPiece ? c.Id : NewClipId(s),
                         Name = c.Name,
                         Source = c.Source,
+                        File = c.File,
+                        FileFrames = c.FileFrames,
                         Start = c.Start + a,
                         Offset = c.Offset + a,
                         Length = b - a,
@@ -414,5 +425,5 @@ public static class StudioOps
         return any;
     }
 
-    private static void Sort(StudioTrack t) => t.Clips.Sort((a, b) => a.Start.CompareTo(b.Start));
+    internal static void Sort(StudioTrack t) => t.Clips.Sort((a, b) => a.Start.CompareTo(b.Start));
 }

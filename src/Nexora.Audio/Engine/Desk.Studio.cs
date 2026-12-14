@@ -42,6 +42,8 @@ public sealed partial class Desk
     {
         if (_tape.Recording && what != "marker.name" && what != "marker.kind")
             throw new InvalidOperationException("The desk is recording. Studio only takes markers until the recording stops.");
+        if (_studio.IsRecording && what is not ("marker.name" or "marker.kind" or "track.mute" or "track.solo" or "track.gain" or "track.pan"))
+            throw new InvalidOperationException("Studio is recording takes. Stop first, then change that.");
         _studio.Edit(s =>
         {
             var t = s.Track(id);
@@ -122,6 +124,7 @@ public sealed partial class Desk
     public void StudioOp(string op, Func<string, string?> arg, PluginRef? plugin = null)
     {
         if (_tape.Recording) throw new InvalidOperationException("The desk is recording. Studio edits again when the recording stops.");
+        if (_studio.IsRecording) throw new InvalidOperationException("Studio is recording takes. Stop first, then edit.");
         if (op == "undo")
         {
             if (!_studio.Undo()) throw new InvalidOperationException("Nothing to undo.");
@@ -135,6 +138,34 @@ public sealed partial class Desk
         if (op.StartsWith("mix.", StringComparison.Ordinal))
         {
             StudioMixOp(op, arg, plugin);
+            return;
+        }
+        if (op.StartsWith("take", StringComparison.Ordinal))
+        {
+            var track = arg("track") ?? "";
+            var takeId = arg("take") ?? "";
+            var r = _studio.Session?.SampleRate is > 0 and var tr ? tr : 48000;
+            switch (op)
+            {
+                case "take.use":
+                    var part = arg("from") is { Length: > 0 } && arg("to") is { Length: > 0 };
+                    long from = part ? (long)Math.Round(Num(arg("from")!) * r) : long.MinValue, to = part ? (long)Math.Round(Num(arg("to")!) * r) : long.MaxValue;
+                    _studio.Edit(s => StudioTakes.Use(s, track, takeId, from, to), part ? "Use part of take" : "Use take");
+                    break;
+                case "take.delete":
+                    _studio.Edit(s => StudioTakes.Delete(s, track, takeId), "Delete take");
+                    break;
+                case "takes.open":
+                    _studio.Edit(s =>
+                    {
+                        if (s.Track(track) is not { } t || t.Takes.Count == 0) return false;
+                        t.TakesOpen = Bool(arg("value") ?? "");
+                        return true;
+                    }, Bool(arg("value") ?? "") ? "Show takes" : "Hide takes");
+                    break;
+                default:
+                    throw new InvalidOperationException("Studio does not know the edit \"" + op + "\".");
+            }
             return;
         }
         if (op.StartsWith("folder.", StringComparison.Ordinal) || op.StartsWith("link.", StringComparison.Ordinal))
@@ -208,11 +239,11 @@ public sealed partial class Desk
             case "strip.silence":
                 var dir = _studio.Status.Dir ?? "";
                 var take = _studio.Status.TakeId is { } tid ? _tape.Find(tid)?.Take : null;
-                byte[]? PeaksFor(int source)
+                byte[]? PeaksFor(StudioClip c)
                 {
-                    var tr = take?.Tracks.FirstOrDefault(t => t.Input == source);
-                    if (tr is null) return null;
-                    var wav = Nexora.Audio.Record.Multitrack.TrackPath(dir, tr);
+                    var tr = take?.Tracks.FirstOrDefault(t => t.Input == c.Source);
+                    if (tr is null && c.File is not { Length: > 0 }) return null;
+                    var wav = c.File is { Length: > 0 } f ? Path.Combine(dir, f) : Nexora.Audio.Record.Multitrack.TrackPath(dir, tr!);
                     if (Peaks.NeedsBuilding(wav)) Peaks.Build(wav, CancellationToken.None);
                     return Peaks.Read(wav);
                 }
@@ -266,6 +297,28 @@ public sealed partial class Desk
         "name" => "Rename folder",
         _ => "Folder",
     };
+
+    /// <summary>
+    /// Records takes in Studio onto the given tracks (comma-separated ids): from "from" seconds, or a run-up before the
+    /// picked stretch when "punch" or "loop" is set (with "in" and "out" in seconds).
+    /// </summary>
+    public void StudioRecord(Func<string, string?> arg)
+    {
+        var s = _studio.Session ?? throw new InvalidOperationException("Open a recording in Studio first.");
+        var rate = s.SampleRate > 0 ? s.SampleRate : _rate > 0 ? _rate : 48000;
+        var ids = Ids(arg("tracks"));
+        var inputs = s.Tracks.Where(t => ids.Contains(t.Id) && t.Input > 0).Select(t => t.Input).ToList();
+        long F(string name) => (long)Math.Round(Num(arg(name) ?? "0") * rate);
+        var hasStretch = arg("in") is { Length: > 0 } && arg("out") is { Length: > 0 };
+        var loop = hasStretch && Bool(arg("loop") ?? "");
+        var punch = hasStretch && !loop && Bool(arg("punch") ?? "");
+        MixState m;
+        lock (_gate) m = _mix;
+        string Name(int n) => n - 1 < m.Channels.Count && m.Channels[n - 1].Name.Length > 0 ? m.Channels[n - 1].Name
+            : s.Tracks.FirstOrDefault(t => t.Input == n)?.Name ?? $"Ch {n}";
+        _studio.Record(inputs, F("from"), Name, _tape.Settings.Format,
+            punch ? F("in") : -1, punch ? F("out") : -1, loop ? F("in") : -1, loop ? F("out") : -1);
+    }
 
     /// <summary>With Studio's own mix, a track's level and pan are its mix channel's fader and pan.</summary>
     private static void MirrorToMix(StudioSession s, StudioTrack t)

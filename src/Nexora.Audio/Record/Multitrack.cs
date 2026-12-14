@@ -127,6 +127,8 @@ public sealed class Multitrack : IDisposable
     private TapeSettings _settings;
 
     private int _inputs;
+    /// <summary>How many desk inputs can be recorded (from the sound card, up to the desk's channels).</summary>
+    public int Inputs => _inputs;
     private double _rate;
     private int _maxFrames;
     private volatile bool _ready;
@@ -848,7 +850,7 @@ public sealed class Multitrack : IDisposable
     // ---- Sessions ----------------------------------------------------------------------------------
 
     /// <summary>One recording in progress: a ring per track filled by the sound thread, emptied to disk by its own thread.</summary>
-    private sealed class RecSession
+    internal sealed class RecSession
     {
         private readonly SampleRing[] _rings;
         private readonly int[] _inputs;
