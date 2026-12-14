@@ -240,6 +240,14 @@
                         ToolTip.Tip="Drag a clip to move it, its edges to trim, the white squares on a picked clip to fade" />
           <ToggleButton Classes="small" IsChecked="{Binding RangeTool}" Content="Pick a stretch"
                         ToolTip.Tip="Drag across tracks to pick a stretch of time, to delete or cut out (R). Shift + drag does this too." />
+          <ToggleButton Classes="small" IsChecked="{Binding VolumeTool}" Content="Volume" Margin="6,0,0,0"
+                        ToolTip.Tip="Show the volume lanes over the clips and draw on them (V): click to add a point, drag it, right-click to take it away" />
+          <ToggleButton Classes="small" IsChecked="{Binding PanTool}" Content="Pan"
+                        ToolTip.Tip="Show the pan lanes over the clips and draw on them (P)" />
+          <ToggleButton Classes="small" IsChecked="{Binding WriteAuto}"
+                        ToolTip.Tip="Write: while Studio plays, moving a track's Level or Pan slider records the move into its lane">
+            <StackPanel Orientation="Horizontal" Spacing="5"><Ellipse Width="7" Height="7" Fill="{StaticResource Live}" VerticalAlignment="Center" /><TextBlock Text="Write" /></StackPanel>
+          </ToggleButton>
           <ToggleButton Classes="small" IsChecked="{Binding Snap}" Content="Snap" Margin="6,0,0,0"
                         ToolTip.Tip="Edges and moves snap to markers, other clips and the playhead. Hold Alt while dragging to place freely." />
         </StackPanel>
@@ -250,7 +258,7 @@
           </Button>
           <Button Classes="ghost small" Command="{Binding DeleteCommand}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Remove the picked clips or stretch (Delete)" Content="Delete" />
           <Button Classes="ghost small" Command="{Binding CloseGapCommand}" IsEnabled="{Binding HasRange}"
-                  ToolTip.Tip="Take the picked stretch out and move everything after it up (Shift + Delete). Markers after it move too." Content="Delete and close gap" />
+                  ToolTip.Tip="Take the picked stretch out and move everything after it up (Shift + Delete). Markers after it move too." Content="Close gap" />
           <Button Classes="ghost small" Command="{Binding ToggleClipMuteCommand}" IsEnabled="{Binding HasClips}" ToolTip.Tip="Mute or unmute the picked clips" Content="Mute clip" />
           <Button Classes="ghost small" IsEnabled="{Binding CanCrossfade}" ToolTip.Tip="Blend the picked clip into the next one on its track">
             <TextBlock Text="Crossfade…" />
@@ -479,7 +487,7 @@
                              Revision="{Binding Revision}" IsRecording="{Binding IsRecording}" SelectedClip="{Binding SelectedClip}" SelectedTrack="{Binding SelectedTrack}"
                              LaneHeight="{Binding LaneHeight}" VerticalAlignment="Top" Editable="{Binding CanEdit}" SelectedClips="{Binding SelectedClips}"
                              RangeFrom="{Binding RangeFrom}" RangeTo="{Binding RangeTo}" RangeTracks="{Binding RangeTracks}" RangeTool="{Binding RangeTool}" Snap="{Binding Snap}"
-                             Playhead="{Binding Playhead}" />
+                             Auto="{Binding AutoShown}" Playhead="{Binding Playhead}" />
               </Grid>
             </ScrollViewer>
             <!-- The playhead over the ruler and the lanes -->
@@ -680,6 +688,20 @@
               </Grid>
               <Slider Minimum="-100" Maximum="100" Value="{Binding TrackPan}" SmallChange="5" LargeChange="25" Margin="0,-8" />
               <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="Studio's levels are its own: they never change the live desk." />
+              <Border Classes="well" Padding="8,6" Margin="0,2">
+                <StackPanel Spacing="4">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <CheckBox IsChecked="{Binding TrackVolumeOn}" Content="Volume lane" ToolTip.Tip="Play the volume lane (off: the Level slider's setting plays)" />
+                    <Button Grid.Column="1" Classes="ghost small" Command="{Binding ClearVolumeLaneCommand}" IsVisible="{Binding TrackHasVolumeLane}" Content="Clear" />
+                  </Grid>
+                  <TextBlock Classes="faint small" Text="{Binding TrackVolumeLaneText}" />
+                  <Grid ColumnDefinitions="*,Auto">
+                    <CheckBox IsChecked="{Binding TrackPanOn}" Content="Pan lane" ToolTip.Tip="Play the pan lane (off: the Pan slider's setting plays)" />
+                    <Button Grid.Column="1" Classes="ghost small" Command="{Binding ClearPanLaneCommand}" IsVisible="{Binding TrackHasPanLane}" Content="Clear" />
+                  </Grid>
+                  <TextBlock Classes="faint small" Text="{Binding TrackPanLaneText}" />
+                </StackPanel>
+              </Border>
               <TextBlock Classes="faint small" Text="{Binding TrackGroupsText}" TextWrapping="Wrap" />
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <CheckBox IsChecked="{Binding TrackSoloSafe}" Content="Solo safe" ToolTip.Tip="Stays heard when other tracks are soloed (a room mic, for example)" />
@@ -700,6 +722,11 @@
               </Grid>
               <Slider Minimum="-60" Maximum="12" Value="{Binding FolderGain}" SmallChange="0.5" LargeChange="3" Margin="0,-8" />
               <TextBlock Classes="faint" FontSize="11" TextWrapping="Wrap" Text="Added to the level of every track in the folder. Its mute and solo are for them all too." />
+              <Grid ColumnDefinitions="*,Auto">
+                <CheckBox IsChecked="{Binding FolderVolumeOn}" Content="Volume lane" ToolTip.Tip="Play the folder's volume lane (off: the Folder level plays)" />
+                <Button Grid.Column="1" Classes="ghost small" Command="{Binding ClearVolumeLaneCommand}" IsVisible="{Binding FolderHasVolumeLane}" Content="Clear" />
+              </Grid>
+              <TextBlock Classes="faint small" Text="{Binding FolderVolumeLaneText}" />
               <Button Classes="ghost small" Command="{Binding RemoveFolderCommand}" Content="Remove folder (keep the tracks)" HorizontalAlignment="Left" />
             </StackPanel>
 

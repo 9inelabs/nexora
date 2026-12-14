@@ -225,6 +225,7 @@ public sealed partial class StudioScreen
                      nameof(TrackSoloSafe), nameof(TrackGroupsText), nameof(GroupTargetText),
                  })
             OnPropertyChanged(p);
+        RaiseAuto();
     }
 
     /// <summary>A picked clip brings the clips lined up with it on tracks whose link set shares picking.</summary>

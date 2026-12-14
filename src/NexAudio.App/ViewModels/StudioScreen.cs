@@ -278,7 +278,7 @@ public sealed partial class StudioScreen : ObservableObject
                 var inside = s.Tracks.Where(x => x.Folder == folder.Id).ToList();
                 var fc = TrackColour(folder.Colour, inside[0].Input);
                 var fid = FolderLane + folder.Id;
-                var flane = new TimelineLane { TrackId = fid, Colour = fc, Summary = true, Dim = !inside.Any(x => StudioGroups.Heard(s, x, anySolo)) };
+                var flane = FolderLaneOf(folder, fid, fc, !inside.Any(x => StudioGroups.Heard(s, x, anySolo)), rate);
                 foreach (var x in inside)
                     foreach (var c in x.Clips)
                         flane.Clips.Add(ClipOf(x, c, fid, folder.Name));
@@ -287,7 +287,7 @@ public sealed partial class StudioScreen : ObservableObject
             }
             if (folder is { Open: false }) continue;
             var colour = TrackColour(t.Colour, t.Input);
-            var lane = new TimelineLane { TrackId = t.Id, Colour = colour, Dim = !StudioGroups.Heard(s, t, anySolo) };
+            var lane = TrackLane(t, t.Id, colour, !StudioGroups.Heard(s, t, anySolo), rate);
             foreach (var c in t.Clips) lane.Clips.Add(ClipOf(t, c, t.Id));
             data.Lanes.Add(lane);
             rows.Add(new StudioTrackRow(t, colour, this) { InFolder = folder is not null, Link = StudioGroups.LinkOf(s, t.Id), TakeCount = t.Takes.Count, TakesOpen = t.TakesOpen });
@@ -549,8 +549,13 @@ public sealed partial class StudioScreen : ObservableObject
         foreach (var r in Tracks) r.Selected = r.Id == SelectedTrack || _trackSet.Contains(r.Id);
         RaiseGroups();
         RaiseTakes();
-        _trackGain = Track?.GainDb ?? 0;
-        _trackPan = (Track?.Pan ?? 0) * 100;
+        // While a slider writes a lane, it keeps where the hand put it (the track's own level is not changing).
+        if (!Writing || _slidersFor != SelectedTrack)
+        {
+            _trackGain = Track?.GainDb ?? 0;
+            _trackPan = (Track?.Pan ?? 0) * 100;
+        }
+        _slidersFor = SelectedTrack;
         foreach (var p in new[]
                  {
                      nameof(Track), nameof(HasTrack), nameof(TrackTitle), nameof(TrackSub), nameof(TrackGain), nameof(TrackGainText), nameof(TrackPan), nameof(TrackPanText),
@@ -568,6 +573,7 @@ public sealed partial class StudioScreen : ObservableObject
     public string TrackSub => Track is null ? "" : Track.Input == 0 ? "The main mix as the room heard it" : $"Recorded from channel {Track.Input}";
 
     private double _trackGain, _trackPan;
+    private string? _slidersFor;
 
     public double TrackGain
     {
@@ -578,7 +584,7 @@ public sealed partial class StudioScreen : ObservableObject
             _trackGain = Math.Round(value, 1);
             OnPropertyChanged();
             OnPropertyChanged(nameof(TrackGainText));
-            Send("studio.edit", new() { ["what"] = "track.gain", ["id"] = t.Id, ["value"] = _trackGain.ToString(CultureInfo.InvariantCulture), ["linked"] = LinksOn ? "1" : "0" });
+            Send("studio.edit", new() { ["what"] = "track.gain", ["id"] = t.Id, ["value"] = _trackGain.ToString(CultureInfo.InvariantCulture), ["linked"] = LinksOn ? "1" : "0", ["write"] = Writing ? "1" : "0" });
         }
     }
 
@@ -593,7 +599,7 @@ public sealed partial class StudioScreen : ObservableObject
             _trackPan = Math.Round(value);
             OnPropertyChanged();
             OnPropertyChanged(nameof(TrackPanText));
-            Send("studio.edit", new() { ["what"] = "track.pan", ["id"] = t.Id, ["value"] = (_trackPan / 100).ToString(CultureInfo.InvariantCulture) });
+            Send("studio.edit", new() { ["what"] = "track.pan", ["id"] = t.Id, ["value"] = (_trackPan / 100).ToString(CultureInfo.InvariantCulture), ["write"] = Writing ? "1" : "0" });
         }
     }
 

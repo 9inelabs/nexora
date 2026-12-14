@@ -25,6 +25,7 @@ public partial class StudioPage : UserControl
             t.TrimClip = (clip, start, at) => Screen?.TrimClip(clip, start, at);
             t.FadeClip = (clip, fadeIn, seconds) => Screen?.FadeClip(clip, fadeIn, seconds);
             t.PickRange = (from, to, tracks) => Screen?.PickRange(from, to, tracks);
+            t.AutoChanged = (lane, which, points) => Screen?.AutoChanged(lane, which, points);
         }
         RulerHost.SizeChanged += (_, e) => { if (Screen is { } s) s.ViewWidth = e.NewSize.Width; };
         DataContextChanged += (_, _) => { if (Screen is { } s && RulerHost.Bounds.Width > 0) s.ViewWidth = RulerHost.Bounds.Width; };
@@ -92,6 +93,8 @@ public partial class StudioPage : UserControl
             case Key.X when s.CanEdit: s.MixerOpen = !s.MixerOpen; break;
             case Key.G when s.CanEdit: s.NewFolderCommand.Execute(null); break;
             case Key.L when s.CanEdit: s.ToggleLinksCommand.Execute(null); break;
+            case Key.V when s.CanEdit: s.ShowVolumeCommand.Execute(null); break;
+            case Key.P when s.CanEdit: s.ShowPanCommand.Execute(null); break;
             case Key.Delete or Key.Back when shift: s.CloseGapCommand.Execute(null); break;
             case Key.Delete or Key.Back: s.DeleteCommand.Execute(null); break;
             case Key.Escape: s.ClearSelectionCommand.Execute(null); break;

@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NexAudio.App.Controls;
 using Nexora.Audio.Studio;
 
 namespace NexAudio.App.ViewModels;
@@ -72,15 +73,23 @@ public sealed partial class StudioScreen
     /// <summary>The "Move clips" button: the other side of <see cref="RangeTool"/> (pressing it again leaves it on).</summary>
     public bool MoveTool
     {
-        get => !RangeTool;
+        get => !RangeTool && AutoShown == AutoLane.None;
         set
         {
-            if (value) RangeTool = false;
+            if (value)
+            {
+                RangeTool = false;
+                AutoShown = AutoLane.None;
+            }
             OnPropertyChanged();
         }
     }
 
-    partial void OnRangeToolChanged(bool value) => OnPropertyChanged(nameof(MoveTool));
+    partial void OnRangeToolChanged(bool value)
+    {
+        if (value) AutoShown = AutoLane.None;
+        OnPropertyChanged(nameof(MoveTool));
+    }
     [ObservableProperty] private double _rangeFrom = double.NaN;
     [ObservableProperty] private double _rangeTo = double.NaN;
     [ObservableProperty] private IReadOnlyCollection<string>? _rangeTracks;
@@ -127,7 +136,8 @@ public sealed partial class StudioScreen
     public bool HasSelection => CanEdit && (_clipSet.Count > 0 || HasRange);
     public bool CanCrossfade => CanEdit && _clipSet.Count == 1;
     public bool HasClips => CanEdit && _clipSet.Count > 0;
-    public string SelectionText => HasRange ? RangeText
+    public string SelectionText => AutoHint.Length > 0 ? AutoHint
+        : HasRange ? RangeText
         : _clipSet.Count > 1 ? $"{_clipSet.Count} clips picked"
         : _clipSet.Count == 1 ? "1 clip picked"
         : "Click a clip to pick it, Ctrl + click for more, or drag with Shift to pick a stretch of time.";

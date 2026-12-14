@@ -9,7 +9,7 @@ where, so Undo can always take an edit back and the full recording is always the
 ## What changed
 
 - **An editing bar** under Studio's transport (hidden while the desk records):
-  Undo, Redo, "Drag to: Move clips / Pick a stretch", Snap, Cut, Delete, Delete and close gap, Mute clip,
+  Undo, Redo, "Drag to: Move clips / Pick a stretch", Snap, Cut, Delete, Close gap, Mute clip,
   Crossfade…, Strip silence…, and a line saying what is picked.
 - **Picking.** Click a clip to pick it (gold outline), Ctrl + click to add or remove more, Ctrl + A for all, Esc for
   none. With "Pick a stretch" (R), or Shift + drag at any time, drag across tracks to pick a stretch of time.
@@ -23,7 +23,7 @@ where, so Undo can always take an edit back and the full recording is always the
 - **Cut (S).** With clips picked: cuts them at the playhead. With a stretch picked: cuts at both its ends. With
   nothing picked: cuts every track at the playhead (for example where the sermon starts).
 - **Delete.** Removes the picked clips, or the picked stretch leaving a gap.
-- **Delete and close gap (Shift + Delete).** Takes the picked stretch out and moves everything after it up, the way
+- **Close gap (Shift + Delete).** Takes the picked stretch out and moves everything after it up, the way
   the quiet between two songs is cut out. When the stretch covers every track, the markers after it move too.
 - **Crossfade.** Pick a clip and choose a length (0 to 2 s): it blends into the next clip on its track. 0 takes a
   crossfade away.

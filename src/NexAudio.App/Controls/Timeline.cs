@@ -69,6 +69,23 @@ public sealed class TimelineLane
     /// <summary>A folder's lane: shows its tracks' clips together; clicking picks the folder, nothing is dragged.</summary>
     public bool Summary { get; init; }
     public List<TimelineClip> Clips { get; } = [];
+    /// <summary>The volume lane (seconds, 0 to 1 up the lane), or null where a lane cannot have one (a take).</summary>
+    public List<Point>? Volume { get; init; }
+    /// <summary>The pan lane (seconds, 0 left to 1 right), or null where there is none (a folder, a take).</summary>
+    public List<Point>? Pan { get; init; }
+    /// <summary>Where the lane line sits with no points: the track's own level and pan (0 to 1).</summary>
+    public double VolumeRest { get; init; }
+    public double PanRest { get; init; } = 0.5;
+    public bool VolumeOn { get; init; } = true;
+    public bool PanOn { get; init; } = true;
+}
+
+/// <summary>Which automation lane the timeline shows and edits.</summary>
+public enum AutoLane
+{
+    None,
+    Volume,
+    Pan,
 }
 
 public sealed class TimelineMarker
@@ -123,12 +140,13 @@ public sealed class Timeline : Control
         AvaloniaProperty.Register<Timeline, IReadOnlyCollection<string>?>(nameof(RangeTracks));
     public static readonly StyledProperty<bool> RangeToolProperty = AvaloniaProperty.Register<Timeline, bool>(nameof(RangeTool));
     public static readonly StyledProperty<bool> SnapProperty = AvaloniaProperty.Register<Timeline, bool>(nameof(Snap), true);
+    public static readonly StyledProperty<AutoLane> AutoProperty = AvaloniaProperty.Register<Timeline, AutoLane>(nameof(Auto));
 
     static Timeline()
     {
         AffectsRender<Timeline>(DataProperty, PxPerSecondProperty, ScrollSecondsProperty, LaneHeightProperty, IsRecordingProperty,
             SelectedClipProperty, SelectedTrackProperty, RevisionProperty, SelectedClipsProperty, RangeFromProperty, RangeToProperty, RangeTracksProperty,
-            EditableProperty);
+            EditableProperty, AutoProperty);
         AffectsMeasure<Timeline>(DataProperty, LaneHeightProperty, PartProperty, RevisionProperty);
     }
 
@@ -155,6 +173,11 @@ public sealed class Timeline : Control
     public bool RangeTool { get => GetValue(RangeToolProperty); set => SetValue(RangeToolProperty, value); }
     /// <summary>Edges and moves snap to markers, other clips' edges and the playhead (hold Alt to place freely).</summary>
     public bool Snap { get => GetValue(SnapProperty); set => SetValue(SnapProperty, value); }
+
+    /// <summary>The volume or pan lane shown over the clips (clicking and dragging then draws it), or none.</summary>
+    public AutoLane Auto { get => GetValue(AutoProperty); set => SetValue(AutoProperty, value); }
+    /// <summary>A lane's points were drawn: lane id, which lane, every point (seconds, 0 to 1).</summary>
+    public Action<string, AutoLane, IReadOnlyList<Point>>? AutoChanged { get; set; }
 
     /// <summary>A clip was clicked (track, clip, add to the selection with Ctrl).</summary>
     public Action<string, string, bool>? PickClip { get; set; }
@@ -301,6 +324,9 @@ public sealed class Timeline : Control
                 DrawClip(ctx, b, lane, Previewed(c), y + 3, h - 6, d.Rate);
             }
         }
+        if (Auto != AutoLane.None)
+            for (var i = 0; i < d.Lanes.Count; i++)
+                DrawAuto(ctx, b, d.Lanes[i], i * h, h);
         // Clips being moved, on top, where they would land.
         if (moving)
             for (var i = 0; i < d.Lanes.Count; i++)
@@ -337,6 +363,200 @@ public sealed class Timeline : Control
             var x = Math.Round(X(_snapAt)) + 0.5;
             ctx.DrawLine(SnapLine, new Point(x, 0), new Point(x, b.Height));
         }
+    }
+
+    // ---- Automation lanes ------------------------------------------------------------------------
+
+    private static readonly IBrush AutoShade = new SolidColorBrush(Color.FromArgb(150, 0x12, 0x13, 0x16));
+    private static readonly IBrush AutoFill = new SolidColorBrush(Color.FromArgb(30, 0xE2, 0xBE, 0x76));
+    private static readonly IPen AutoLine = new Pen(new SolidColorBrush(Color.Parse("#E2BE76")), 2);
+    private static readonly IPen AutoLineOff = new Pen(new SolidColorBrush(Color.Parse("#6C6F77")), 1.5, new DashStyle([4, 3], 0));
+    private static readonly IPen AutoRest = new Pen(new SolidColorBrush(Color.FromArgb(150, 0xE2, 0xBE, 0x76)), 1, new DashStyle([4, 4], 0));
+    private static readonly IPen AutoMid = new Pen(new SolidColorBrush(Color.FromArgb(40, 0xF2, 0xF2, 0xF0)), 1);
+    private const double AutoPad = 6, PointReach = 7;
+
+    private List<Point>? AutoOf(TimelineLane l) => Auto switch
+    {
+        AutoLane.Volume => l.Volume,
+        AutoLane.Pan => l.Pan,
+        _ => null,
+    };
+
+    private (double Level, bool On) AutoState(TimelineLane l) => Auto == AutoLane.Pan ? (l.PanRest, l.PanOn) : (l.VolumeRest, l.VolumeOn);
+
+    private double AutoY(double v, double top, double h) => top + AutoPad + (1 - Math.Clamp(v, 0, 1)) * (h - 2 * AutoPad);
+    private double AutoV(double y, double top, double h) => Math.Clamp(1 - (y - top - AutoPad) / Math.Max(1, h - 2 * AutoPad), 0, 1);
+
+    /// <summary>What a value on the lane means: dB for volume, left or right for pan.</summary>
+    public static string AutoText(AutoLane lane, double v)
+    {
+        if (lane == AutoLane.Pan)
+        {
+            var pan = Math.Round((v * 2 - 1) * 100);
+            return Math.Abs(pan) < 0.5 ? "Centre" : pan < 0 ? $"{-pan:0} L" : $"{pan:0} R";
+        }
+        var db = v * 72 - 60;
+        return db <= -59.95 ? "−∞" : $"{db:+0.0;−0.0;0.0} dB";
+    }
+
+    private void DrawAuto(DrawingContext ctx, Rect b, TimelineLane lane, double top, double h)
+    {
+        var row = new Rect(0, top, b.Width, h);
+        var pts = _autoLane == lane.TrackId && _autoPoints is { } live ? live : AutoOf(lane);
+        if (pts is null)
+        {
+            ctx.FillRectangle(AutoShade, row);
+            return;
+        }
+        ctx.FillRectangle(AutoShade, row);
+        if (Auto == AutoLane.Pan)
+        {
+            var mid = Math.Round(AutoY(0.5, top, h)) + 0.5;
+            ctx.DrawLine(AutoMid, new Point(0, mid), new Point(b.Width, mid));
+            // Which way is which: right at the top, left at the bottom.
+            ctx.DrawText(Text("R", 9, TickText, true), new Point(b.Width - 12, top + 2));
+            ctx.DrawText(Text("L", 9, TickText, true), new Point(b.Width - 12, top + h - 14));
+        }
+        var (rest, on) = AutoState(lane);
+        if (pts.Count == 0)
+        {
+            var y = AutoY(rest, top, h);
+            ctx.DrawLine(AutoRest, new Point(0, y), new Point(b.Width, y));
+            if (lane.TrackId == SelectedTrack && Editable)
+                ctx.DrawText(Text("Click to add a point · " + AutoText(Auto, rest), 10, TickText, true), new Point(8, Math.Max(top + 2, y - 15)));
+            return;
+        }
+        var line = new List<Point>(pts.Count + 2) { new(0, AutoY(pts[0].Y, top, h)) };
+        line.AddRange(pts.Select(p => new Point(X(p.X), AutoY(p.Y, top, h))));
+        line.Add(new Point(b.Width, AutoY(pts[^1].Y, top, h)));
+        if (line[0].X > line[1].X) line[0] = line[0].WithX(Math.Min(0, line[1].X));
+        if (line[^1].X < line[^2].X) line[^1] = line[^1].WithX(line[^2].X);
+        // A light fill under the line for volume, so the shape of the ride reads at a glance.
+        if (on && Auto == AutoLane.Volume)
+        {
+            var area = new List<Point>(line) { new(line[^1].X, top + h), new(line[0].X, top + h) };
+            ctx.DrawGeometry(AutoFill, null, Poly(area.ToArray()));
+        }
+        var g = new StreamGeometry();
+        using (var s = g.Open())
+        {
+            s.BeginFigure(line[0], false);
+            foreach (var p in line.Skip(1)) s.LineTo(p);
+            s.EndFigure(false);
+        }
+        ctx.DrawGeometry(null, on ? AutoLine : AutoLineOff, g);
+        for (var i = 0; i < pts.Count; i++)
+        {
+            var x = X(pts[i].X);
+            if (x < -PointReach || x > b.Width + PointReach) continue;
+            var y = AutoY(pts[i].Y, top, h);
+            var held = _autoLane == lane.TrackId && i == _autoIndex;
+            ctx.DrawEllipse(held ? Gold : on ? Bright : TickText, new Pen(Dark, 1.5), new Point(x, y), held ? 5 : 4, held ? 5 : 4);
+            if (held)
+            {
+                var label = Text(Clock(pts[i].X) + "  " + AutoText(Auto, pts[i].Y), 10, Dark, true);
+                var lx = Math.Min(Math.Max(0, x + 8), b.Width - label.Width - 10);
+                var ly = y - 22 < top ? y + 8 : y - 22;
+                ctx.DrawRectangle(Gold, null, new RoundedRect(new Rect(lx, ly, label.Width + 10, 16), new CornerRadius(4)));
+                ctx.DrawText(label, new Point(lx + 5, ly + 1));
+            }
+        }
+        if (!on) ctx.DrawText(Text("Lane off", 10, TickText, true), new Point(8, top + 3));
+    }
+
+    // The lane being drawn on: its id, its points as they are being changed, the point held.
+    private string? _autoLane;
+    private List<Point>? _autoPoints;
+    private int _autoIndex = -1;
+    private bool _autoChanged;
+    private double _autoTop;
+
+    /// <summary>A press on a lane while automation shows: grab a point, add one, or take one away (right-click or Alt).</summary>
+    private bool AutoPressed(PointerPressedEventArgs e, Point p)
+    {
+        if (Auto == AutoLane.None || !Editable || Data is not { } d) return false;
+        var i = (int)Math.Floor(p.Y / LaneHeight);
+        if (i < 0 || i >= d.Lanes.Count) return false;
+        var lane = d.Lanes[i];
+        if (AutoOf(lane) is not { } pts)
+        {
+            Select?.Invoke(lane.TrackId, null);
+            e.Handled = true;
+            return true;
+        }
+        var top = i * LaneHeight;
+        var h = LaneHeight;
+        var props = e.GetCurrentPoint(this).Properties;
+        var remove = props.IsRightButtonPressed || (e.KeyModifiers & KeyModifiers.Alt) != 0;
+        var near = -1;
+        var best = PointReach;
+        for (var k = 0; k < pts.Count; k++)
+        {
+            var dist = Math.Sqrt(Math.Pow(X(pts[k].X) - p.X, 2) + Math.Pow(AutoY(pts[k].Y, top, h) - p.Y, 2));
+            if (dist <= best)
+            {
+                best = dist;
+                near = k;
+            }
+        }
+        if (lane.TrackId != SelectedTrack) Select?.Invoke(lane.TrackId, null);
+        var list = new List<Point>(pts);
+        if (remove)
+        {
+            if (near >= 0)
+            {
+                list.RemoveAt(near);
+                AutoChanged?.Invoke(lane.TrackId, Auto, list);
+            }
+            e.Handled = true;
+            return true;
+        }
+        if (!props.IsLeftButtonPressed) return false;
+        if (near < 0)
+        {
+            // A new point on the line where clicked (on an empty lane, where clicked up and down).
+            var t = Math.Max(0, T(p.X));
+            var v = AutoV(p.Y, top, h);
+            near = list.FindIndex(q => q.X > t);
+            if (near < 0) near = list.Count;
+            list.Insert(near, new Point(t, v));
+            _autoChanged = true;
+        }
+        else _autoChanged = false;
+        _autoLane = lane.TrackId;
+        _autoPoints = list;
+        _autoIndex = near;
+        _autoTop = top;
+        _pressAt = p;
+        e.Pointer.Capture(this);
+        e.Handled = true;
+        InvalidateVisual();
+        return true;
+    }
+
+    private void AutoMoved(Point p)
+    {
+        if (_autoPoints is not { } list || _autoIndex < 0 || _autoIndex >= list.Count) return;
+        if (!_autoChanged && Math.Abs(p.X - _pressAt.X) < 3 && Math.Abs(p.Y - _pressAt.Y) < 3) return;
+        // A point stays between its neighbours in time.
+        var lo = _autoIndex > 0 ? list[_autoIndex - 1].X : 0;
+        var hi = _autoIndex < list.Count - 1 ? list[_autoIndex + 1].X : double.MaxValue;
+        list[_autoIndex] = new Point(Math.Clamp(T(p.X), lo, hi), AutoV(p.Y, _autoTop, LaneHeight));
+        _autoChanged = true;
+        InvalidateVisual();
+    }
+
+    private void AutoReleased()
+    {
+        var lane = _autoLane;
+        var list = _autoPoints;
+        var changed = _autoChanged;
+        _autoLane = null;
+        _autoPoints = null;
+        _autoIndex = -1;
+        _autoChanged = false;
+        if (lane is not null && list is not null && changed) AutoChanged?.Invoke(lane, Auto, list);
+        InvalidateVisual();
     }
 
     private static readonly IBrush RangeFill = new SolidColorBrush(Color.FromArgb(46, 0xE2, 0xBE, 0x76));
@@ -582,6 +802,7 @@ public sealed class Timeline : Control
             e.Handled = true;
             return;
         }
+        if (AutoPressed(e, p)) return;
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         var lanes = Data?.Lanes ?? [];
         var zone = Zone(p, out var i, out var hit);
@@ -671,8 +892,18 @@ public sealed class Timeline : Control
             return;
         }
         if (Part != TimelinePart.Lanes) return;
+        if (_autoLane is not null)
+        {
+            AutoMoved(p);
+            return;
+        }
         if (_drag == DragKind.None)
         {
+            if (Auto != AutoLane.None && Editable)
+            {
+                Cursor = Cursor.Default;
+                return;
+            }
             var z = Editable && RangeTool ? DragKind.Range : Zone(p, out _, out _);
             Cursor = z switch
             {
@@ -721,6 +952,12 @@ public sealed class Timeline : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_autoLane is not null)
+        {
+            e.Pointer.Capture(null);
+            AutoReleased();
+            return;
+        }
         var drag = _drag;
         _drag = DragKind.None;
         _snapAt = double.NaN;
@@ -787,6 +1024,7 @@ public sealed class Timeline : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (_autoLane is not null) AutoReleased();
         if (_drag is DragKind.Seek or DragKind.None) return;
         _drag = DragKind.None;
         _moved = false;
