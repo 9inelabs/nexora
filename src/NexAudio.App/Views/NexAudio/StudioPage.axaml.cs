@@ -20,6 +20,12 @@ public partial class StudioPage : UserControl
             t.Zoom = (factor, anchor) => Screen?.ZoomAt(factor, anchor);
             t.Scroll = s => Screen?.ScrollBy(s);
             t.MarkerClicked = id => Screen?.MarkerClicked(id);
+            t.PickClip = (track, clip, add) => Screen?.PickClip(track, clip, add);
+            t.MoveClips = (delta, to) => Screen?.MoveClips(delta, to);
+            t.TrimClip = (clip, start, at) => Screen?.TrimClip(clip, start, at);
+            t.FadeClip = (clip, fadeIn, seconds) => Screen?.FadeClip(clip, fadeIn, seconds);
+            t.PickRange = (from, to, tracks) => Screen?.PickRange(from, to, tracks);
+            t.AutoChanged = (lane, which, points) => Screen?.AutoChanged(lane, which, points);
         }
         RulerHost.SizeChanged += (_, e) => { if (Screen is { } s) s.ViewWidth = e.NewSize.Width; };
         DataContextChanged += (_, _) => { if (Screen is { } s && RulerHost.Bounds.Width > 0) s.ViewWidth = RulerHost.Bounds.Width; };
@@ -57,7 +63,22 @@ public partial class StudioPage : UserControl
     {
         if (e.Handled || Screen is not { } s || !IsEffectivelyVisible) return;
         if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox) return;
-        if (e.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift)) return;
+        var ctrl = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        var shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
+        if ((e.KeyModifiers & KeyModifiers.Alt) != 0) return;
+        if (ctrl)
+        {
+            switch (e.Key)
+            {
+                case Key.Z when shift: s.RedoCommand.Execute(null); break;
+                case Key.Z: s.UndoCommand.Execute(null); break;
+                case Key.Y: s.RedoCommand.Execute(null); break;
+                case Key.A: s.SelectAllCommand.Execute(null); break;
+                default: return;
+            }
+            e.Handled = true;
+            return;
+        }
         switch (e.Key)
         {
             case Key.Space: s.PlayStopCommand.Execute(null); break;
@@ -67,6 +88,16 @@ public partial class StudioPage : UserControl
             case Key.OemMinus or Key.Subtract: s.ZoomOutCommand.Execute(null); break;
             case Key.Left: s.BackCommand.Execute(null); break;
             case Key.Right: s.ForwardCommand.Execute(null); break;
+            case Key.S when s.CanEdit: s.CutCommand.Execute(null); break;
+            case Key.R when s.CanEdit: s.RangeTool = !s.RangeTool; break;
+            case Key.X when s.CanEdit: s.MixerOpen = !s.MixerOpen; break;
+            case Key.G when s.CanEdit: s.NewFolderCommand.Execute(null); break;
+            case Key.L when s.CanEdit: s.ToggleLinksCommand.Execute(null); break;
+            case Key.V when s.CanEdit: s.ShowVolumeCommand.Execute(null); break;
+            case Key.P when s.CanEdit: s.ShowPanCommand.Execute(null); break;
+            case Key.Delete or Key.Back when shift: s.CloseGapCommand.Execute(null); break;
+            case Key.Delete or Key.Back: s.DeleteCommand.Execute(null); break;
+            case Key.Escape: s.ClearSelectionCommand.Execute(null); break;
             default: return;
         }
         e.Handled = true;
@@ -74,7 +105,9 @@ public partial class StudioPage : UserControl
 
     private void TrackTapped(object? sender, TappedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is StudioTrackRow row) row.PickCommand.Execute(null);
+        if ((sender as Control)?.DataContext is not StudioTrackRow row || Screen is not { } sc) return;
+        // Ctrl + click picks more than one track (for a folder or a link set).
+        sc.PickTrack(row.Id, (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0);
     }
 
     private void MarkerNameLostFocus(object? sender, RoutedEventArgs e)

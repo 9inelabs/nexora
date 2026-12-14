@@ -127,6 +127,8 @@ public sealed class Multitrack : IDisposable
     private TapeSettings _settings;
 
     private int _inputs;
+    /// <summary>How many desk inputs can be recorded (from the sound card, up to the desk's channels).</summary>
+    public int Inputs => _inputs;
     private double _rate;
     private int _maxFrames;
     private volatile bool _ready;
@@ -604,6 +606,11 @@ public sealed class Multitrack : IDisposable
                 File.WriteAllText(Path.Combine(to, ExportCardFile), JsonSerializer.Serialize(card, Json));
                 var layout = Path.Combine(dir, Studio.StudioSession.FileName);
                 if (File.Exists(layout)) File.Copy(layout, Path.Combine(to, Studio.StudioSession.FileName), overwrite: true);
+                // The desk's settings at the start, so "Start from the desk" works on the other PC too.
+                var snapshot = Path.Combine(dir, Studio.StudioMix.SnapshotFile);
+                if (File.Exists(snapshot)) File.Copy(snapshot, Path.Combine(to, Studio.StudioMix.SnapshotFile), overwrite: true);
+                // Takes recorded in Studio, with their waveform overviews.
+                CopyFolder(Path.Combine(dir, Studio.StudioPlayer.TakesFolder), Path.Combine(to, Studio.StudioPlayer.TakesFolder));
                 written.Add(to);
             }
         }
@@ -724,8 +731,28 @@ public sealed class Multitrack : IDisposable
             try { layout.Save(dir); }
             catch (Exception ex) { _log("Bringing in the Studio layout: " + ex.Message); }
         }
+        try
+        {
+            var snapshot = Path.Combine(folder, Studio.StudioMix.SnapshotFile);
+            if (File.Exists(snapshot)) File.Copy(snapshot, Path.Combine(dir, Studio.StudioMix.SnapshotFile), overwrite: true);
+        }
+        catch (Exception ex) { _log("Bringing in the desk settings: " + ex.Message); }
+        try { CopyFolder(Path.Combine(folder, Studio.StudioPlayer.TakesFolder), Path.Combine(dir, Studio.StudioPlayer.TakesFolder)); }
+        catch (Exception ex) { _log("Bringing in the Studio takes: " + ex.Message); }
         OnChanged();
         return take;
+    }
+
+    /// <summary>Copies a folder and everything in it (nothing when it is not there).</summary>
+    private static void CopyFolder(string from, string to)
+    {
+        if (!Directory.Exists(from)) return;
+        foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var dst = Path.Combine(to, Path.GetRelativePath(from, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+            File.Copy(f, dst, overwrite: true);
+        }
     }
 
     private (string Dir, Take Take)? FindTake(string id)
@@ -839,7 +866,7 @@ public sealed class Multitrack : IDisposable
     // ---- Sessions ----------------------------------------------------------------------------------
 
     /// <summary>One recording in progress: a ring per track filled by the sound thread, emptied to disk by its own thread.</summary>
-    private sealed class RecSession
+    internal sealed class RecSession
     {
         private readonly SampleRing[] _rings;
         private readonly int[] _inputs;

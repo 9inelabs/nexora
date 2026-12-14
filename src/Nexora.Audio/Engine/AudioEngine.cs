@@ -236,6 +236,7 @@ public sealed class AudioEngine : IDisposable
                 core.Mix = _desk.Attach(f.Inputs, f.Outputs, f.BufferSize, f.SampleRate);
                 core.Tape = _desk.Tape;
                 core.Studio = _desk.Studio;
+                _desk.Studio.Latency = f.InputLatency + f.OutputLatency;
             }
             _stats.Reset();
             device.Start(core, _stats);

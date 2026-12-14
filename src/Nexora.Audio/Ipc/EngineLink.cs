@@ -793,6 +793,15 @@ public sealed class EngineServer : IDisposable
             case "studio.stop":
                 desk.Studio.Stop();
                 return true;
+            case "studio.record":
+                desk.StudioRecord(m.Arg);
+                return true;
+            case "studio.bounce":
+                desk.StudioBounce(m.Arg);
+                return true;
+            case "studio.bounce.cancel":
+                desk.Studio.CancelBounce();
+                return true;
             case "studio.seek":
                 desk.Studio.Seek(Dbl(m.Arg("seconds")));
                 return true;
@@ -803,7 +812,10 @@ public sealed class EngineServer : IDisposable
                 desk.StudioMarker(m.Arg("name") ?? "", m.Arg("kind") ?? "", m.Arg("seconds") is { Length: > 0 } sec ? Dbl(sec) : null);
                 return true;
             case "studio.edit":
-                desk.StudioEdit(m.Arg("what") ?? "", m.Arg("id") ?? "", m.Arg("value") ?? "");
+                desk.StudioEdit(m.Arg("what") ?? "", m.Arg("id") ?? "", m.Arg("value") ?? "", m.Arg("linked") != "0", m.Arg("write") == "1");
+                return true;
+            case "studio.op":
+                desk.StudioOp(m.Arg("op") ?? "", m.Arg, m.Arg("type") == "plugin" && m.Data is { } pd ? pd.Deserialize<PluginRef>(MixState.Json) : null);
                 return true;
             case "tape.load":
                 desk.Tape.Load(m.Arg("id") ?? "");
