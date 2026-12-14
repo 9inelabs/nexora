@@ -322,6 +322,59 @@
               </Flyout>
             </Button.Flyout>
           </Button>
+          <Button Classes="ghost small" Margin="6,0,0,0" ToolTip.Tip="Make files from the session: the mix, stems, each marker">
+            <Panel>
+              <TextBlock Text="Bounce…" IsVisible="{Binding !IsBouncing}" />
+              <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsBouncing}">
+                <TextBlock Text="Bouncing" Foreground="{StaticResource Accent}" />
+                <ProgressBar Width="60" Minimum="0" Maximum="100" Value="{Binding BounceProgress}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Panel>
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel Width="360" Spacing="8">
+                  <TextBlock Classes="h3" Text="Bounce" />
+                  <TextBlock Classes="k" Text="What" />
+                  <ComboBox ItemsSource="{Binding BounceWhats}" SelectedItem="{Binding BounceWhat}" HorizontalAlignment="Stretch" />
+                  <TextBlock Classes="k" Text="Part" />
+                  <StackPanel Spacing="4">
+                    <CheckBox IsChecked="{Binding BounceStretch}" IsEnabled="{Binding HasRange}" Content="Only the picked stretch" />
+                    <Grid ColumnDefinitions="Auto,8,*">
+                      <TextBlock Classes="small" Text="From a marker to the next" VerticalAlignment="Center" />
+                      <ComboBox Grid.Column="2" ItemsSource="{Binding Markers}" SelectedItem="{Binding BounceMarker}" PlaceholderText="Whole session" HorizontalAlignment="Stretch">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:StudioMarkerRow"><TextBlock Text="{Binding Name}" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
+                  </StackPanel>
+                  <Grid ColumnDefinitions="*,10,*">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="k" Text="File" />
+                      <ComboBox ItemsSource="{Binding BounceFormats}" SelectedItem="{Binding BounceFormat}" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="4">
+                      <TextBlock Classes="k" Text="Loudness" />
+                      <ComboBox ItemsSource="{Binding BounceLoudnesses}" SelectedItem="{Binding BounceLoudness}" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                  </Grid>
+                  <TextBlock Classes="faint small" Text="{Binding BounceInfo}" TextWrapping="Wrap" />
+                  <StackPanel IsVisible="{Binding IsBouncing}" Spacing="4">
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding BounceProgress}" />
+                    <TextBlock Classes="faint small" Text="Bouncing in the background. Studio keeps working; the live desk is not touched." TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel IsVisible="{Binding HasBounced}" Spacing="4">
+                    <TextBlock Classes="small" Foreground="{StaticResource PreviewBrush}" Text="{Binding BouncedText}" TextWrapping="Wrap" />
+                    <Button Classes="ghost small" Command="{Binding OpenBounceFolderCommand}" Content="Open the folder" HorizontalAlignment="Left" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                    <Button Classes="ghost small" Command="{Binding StopBounceCommand}" IsVisible="{Binding IsBouncing}" Content="Stop" />
+                    <Button Classes="primary small" Command="{Binding BounceCommand}" IsEnabled="{Binding CanBounce}" Content="Bounce" />
+                  </StackPanel>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
         </StackPanel>
         <Grid Grid.Column="8" ColumnDefinitions="*,Auto">
           <TextBlock Classes="faint" FontSize="11.5" Text="{Binding SelectionText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" HorizontalAlignment="Right" />

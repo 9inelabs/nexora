@@ -70,6 +70,10 @@ public sealed partial class StudioScreen : ObservableObject
         RaiseUndo();
         RaiseMixer();
         RaiseTakes();
+        BounceWhat ??= BounceWhats[0];
+        BounceLoudness ??= BounceLoudnesses[0];
+        BounceFormat ??= BounceFormats[0];
+        RaiseBounce();
         ApplyMixLevels();
     }
 
