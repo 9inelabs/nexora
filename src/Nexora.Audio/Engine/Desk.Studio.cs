@@ -38,7 +38,7 @@ public sealed partial class Desk
     /// solo.clear, mute.clear. A track's mute, solo and level carry to the tracks in its link set that share them,
     /// unless <paramref name="linked"/> is false.
     /// </summary>
-    public void StudioEdit(string what, string id, string value, bool linked = true)
+    public void StudioEdit(string what, string id, string value, bool linked = true, bool write = false)
     {
         if (_tape.Recording && what != "marker.name" && what != "marker.kind")
             throw new InvalidOperationException("The desk is recording. Studio only takes markers until the recording stops.");
@@ -60,6 +60,10 @@ public sealed partial class Desk
                     return true;
                 case "track.solo.only" when t is not null: return StudioGroups.SoloOnly(s, t.Id, linked);
                 case "track.solosafe" when t is not null: t.SoloSafe = Bool(value); return true;
+                case "track.gain" when t is not null && write && WriteAuto(s, t, false, Math.Clamp(Num(value), StudioTrack.MinDb, StudioTrack.MaxDb)):
+                    return true;
+                case "track.pan" when t is not null && write && WriteAuto(s, t, true, Math.Clamp(Num(value), -1, 1)):
+                    return true;
                 case "track.gain" when t is not null:
                 {
                     var was = t.GainDb;
@@ -96,7 +100,7 @@ public sealed partial class Desk
                     return true;
                 default: return false;
             }
-        }, EditLabel(what), what is "track.gain" or "track.pan" ? what + ":" + id : null);
+        }, write ? "Write automation" : EditLabel(what), what is "track.gain" or "track.pan" ? (write ? "write:" : "") + what + ":" + id : null);
     }
 
     private static string EditLabel(string what) => what switch
@@ -138,6 +142,11 @@ public sealed partial class Desk
         if (op.StartsWith("mix.", StringComparison.Ordinal))
         {
             StudioMixOp(op, arg, plugin);
+            return;
+        }
+        if (op.StartsWith("auto.", StringComparison.Ordinal))
+        {
+            StudioAutoOp(op, arg);
             return;
         }
         if (op.StartsWith("take", StringComparison.Ordinal))
@@ -318,6 +327,94 @@ public sealed partial class Desk
             : s.Tracks.FirstOrDefault(t => t.Input == n)?.Name ?? $"Ch {n}";
         _studio.Record(inputs, F("from"), Name, _tape.Settings.Format,
             punch ? F("in") : -1, punch ? F("out") : -1, loop ? F("in") : -1, loop ? F("out") : -1);
+    }
+
+    /// <summary>
+    /// Volume and pan automation. auto.set (track or folder, lane volume|pan, points "seconds:value,…"), auto.on
+    /// (track or folder, lane, value), auto.clear (track or folder, lane).
+    /// </summary>
+    private void StudioAutoOp(string op, Func<string, string?> arg)
+    {
+        var id = arg("track") ?? arg("folder") ?? "";
+        var pan = arg("lane") == "pan";
+        var rate = _studio.Session?.SampleRate is > 0 and var r ? r : 48000;
+        List<AutoPoint>? Lane(StudioSession s) =>
+            s.Track(id) is { } t ? (pan ? t.PanAuto : t.Volume) : !pan && s.Folder(id) is { } f ? f.Volume : null;
+        var name = pan ? "Pan lane" : "Volume lane";
+        switch (op)
+        {
+            case "auto.set":
+            {
+                var points = StudioAuto.Parse(arg("points"), rate, pan ? -1 : StudioTrack.MinDb, pan ? 1 : StudioTrack.MaxDb);
+                _studio.Edit(s =>
+                {
+                    if (Lane(s) is not { } lane) return false;
+                    lane.Clear();
+                    lane.AddRange(points);
+                    return true;
+                }, name, "auto:" + id + (pan ? ":pan" : ":vol"));
+                break;
+            }
+            case "auto.clear":
+                _studio.Edit(s =>
+                {
+                    if (Lane(s) is not { Count: > 0 } lane) return false;
+                    lane.Clear();
+                    return true;
+                }, "Clear " + name.ToLowerInvariant());
+                break;
+            case "auto.on":
+            {
+                var on = Bool(arg("value") ?? "");
+                _studio.Edit(s =>
+                {
+                    if (s.Track(id) is { } t)
+                    {
+                        if (pan) t.PanOn = on;
+                        else t.VolumeOn = on;
+                        return true;
+                    }
+                    if (!pan && s.Folder(id) is { } f)
+                    {
+                        f.VolumeOn = on;
+                        return true;
+                    }
+                    return false;
+                }, on ? name + " on" : name + " off");
+                break;
+            }
+            default:
+                throw new InvalidOperationException("Studio does not know the edit \"" + op + "\".");
+        }
+    }
+
+    // Where each lane's write pass has got to (track id + lane), so riding a fader replaces what it passes over.
+    private readonly Dictionary<string, long> _autoWritten = [];
+
+    /// <summary>
+    /// Riding a track's level or pan while Studio plays, with writing on: the move goes into the lane at the play
+    /// position instead of the track's level or pan.
+    /// </summary>
+    private bool WriteAuto(StudioSession s, StudioTrack t, bool pan, double value)
+    {
+        var st = _studio.Status;
+        if (st.State != StudioState.Playing || st.Recording) return false;
+        var rate = s.SampleRate > 0 ? s.SampleRate : 48000;
+        var now = (long)Math.Round(st.Position * rate);
+        var key = t.Id + (pan ? ":pan" : ":vol");
+        lock (_autoWritten)
+        {
+            var since = _autoWritten.TryGetValue(key, out var w) && w <= now && now - w < rate * 2 ? w : -1;
+            var lane = pan ? t.PanAuto : t.Volume;
+            // The first move of a pass also keeps the value just before it, so the lane does not ramp from far back.
+            if (since < 0 && lane.Count > 0 && now > 0)
+                StudioAuto.Write(lane, -1, Math.Max(0, now - 1), StudioAuto.At(lane, now, pan ? t.Pan : t.GainDb));
+            StudioAuto.Write(lane, since, now, value);
+            if (pan) t.PanOn = true;
+            else t.VolumeOn = true;
+            _autoWritten[key] = now;
+        }
+        return true;
     }
 
     /// <summary>

@@ -70,7 +70,11 @@ public sealed class StudioRenderer : IDisposable
         if (mix is not null && frames > mix.MaxFrames) mix = null;
         var anySolo = StudioGroups.AnySolo(s);
         if (_track.Length < frames * 2) _track = new float[frames * 2];
-        if (mix is not null) PrepareMix(mix, s, frames);
+        if (mix is not null)
+        {
+            PrepareMix(mix, s, frames);
+            PanLanesToMix(mix, s, from + frames);
+        }
         if (Levels.Length != s.Tracks.Count) Levels = new float[s.Tracks.Count];
         var ti = -1;
         foreach (var t in s.Tracks)
@@ -78,13 +82,19 @@ public sealed class StudioRenderer : IDisposable
             ti++;
             // A muted track, or one left out by a solo, goes quiet straight away (its level ramps back up when it returns).
             // A folder's mute, solo and level count for every track in it.
-            var gainDb = StudioGroups.GainDb(s, t);
+            // Levels and pans as they are at the end of this block (automation lanes included); the block glides there.
+            var end = from + frames;
+            var gainDb = StudioAuto.GainDb(s, t, end);
             var audible = StudioGroups.Heard(s, t, anySolo) && gainDb > StudioTrack.MinDb;
             // Through the mixer, a channel's fader and pan are the mixer's (they follow the track's level and pan);
             // only the folder's level is added here.
             var viaMix = mix is not null && t.Input >= 1 && t.Input <= _inputs.Length;
-            var folderDb = StudioGroups.FolderDb(s, t);
-            var (gl, gr) = !audible ? (0f, 0f) : viaMix ? (folderDb <= StudioTrack.MinDb ? (0f, 0f) : (Db(folderDb), Db(folderDb))) : PanGains(Db(gainDb), t.Pan);
+            // Through the mixer the channel fader is the track's level: only the folder and the volume lane's difference are added here.
+            var mixDb = StudioAuto.FolderDb(s, t, end) +
+                        (StudioAuto.Uses(t.Volume, t.VolumeOn) ? Math.Max(StudioTrack.MinDb, StudioAuto.At(t.Volume, end, t.GainDb)) - t.GainDb : 0);
+            var (gl, gr) = !audible ? (0f, 0f)
+                : viaMix ? (gainDb <= StudioTrack.MinDb ? (0f, 0f) : (Db(mixDb), Db(mixDb)))
+                : PanGains(Db(gainDb), StudioAuto.Pan(t, end));
             // The first block starts at the level (no glide up from silence).
             if (!_lastGain.TryGetValue(t.Id, out var was)) was = (gl, gr);
             _lastGain[t.Id] = (gl, gr);
@@ -149,6 +159,59 @@ public sealed class StudioRenderer : IDisposable
                 left[n] += main.L[n];
                 right[n] += main.R[n];
             }
+    }
+
+    // Pan lanes through Studio's mixer: the mixer's channel pans are set from them as the play position moves.
+    private string? _panJson;
+    private MixState? _panBase;
+    private readonly Dictionary<int, double> _panSent = [];
+    private readonly Dictionary<int, double> _panOwn = [];
+
+    /// <summary>
+    /// The mixer pans its channels itself, so a track's pan lane is played by moving that channel's pan as the
+    /// lane changes (only when it has moved enough to hear). Without pan lanes the mixer is left as the desk copy set it.
+    /// </summary>
+    private void PanLanesToMix(MixEngine mix, StudioSession s, long frame)
+    {
+        if (s.Mix is not { Length: > 0 } json) return;
+        var changed = !ReferenceEquals(json, _panJson);
+        if (changed)
+        {
+            _panJson = json;
+            _panBase = MixState.FromJson(json);
+            _panSent.Clear();
+            _panOwn.Clear();
+        }
+        if (_panBase is not { } m) return;
+        Dictionary<int, double>? want = null;
+        foreach (var t in s.Tracks)
+        {
+            if (t.Input < 1 || t.Input > m.Channels.Count || !StudioAuto.Uses(t.PanAuto, t.PanOn)) continue;
+            (want ??= [])[t.Input - 1] = StudioAuto.Pan(t, frame);
+        }
+        if (want is null)
+        {
+            if (_panSent.Count == 0) return;
+            // Lanes switched off: back to the mixer's own pans.
+            foreach (var (i, _) in _panSent) m.Channels[i].Pan = _panOwn[i];
+            _panSent.Clear();
+            mix.Load(m);
+            return;
+        }
+        var stale = changed || want.Count != _panSent.Count ||
+                    want.Any(w => !_panSent.TryGetValue(w.Key, out var was) || Math.Abs(was - w.Value) > 0.005);
+        if (!stale) return;
+        // Channels whose lane went off go back to their own pan; the rest take the lane's.
+        foreach (var (i, _) in _panSent)
+            if (!want.ContainsKey(i)) m.Channels[i].Pan = _panOwn[i];
+        foreach (var (i, pan) in want)
+        {
+            _panOwn.TryAdd(i, m.Channels[i].Pan);
+            m.Channels[i].Pan = pan;
+        }
+        mix.Load(m);
+        _panSent.Clear();
+        foreach (var w in want) _panSent[w.Key] = w.Value;
     }
 
     private void PrepareMix(MixEngine mix, StudioSession s, int frames)

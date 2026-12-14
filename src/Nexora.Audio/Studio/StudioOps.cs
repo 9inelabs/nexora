@@ -108,6 +108,9 @@ public static class StudioOps
         var earliest = moving.Min(m => m.Clip.Start);
         delta = Math.Max(delta, -earliest);
         if (delta == 0 && (target is null || moving.All(m => m.Track == target))) return false;
+        // A track's volume and pan points under a clip move with it (not when it goes to another track).
+        foreach (var (t, c) in moving)
+            if (target is null || target == t) StudioAuto.Shift(t, c.Start, c.End, delta);
         foreach (var (t, c) in moving)
         {
             c.Start += delta;
@@ -321,8 +324,10 @@ public static class StudioOps
                     c.Start -= gap;
                     any = true;
                 }
-                // The takes' clips after the gap move up too, so they still line up with the track.
+                // The takes' clips after the gap move up too, so they still line up with the track; so do its automation points.
                 foreach (var c in t.Takes.SelectMany(k => k.Clips).Where(c => c.Start >= to)) c.Start -= gap;
+                StudioAuto.CloseGap(t.Volume, from, to);
+                StudioAuto.CloseGap(t.PanAuto, from, to);
             }
             Sort(t);
         }
@@ -330,6 +335,7 @@ public static class StudioOps
         {
             s.Markers.RemoveAll(m => m.Frame >= from && m.Frame < to);
             foreach (var m in s.Markers.Where(m => m.Frame >= to)) m.Frame -= gap;
+            foreach (var f in s.Folders) StudioAuto.CloseGap(f.Volume, from, to);
         }
         return any;
     }

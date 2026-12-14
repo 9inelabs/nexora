@@ -120,6 +120,8 @@ public sealed class StudioSession
         {
             t.Clips ??= [];
             t.Takes ??= [];
+            t.Volume = StudioAuto.Mend(t.Volume, StudioTrack.MinDb, StudioTrack.MaxDb);
+            t.PanAuto = StudioAuto.Mend(t.PanAuto, -1, 1);
             foreach (var k in t.Takes)
             {
                 k.Name ??= "";
@@ -147,6 +149,7 @@ public sealed class StudioSession
             f.Name ??= "";
             f.Colour ??= "";
             f.GainDb = Math.Clamp(double.IsFinite(f.GainDb) ? f.GainDb : 0, StudioTrack.MinDb, StudioTrack.MaxDb);
+            f.Volume = StudioAuto.Mend(f.Volume, StudioTrack.MinDb, StudioTrack.MaxDb);
         }
         foreach (var t in Tracks)
             if (t.Folder is { Length: > 0 } && Folder(t.Folder) is null) t.Folder = null;
@@ -200,6 +203,19 @@ public sealed class StudioTrack
     public List<StudioTake> Takes { get; set; } = [];
     /// <summary>The takes are shown in lanes under the track.</summary>
     public bool TakesOpen { get; set; }
+    /// <summary>Volume automation (dB at points in time); played in place of <see cref="GainDb"/> when on and not empty.</summary>
+    public List<AutoPoint> Volume { get; set; } = [];
+    /// <summary>Pan automation (-1 left to 1 right); played in place of <see cref="Pan"/> when on and not empty.</summary>
+    public List<AutoPoint> PanAuto { get; set; } = [];
+    public bool VolumeOn { get; set; } = true;
+    public bool PanOn { get; set; } = true;
+}
+
+/// <summary>A point on an automation lane: a value at a frame. Between points the value moves in a straight line.</summary>
+public sealed class AutoPoint
+{
+    public long Frame { get; set; }
+    public double Value { get; set; }
 }
 
 /// <summary>One pass recorded onto a track in Studio, kept so its parts can be used in the best take.</summary>
@@ -258,6 +274,9 @@ public sealed class StudioFolder
     public bool Solo { get; set; }
     /// <summary>Added to the level of every track in it, in dB.</summary>
     public double GainDb { get; set; }
+    /// <summary>Volume automation for the folder (dB), played in place of <see cref="GainDb"/> when on and not empty.</summary>
+    public List<AutoPoint> Volume { get; set; } = [];
+    public bool VolumeOn { get; set; } = true;
 }
 
 /// <summary>A link set: tracks that share the ticked things.</summary>
