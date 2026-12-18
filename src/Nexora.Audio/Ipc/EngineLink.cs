@@ -448,6 +448,13 @@ public sealed class EngineServer : IDisposable
         if (await ShowCommand(desk, m, reply)) return;
         switch (m.Cmd)
         {
+            case "live.workspace":
+            {
+                var edit = m.Data?.Deserialize<WorkspaceEdit>(MixState.Json);
+                if (edit == null || !desk.Change(edit.Apply, "edit rack workspace"))
+                    throw new InvalidOperationException("The rack selection changed. Select the racks again.");
+                break;
+            }
             case "live.patch":
             {
                 var patch = m.Data?.Deserialize<LivePatch>(MixState.Json) ?? throw new InvalidOperationException("Missing live patch.");

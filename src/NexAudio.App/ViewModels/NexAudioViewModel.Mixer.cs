@@ -110,7 +110,7 @@ public sealed partial class NexAudioViewModel
         _mix = mix;
         _mixRev = rev;
         _mixReceived = true;
-        if (OnLiveRack) ClearLiveReview();
+        if (RackVisible) ClearLiveReview();
         // Anything still waiting to go out is re-applied, so it does not flick back.
         foreach (var (p, v) in _pending) MixParams.Apply(_mix, p, v);
         var key = StructureKey(mix);
@@ -120,7 +120,7 @@ public sealed partial class NexAudioViewModel
             _structure = key;
             RebuildAll();
         }
-        if (OnLiveRack) RefreshLive();
+        if (RackVisible) RefreshLive();
     }
 
     private string _structure = "";
@@ -184,14 +184,19 @@ public sealed partial class NexAudioViewModel
     private void RefreshFor(string path)
     {
         var id = path.Split('.')[0];
-        if (OnLiveRack && _mix.Find(id)?.LiveInput != null)
+        if (RackVisible && _mix.Find(id)?.LiveInput != null)
         {
             foreach (var row in LiveStrips.Where(row => row.Strip.Id == id)) row.Level.Refresh(_mix);
-            foreach (var member in LiveMembers) member.Refresh(_mix);
+            if (path.Contains(".send.", StringComparison.Ordinal))
+            {
+                if (LiveStrips.FirstOrDefault(r => r.Strip.Id == id) is { } row)
+                    row.Destination = RackDestination(_mix.Find(id)!);
+                foreach (var member in GroupFeeds.Where(f => f.Row.Strip.Id == id)) member.Refresh(_mix);
+            }
         }
         if (id == "out")
         {
-            if (OnLiveRack && path.EndsWith(".source", StringComparison.Ordinal)) RefreshLive();
+            if (RackVisible && path.EndsWith(".source", StringComparison.Ordinal)) RefreshLive();
             if (int.TryParse(path.Split('.')[1], out var n) && n >= 1 && n <= OutputRows.Count) OutputRows[n - 1].Refresh(_mix);
             if (path.EndsWith(".source", StringComparison.Ordinal) || path.EndsWith(".name", StringComparison.Ordinal)) RefreshRouting();
             return;
@@ -236,10 +241,12 @@ public sealed partial class NexAudioViewModel
             OnPropertyChanged(nameof(StreamOwnMix));
             return;
         }
+        if (RackVisible && path == id + ".name") RefreshLive();
         if (path == id + ".colour" || path == id + ".icon")
         {
             // Every place that shows the strip takes its new colour.
             RebuildAll();
+            if (RackVisible) RefreshLive();
             return;
         }
         if (_mix.Find(id) is { } s)
@@ -397,10 +404,11 @@ public sealed partial class NexAudioViewModel
         var levels = new float[n * 2];
         Array.Copy(m.L, levels, n);
         Array.Copy(m.R, 0, levels, n, n);
-        if (OnLiveRack)
+        if (RackVisible)
         {
             if (LiveMeters.Count != n * 2) LiveMeters.Resize(n * 2);
             LiveMeters.Push(levels, new bool[n * 2]);
+            RackPeaks(m);
         }
         if (LayerBus is { } layer) SendMeters(layer, m, levels);
         StripMeters.Push(levels, new bool[n * 2]);

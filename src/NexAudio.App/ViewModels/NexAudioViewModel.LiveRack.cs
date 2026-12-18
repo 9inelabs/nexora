@@ -12,8 +12,6 @@ public sealed partial class LiveInputChoice(int number) : ObservableObject
     [ObservableProperty] private bool _included;
 }
 
-public sealed record LiveStrip(StripView Strip, SliderParam Level, string Input, string Destination, string Chain, bool Bypassed, bool Group);
-
 public sealed partial class NexAudioViewModel
 {
     public Controls.MeterSet LiveMeters { get; } = new(0);
@@ -25,7 +23,11 @@ public sealed partial class NexAudioViewModel
     partial void OnLiveLockedChanged(bool value) => ClearLiveReview();
     partial void OnSelectedIdChanged(string? value)
     {
-        if (OnLiveRack && ActiveLive?.Strip.Id != value) LiveEditing = false;
+        if (ActiveLive?.Strip.Id == value) return;
+        if (RackPatchMode >= 3) RackPatchMode = 0;
+        ActiveLive = null;
+        LiveEditing = false;
+        ClearLiveReview();
     }
 
     public bool OnLiveRack => Tab == NexAudioTab.LiveRack;
@@ -34,7 +36,6 @@ public sealed partial class NexAudioViewModel
     public string[] RackPatchModes { get; } = ["Custom Patch", "Auto Patch", "Rack Group", "Move return", "Add return", "Edit members"];
     public string[] LiveGroupModes { get; } = ["Group only", "Group + direct", "Send to group"];
     [ObservableProperty] private IReadOnlyList<LiveStrip> _liveStrips = [];
-    [ObservableProperty] private IReadOnlyList<SliderParam> _liveMembers = [];
     [ObservableProperty] private LiveStrip? _activeLive;
     [ObservableProperty] private bool _liveEditing;
     [ObservableProperty] private bool _liveLocked;
@@ -77,30 +78,32 @@ public sealed partial class NexAudioViewModel
         LivePreview = LiveError = "";
     }
 
+    private string RackDestination(Strip b)
+    {
+        var returns = _mix.Outputs.Where(o => o.Source.Split(':')[0] == b.Id).Select(o => $"USB {o.Number:00}");
+        var sends = b.Sends.Select(s => (_mix.Find(s.Bus)?.Name ?? s.Bus) + (s.On && s.Level > Db.Floor ? "" : " (off)"));
+        return string.Join("  ·  ", returns.Concat(sends).DefaultIfEmpty("No return"));
+    }
+
     private void RefreshLive()
     {
         var rows = new List<LiveStrip>();
-        foreach (var b in LiveRack.Racks(_mix))
+        var previous = LiveStrips.ToDictionary(r => r.Strip.Id);
+        foreach (var b in WorkspaceEdit.Ordered(_mix))
         {
             var strip = BusStrips.FirstOrDefault(v => v.Id == b.Id);
             if (strip == null) continue;
-            var to = _mix.Outputs.Where(o => o.Source.Split(':')[0] == b.Id).Select(o => $"USB {o.Number:00}")
-                .Concat(b.Sends.Where(s => s.On && s.Level > Db.Floor).Select(s => _mix.Find(s.Bus)?.Name));
             var level = new SliderParam($"{b.Id}.fader", "Return", Db.Floor, 10, "dB", m => m.Find(b.Id)?.Fader, Queue);
             level.Refresh(_mix);
-            rows.Add(new(strip, level, b.LiveInput == 0 ? b.Stereo ? "GROUP L/R" : "GROUP" : $"USB {b.LiveInput:00}",
-                string.Join("  ·  ", to.DefaultIfEmpty("No return")), string.Join("   ›   ", b.Rack.Select(r => Effects.NameOf(r)).DefaultIfEmpty("No inserts")), b.InsertsBypassed, b.LiveInput == 0));
+            var members = _mix.Buses.Where(x => x.SendTo(b.Id) != null).Select(NameOf);
+            previous.TryGetValue(b.Id, out var old);
+            rows.Add(new(strip, level, b, RackDestination(b), string.Join(" · ", members))
+            { Marked = old?.Marked == true, Clipped = old?.Clipped == true });
         }
         LiveStrips = rows;
         ActiveLive = rows.FirstOrDefault(r => r.Strip.Id == SelectedId);
         if (ActiveLive == null) LiveEditing = false;
-        LiveMembers = ActiveLive is { } active ? _mix.Buses.Where(b => b.SendTo(active.Strip.Id) != null).Select(b =>
-        {
-            var param = new SliderParam($"{b.Id}.send.{active.Strip.Id}.level", NameOf(b), Db.Floor, 10, "dB",
-                m => m.Find(b.Id)?.SendTo(active.Strip.Id)?.Level, Queue);
-            param.Refresh(_mix);
-            return param;
-        }).ToArray() : [];
+        SyncWorkspace();
     }
 
     [RelayCommand]
@@ -110,6 +113,7 @@ public sealed partial class NexAudioViewModel
         SelectStrip(id, false);
         SelectRackSlot(0);
         RefreshLive();
+        InlinePage = ActiveLive?.Group == true ? 2 : 0;
         LiveEditing = true;
         ClearLiveReview();
     }
@@ -117,6 +121,7 @@ public sealed partial class NexAudioViewModel
     [RelayCommand] private void LiveOverview() { LiveEditing = false; ClearLiveReview(); }
     [RelayCommand] private void LiveEditMembers()
     {
+        RackInspector = true;
         if (RackPatchMode == 5) OnRackPatchModeChanged(5);
         else RackPatchMode = 5;
         LiveEditing = false;
@@ -125,10 +130,9 @@ public sealed partial class NexAudioViewModel
     {
         if (ActiveLive == null || ActiveLive.Strip.Id != SelectedId || string.IsNullOrWhiteSpace(SelectedName)) return;
         Rename();
-        RefreshLive();
         ClearLiveReview();
     }
-    [RelayCommand] private void LiveReturn() { RackPatchMode = 3; LiveEditing = false; ClearLiveReview(); }
+    [RelayCommand] private void LiveReturn() { RackInspector = true; RackPatchMode = 3; LiveEditing = false; ClearLiveReview(); }
     [RelayCommand] private void LiveSelectAll(string state)
     {
         foreach (var c in RackUsbInputs) c.Included = state == "all";

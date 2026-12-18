@@ -351,7 +351,7 @@ public static class MixParams
         var strip = s.Find(seg[0]);
         if (strip is null) return false;
         var field = seg[1];
-        if (field is "liveInput" or "insertsBypassed" || (strip.LiveInput.HasValue && field == "stereo")) return false;
+        if (field is "layout" or "comparison" or "liveInput" or "insertsBypassed" || (strip.LiveInput.HasValue && field == "stereo")) return false;
 
         if (field == "sourceChannel" && seg.Length == 2)
         {

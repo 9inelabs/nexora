@@ -5,67 +5,184 @@
              xmlns:local="using:NexAudio.App.Views.NexAudio"
              x:Class="NexAudio.App.Views.NexAudio.LiveRackPage"
              x:DataType="vm:NexAudioViewModel">
-  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
-    <Border Classes="card" Padding="10,7">
-      <WrapPanel Orientation="Horizontal">
-        <Button Classes="tab" Classes.selected="{Binding !LiveEditing}" Command="{Binding LiveOverviewCommand}" Content="Overview" />
-        <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Routing" Content="Patchbay" />
-        <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Scenes" Content="Snapshots" />
-        <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Show" Content="Cues" />
-        <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Resources" Content="Performance" />
-        <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Failsafe" Content="Failsafe" />
-        <Button Classes="small" Margin="12,0,4,0" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoTip}" IsEnabled="{Binding CanUndo}" Content="Undo" />
-        <ToggleButton Classes="pill" IsChecked="{Binding LiveLocked}" Content="Lock patch" ToolTip.Tip="Lock the patch form on this screen only" />
-        <Button Classes="small" Margin="8,0,4,0" Command="{Binding LiveBypassCommand}" CommandParameter="all" Content="Bypass all inserts" />
-        <Button Classes="small" Command="{Binding LiveBypassCommand}" CommandParameter="none" Content="Resume inserts" />
-      </WrapPanel>
+  <UserControl.Styles>
+    <Style Selector="Button.tile">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="7,5"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Background" Value="#14161B"/>
+    </Style>
+    <Style Selector="Button.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#26394A"/>
+    </Style>
+    <Style Selector="Border.module">
+      <Setter Property="Background" Value="{StaticResource Surface1}"/>
+      <Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="Padding" Value="10"/>
+    </Style>
+    <Style Selector="Border.module.marked">
+      <Setter Property="Background" Value="#203649"/>
+    </Style>
+    <Style Selector="TextBlock.tag">
+      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="LetterSpacing" Value="1.2"/>
+      <Setter Property="Foreground" Value="#9FAAB8"/>
+    </Style>
+    <Style Selector="Button.cut /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#A22D44"/>
+    </Style>
+    <Style Selector="Button.listen /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#886127"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+    <Border Classes="module" Padding="8,6">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="5">
+          <ToggleButton Classes="pill" Content="Lock patch" IsChecked="{Binding LiveLocked}"/>
+          <Button Classes="small" Command="{Binding LiveBypassCommand}" CommandParameter="all" Content="Bypass inserts"/>
+          <Button Classes="small" Command="{Binding LiveBypassCommand}" CommandParameter="none" Content="Resume"/>
+          <Button Classes="small" Command="{Binding PopOutCommand}" CommandParameter="rack" Content="Pop out ↗"/>
+          <Button Classes="small" Click="FullScreen" Content="Full screen"/>
+        </StackPanel>
+        <WrapPanel>
+          <Button Classes="tab" Classes.selected="{Binding !LiveEditing}" Command="{Binding LiveOverviewCommand}" Content="Overview"/>
+          <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Routing" Content="Patchbay"/>
+          <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Scenes" Content="Snapshots"/>
+          <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Show" Content="Cues"/>
+          <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Resources" Content="Performance"/>
+          <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Failsafe" Content="Failsafe"/>
+          <Button Classes="ghost small" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoTip}" IsEnabled="{Binding CanUndo}" Content="Undo"/>
+        </WrapPanel>
+      </DockPanel>
     </Border>
-    <Grid Grid.Row="1" IsVisible="{Binding !LiveEditing}" ColumnDefinitions="*,370" ColumnSpacing="12">
-      <Border Classes="card" Padding="14">
-        <Grid RowDefinitions="Auto,*" RowSpacing="12">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="sectitle" Text="Live racks" />
-            <ToggleButton Grid.Column="1" Classes="pill" Content="Compact" IsChecked="{Binding LiveCompact}" />
-          </Grid>
-          <StackPanel Grid.Row="1" IsVisible="{Binding !LiveStrips.Count}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" MaxWidth="460">
-            <TextBlock Classes="sectitle" Text="Patch your first input" />
-            <TextBlock TextWrapping="Wrap" Classes="muted" Text="Choose an input and return for one rack, or select Rack Group to combine several inputs. Name each rack and group to match your show." />
-            <TextBlock Classes="small" TextWrapping="Wrap" Text="The mixer keeps its own faders. Review the USB changes before applying." />
+    <Grid Grid.Row="1" IsVisible="{Binding !LiveEditing}" RowDefinitions="Auto,*" RowSpacing="8">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <ToggleButton Classes="pill" Content="Navigator" IsChecked="{Binding RackNavigator}"/>
+          <TextBox Width="188" Text="{Binding RackSearch}" Watermark="Find rack or plug-in"/>
+          <ToggleButton Classes="pill" Content="★" ToolTip.Tip="Favourites" IsChecked="{Binding StarsOnly}"/>
+          <Button Classes="small" Content="All racks" Command="{Binding RackFolderViewCommand}" CommandParameter=""/>
+          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding FilterName}" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="tag" Text="WIDTH" VerticalAlignment="Center"/>
+          <Slider Width="100" Minimum="150" Maximum="250" Value="{Binding RackWidth}" VerticalAlignment="Center"/>
+          <ToggleButton Classes="pill" Content="Compact" IsChecked="{Binding LiveCompact}"/>
+          <ToggleButton Classes="pill" Content="USB patch" IsChecked="{Binding RackInspector}"/>
+        </StackPanel>
+      </Grid>
+      <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+        <Border Classes="module" Width="194" Margin="0,0,8,0" IsVisible="{Binding RackNavigator}">
+          <ScrollViewer>
+            <StackPanel Spacing="7">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="tag" Text="NAVIGATOR" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Classes="ghost small" Content="All" Command="{Binding MarkRacksCommand}" CommandParameter="visible"/>
+              </Grid>
+              <ItemsControl ItemsSource="{Binding RackFolders}">
+                <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
+                  <Button Classes="tile" Margin="0,0,0,3" Content="{Binding ., StringFormat='›   {0}'}" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).RackFolderViewCommand}" CommandParameter="{Binding}"/>
+                </DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl ItemsSource="{Binding ShownRacks}">
+                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:LiveStrip">
+                  <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,3">
+                    <ToggleButton Classes="pill" Padding="5,4" Content="✓" IsChecked="{Binding Marked}" ToolTip.Tip="Select for batch changes"/>
+                    <Button Grid.Column="1" Classes="ghost small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).FocusLiveCommand}" CommandParameter="{Binding Strip.Id}">
+                      <Grid ColumnDefinitions="4,*" ColumnSpacing="6">
+                        <Border Background="{Binding Strip.Colour}" CornerRadius="2"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Strip.Name}" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                      </Grid>
+                    </Button>
+                    <Button Grid.Column="2" Classes="ghost small" Content="{Binding Star}" Foreground="{StaticResource Accent}" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).StarRackCommand}" CommandParameter="{Binding Strip.Id}"/>
+                  </Grid>
+                </DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <StackPanel IsVisible="{Binding HasSelectionForLayout}" Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="small" VerticalAlignment="Center" Text="{Binding RackSelection}"/>
+                  <Button Grid.Column="1" Classes="ghost small" Content="Clear" Command="{Binding MarkRacksCommand}" CommandParameter="clear"/>
+                </Grid>
+                <Button Classes="small primary" Content="Group inputs" Command="{Binding MakeGroupCommand}"/>
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBox Text="{Binding RackFolder}" Watermark="Folder" MaxLength="40"/>
+                  <Button Grid.Column="1" Classes="small" Content="File" Command="{Binding FileRacksCommand}" ToolTip.Tip="Assign folder, or leave blank to remove"/>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding RackColours}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
+                    <Button Padding="0" Margin="1" Background="{Binding}" Height="21" HorizontalAlignment="Stretch" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).ColourRacksCommand}" CommandParameter="{Binding}"/>
+                  </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding RackIcons}" x:Name="IconPicker" DisplayMemberBinding="{ReflectionBinding Label}" PlaceholderText="Channel icon"/>
+                <Button Classes="small" Content="Apply icon" Command="{Binding IconRacksCommand}" CommandParameter="{ReflectionBinding #IconPicker.SelectedItem.Key}"/>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+        <Panel Grid.Column="1">
+          <StackPanel IsVisible="{Binding !HasRacks}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="365">
+            <TextBlock Classes="sectitle" Text="Patch your first rack"/>
+            <TextBlock Classes="muted" Text="Choose USB inputs and a return in USB patch. Select Rack Group to mix several inputs. Review the changes before you apply them." TextWrapping="Wrap"/>
           </StackPanel>
-          <ScrollViewer Grid.Row="1" IsVisible="{Binding !LiveCompact}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding LiveStrips}">
-              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <TextBlock IsVisible="{Binding NoMatch}" Text="No matching racks" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+          <ScrollViewer IsVisible="{Binding !LiveCompact}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding ShownRacks}" VerticalAlignment="Stretch">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="7"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:LiveStrip">
-                  <Border Width="158" CornerRadius="10" Background="{StaticResource Surface2}" ClipToBounds="True">
-                    <Grid RowDefinitions="4,Auto,50,Auto,*,Auto,Auto,Auto" RowSpacing="6">
-                      <Border Background="{Binding Strip.Colour}" />
-                      <Button Grid.Row="1" Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                              Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).FocusLiveCommand}" CommandParameter="{Binding Strip.Id}">
-                        <StackPanel Spacing="4">
-                          <TextBlock Classes="mono small" Foreground="{Binding Strip.Colour}" Text="{Binding Input}" />
-                          <TextBlock FontWeight="Bold" FontSize="16" Text="{Binding Strip.Name}" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
+                  <Border Classes="module" Classes.marked="{Binding Marked}" Padding="8,0,8,8" Width="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).RackWidth}">
+                    <Grid RowDefinitions="4,Auto,Auto,43,Auto,*,Auto,Auto,Auto" RowSpacing="6" MinHeight="430">
+                      <Border Background="{Binding Strip.Colour}" CornerRadius="0,0,3,3"/>
+                      <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto">
+                        <Border Background="Transparent" Cursor="SizeAll" PointerPressed="StartMove" PointerReleased="FinishMove" ToolTip.Tip="Drag to reorder or drop on a group name to add">
+                          <TextBlock Classes="mono" Foreground="{Binding Strip.Colour}" Text="{Binding Input, StringFormat='≡   {0}'}" FontSize="11" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Grid.Column="1" Text="CLIP" IsVisible="{Binding Clipped}" Foreground="#FF6378" FontWeight="Bold" FontSize="10" VerticalAlignment="Center"/>
+                        <ToggleButton Grid.Column="2" Classes="pill" Padding="5,1" Content="✓" IsChecked="{Binding Marked}"/>
+                      </Grid>
+                      <Button Grid.Row="2" Classes="tile membership" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).FocusLiveCommand}" CommandParameter="{Binding Strip.Id}">
+                        <Grid ColumnDefinitions="Auto,*">
+                          <Path Data="{Binding Strip.Icon}" IsVisible="{Binding Strip.HasIcon}" Stroke="{Binding Strip.Colour}" Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.5" Margin="0,0,6,0"/>
+                          <TextBlock Grid.Column="1" FontSize="14" FontWeight="Bold" Text="{Binding Strip.Name}" TextTrimming="CharacterEllipsis"/>
+                        </Grid>
                       </Button>
-                      <a:EqCurve Grid.Row="2" Margin="8,0" Compact="True" Settings="{Binding Strip.Filters}" IsHitTestVisible="False" />
-                      <Button Grid.Row="3" Margin="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                              Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).FocusLiveCommand}" CommandParameter="{Binding Strip.Id}">
-                        <StackPanel Spacing="3">
-                          <TextBlock Classes="small" Text="{Binding Chain}" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
-                          <TextBlock FontSize="11" Foreground="{Binding Strip.Colour}" Text="Edit inserts   ›" />
-                          <TextBlock IsVisible="{Binding Bypassed}" Foreground="{StaticResource Accent}" Text="BYPASSED" />
-                        </StackPanel>
-                      </Button>
-                      <a:Fader Grid.Row="4" Margin="14,0" Value="{Binding Level.Value}" MeterIndex="{Binding Strip.MeterIndex}" MeterIndexR="{Binding Strip.MeterIndexR}"
-                               Meters="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).LiveMeters}" />
-                      <TextBlock Grid.Row="5" Classes="mono" HorizontalAlignment="Center" Text="{Binding Level.Text}" />
-                      <Button Grid.Row="6" Classes="small" HorizontalAlignment="Stretch" Margin="10,0" Command="{Binding Strip.ToggleMuteCommand}" HorizontalContentAlignment="Center">
-                        <Panel>
-                          <TextBlock IsVisible="{Binding !Strip.Mute}" Text="MUTE" />
-                          <TextBlock IsVisible="{Binding Strip.Mute}" Foreground="#F58181" Text="MUTED" />
-                        </Panel>
-                      </Button>
-                      <TextBlock Grid.Row="7" Classes="mono small" Foreground="{Binding Strip.Colour}" HorizontalAlignment="Center" Text="{Binding Destination}" TextTrimming="CharacterEllipsis" Margin="8,4,8,12" ToolTip.Tip="{Binding Destination}" />
+                      <a:EqCurve Grid.Row="3" Compact="True" Settings="{Binding Strip.Filters}" IsHitTestVisible="False"/>
+                      <StackPanel Grid.Row="4" Spacing="3">
+                        <Button Classes="tile" ToolTip.Tip="{Binding Members}" IsVisible="{Binding Group}" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).ExpandGroupCommand}" CommandParameter="{Binding Strip.Id}">
+                          <TextBlock Text="{Binding Members, StringFormat='▸  {0}'}" Foreground="{Binding Strip.Colour}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                        </Button>
+                        <ScrollViewer MaxHeight="133">
+                          <ItemsControl ItemsSource="{Binding Inserts}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:RackInsert">
+                              <Button Classes="tile" Margin="0,0,0,2" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).OpenRackInsertCommand}" CommandParameter="{Binding Target}">
+                                <Grid ColumnDefinitions="5,*,40" ColumnSpacing="6">
+                                  <Ellipse Height="5" Fill="#54D7AD" IsVisible="{Binding !Item.Bypass}"/>
+                                  <TextBlock Grid.Column="1" FontSize="11" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                  <Viewbox Grid.Column="2" Height="20" IsHitTestVisible="False"><a:EffectGraph Width="160" Height="80" Item="{Binding Item}"/></Viewbox>
+                                </Grid>
+                              </Button>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </ScrollViewer>
+                        <Button Classes="ghost small" HorizontalAlignment="Stretch" Content="+  Inserts" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).OpenRackInsertCommand}" CommandParameter="{Binding FirstSlot}"/>
+                        <TextBlock IsVisible="{Binding Bypassed}" Text="INSERT BYPASS" Classes="tag" Foreground="{StaticResource Accent}"/>
+                      </StackPanel>
+                      <Grid Grid.Row="5" ColumnDefinitions="16,*,16" MinHeight="110">
+                        <a:BarMeter Minimum="-60" Maximum="0" Vertical="True" Value="{Binding InputDb}" Fill="#57C2FB" Margin="4,6" ToolTip.Tip="Input"/>
+                        <a:Fader Grid.Column="1" Value="{Binding Level.Value}" MeterIndex="{Binding Strip.MeterIndex}" MeterIndexR="{Binding Strip.MeterIndexR}" Meters="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).LiveMeters}"/>
+                        <a:BarMeter Grid.Column="2" Minimum="-60" Maximum="0" Vertical="True" Value="{Binding OutputDb}" Fill="#3DE7AB" Margin="4,6" ToolTip.Tip="Output"/>
+                      </Grid>
+                      <TextBlock Grid.Row="6" Classes="mono" HorizontalAlignment="Center" Text="{Binding Level.Text}"/>
+                      <UniformGrid Grid.Row="7" Rows="1">
+                        <Button Classes="small" Classes.cut="{Binding Strip.Mute}" Content="Mute" HorizontalAlignment="Stretch" Command="{Binding Strip.ToggleMuteCommand}"/>
+                        <Button Classes="small" Classes.listen="{Binding Strip.Solo}" Content="Solo" HorizontalAlignment="Stretch" Command="{Binding Strip.ToggleSoloCommand}"/>
+                      </UniformGrid>
+                      <TextBlock Grid.Row="8" Classes="mono small" Text="{Binding Destination, StringFormat='→  {0}'}" Foreground="{Binding Strip.Colour}" ToolTip.Tip="{Binding Destination}" TextTrimming="CharacterEllipsis"/>
                     </Grid>
                   </Border>
                 </DataTemplate>
@@ -73,7 +190,7 @@
             </ItemsControl>
           </ScrollViewer>
           <ScrollViewer Grid.Row="1" IsVisible="{Binding LiveCompact}">
-            <ItemsControl ItemsSource="{Binding LiveStrips}">
+            <ItemsControl ItemsSource="{Binding ShownRacks}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:LiveStrip">
                   <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0" Margin="0,0,0,7"
@@ -96,9 +213,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </ScrollViewer>
-        </Grid>
-      </Border>
-      <Border Grid.Column="1" Classes="card" Padding="16">
+</Panel><Border Grid.Column="2" Classes="module" Width="348" Padding="14" Margin="8,0,0,0" IsVisible="{Binding RackInspector}">
         <ScrollViewer>
           <StackPanel Spacing="10" IsEnabled="{Binding !LiveLocked}">
             <TextBlock Classes="eyebrow" Text="USB PATCH" />
@@ -133,46 +248,211 @@
             <TextBlock Foreground="#F2B66C" TextWrapping="Wrap" Text="{Binding LiveError}" />
             <TextBlock Text="{Binding LivePreview}" Classes="small" TextWrapping="Wrap" />
             <Button Classes="primary" IsVisible="{Binding LiveReviewed}" Content="Apply USB patch" Command="{Binding ApplyLiveCommand}" />
+            <TextBlock Classes="small" TextWrapping="Wrap" Text="On the X32, send physical inputs to the card. Keep USB returns out of their own sends to prevent feedback."/>
           </StackPanel>
         </ScrollViewer>
       </Border>
     </Grid>
+</Grid>
     <Grid Grid.Row="1" IsVisible="{Binding LiveEditing}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
       <WrapPanel>
-        <TextBlock Classes="sectitle" VerticalAlignment="Center" Text="{Binding ActiveLive.Input}" Margin="8,0,12,0" />
-        <TextBox Width="190" Text="{Binding SelectedName}" Watermark="Rack or group name" />
-        <Button Content="Rename" Margin="4,0,8,0" Command="{Binding LiveRenameCommand}" />
-        <Button Content="Edit members" Margin="0,0,6,0" IsVisible="{Binding ActiveLive.Group}" Command="{Binding LiveEditMembersCommand}" />
-        <Button Content="EQ and dynamics" Command="{Binding OpenSectionCommand}" CommandParameter="Eq" />
-        <Button Margin="6,0" Content="Bypass inserts" Command="{Binding LiveBypassCommand}" CommandParameter="rack" />
-        <TextBlock Text="BYPASSED" IsVisible="{Binding ActiveLive.Bypassed}" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="4" />
-        <Button Content="Change return" Command="{Binding LiveReturnCommand}" />
-        <TextBlock Text="{Binding ActiveLive.Destination}" VerticalAlignment="Center" Margin="10,0" />
+        <TextBlock Classes="mono" VerticalAlignment="Center" Text="{Binding ActiveLive.Input}" Foreground="#69CBFD" Margin="8,0,10,0"/>
+        <TextBox Width="156" Text="{Binding SelectedName}"/>
+        <Button Classes="small" Content="Rename" Margin="4,0,8,0" Command="{Binding LiveRenameCommand}"/>
+        <Button Classes="tab" Classes.selected="{Binding ShowingTone}" Content="Channel strip" Command="{Binding RackSectionCommand}" CommandParameter="0"/>
+        <Button Classes="tab" Classes.selected="{Binding ShowingInserts}" Content="Inserts" Command="{Binding RackSectionCommand}" CommandParameter="1"/>
+        <Button Classes="tab" Classes.selected="{Binding ShowingGroup}" Content="Group mixer" IsVisible="{Binding ActiveLive.Group}" Command="{Binding RackSectionCommand}" CommandParameter="2"/>
+        <Button Classes="small" Content="Edit members" IsVisible="{Binding ActiveLive.Group}" Command="{Binding LiveEditMembersCommand}"/>
+        <Button Classes="small" Margin="5,0" Content="{Binding CompareText}" ToolTip.Tip="Compare native EQ, gate and compressor. The first switch copies A to B." Command="{Binding CompareRackCommand}"/>
+        <Button Classes="small" Content="Float inserts ↗" Command="{Binding PopOutCommand}" CommandParameter="inserts"/>
+        <Button Classes="small" Margin="5,0" Classes.listen="{Binding ActiveLive.Bypassed}" Content="Bypass rack inserts" Command="{Binding LiveBypassCommand}" CommandParameter="rack"/>
+        <Button Classes="small" Content="Change return" Command="{Binding LiveReturnCommand}"/>
+        <TextBlock Classes="mono" Text="{Binding ActiveLive.Destination}" VerticalAlignment="Center" Foreground="#52DEAC" Margin="8,0"/>
       </WrapPanel>
-      <Grid Grid.Row="1" ColumnDefinitions="50,*,100" ColumnSpacing="10">
-        <Border Classes="card" Padding="12">
-          <Grid RowDefinitions="Auto,*" RowSpacing="10">
-            <TextBlock Classes="eyebrow" Text="IN" />
-            <a:BarMeter Grid.Row="1" Vertical="True" Minimum="-60" Maximum="0" Value="{Binding SelectedIn}" Fill="{StaticResource PreviewBrush}" />
+      <Grid Grid.Row="1" ColumnDefinitions="85,*,104" ColumnSpacing="8">
+        <Border Classes="module">
+          <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
+            <TextBlock Classes="tag" Text="INPUT" HorizontalAlignment="Center"/>
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="6,0" ColumnSpacing="5">
+              <a:BarMeter Vertical="True" Minimum="-60" Maximum="0" Value="{Binding ActiveLive.InputDb}" Fill="#51DBA1"/>
+              <UniformGrid Grid.Column="1" Columns="1">
+                <TextBlock Classes="mono small" Text="0"/><TextBlock Classes="mono small" Text="-10"/><TextBlock Classes="mono small" Text="-20"/><TextBlock Classes="mono small" Text="-30"/><TextBlock Classes="mono small" Text="-40"/><TextBlock Classes="mono small" Text="-50"/>
+              </UniformGrid>
+            </Grid>
+            <TextBlock Grid.Row="2" Classes="mono small" Text="{Binding ActiveLive.InputDb, StringFormat='{}{0:0.0} dB'}" HorizontalAlignment="Center"/>
+            <a:Knob Grid.Row="3" Source="{Binding Ch.Trim}" Bipolar="True" Height="79" a:Paint.Tint="#62C4F5"/>
           </Grid>
         </Border>
-        <local:RackEditor Grid.Column="1" />
-        <Border Grid.Column="2" Classes="card" Padding="10">
-          <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
-            <TextBlock Classes="eyebrow" Text="RETURN" />
-            <a:Fader Grid.Row="1" Value="{Binding ActiveLive.Level.Value}" Meters="{Binding LiveMeters}" MeterIndex="{Binding ActiveLive.Strip.MeterIndex}" MeterIndexR="{Binding ActiveLive.Strip.MeterIndexR}" />
-            <TextBlock Grid.Row="2" HorizontalAlignment="Center" Classes="mono" Text="{Binding ActiveLive.Level.Text}" />
-            <Button Grid.Row="3" Content="Mute" Classes="small" Command="{Binding ActiveLive.Strip.ToggleMuteCommand}" />
+        <Panel Grid.Column="1">
+          <local:RackEditor IsVisible="{Binding ShowingInserts}"/>
+          <Grid IsVisible="{Binding ShowingTone}" ColumnDefinitions="172,*,234" ColumnSpacing="8">
+            <Border Classes="module">
+              <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
+                <TextBlock Classes="tag" Text="INSERT CHAIN"/>
+                <ScrollViewer Grid.Row="1">
+                  <ItemsControl ItemsSource="{Binding ActiveLive.Inserts}">
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:RackInsert">
+                      <Button Classes="tile" Margin="0,0,0,5" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).OpenRackInsertCommand}" CommandParameter="{Binding Target}">
+                        <StackPanel Spacing="4">
+                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5">
+                            <TextBlock Classes="mono small" Foreground="#62C4F5" Text="{Binding Number}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                            <Ellipse Grid.Column="2" Width="5" Height="5" Fill="#48DFAC" IsVisible="{Binding !Item.Bypass}"/>
+                          </Grid>
+                          <Viewbox Height="42" IsHitTestVisible="False"><a:EffectGraph Width="260" Height="90" Item="{Binding Item}"/></Viewbox>
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+                <Button Grid.Row="2" Classes="small" HorizontalAlignment="Stretch" Content="+  Add insert" Command="{Binding RackSectionCommand}" CommandParameter="1"/>
+                <StackPanel Grid.Row="3" Spacing="5" a:Paint.Tint="#6BD7AC">
+                  <ToggleButton Classes="pill" Content="Noise gate" IsChecked="{Binding Ch.GateOn.Value}"/>
+                  <a:HistoryGraph History="{Binding GateHistory}" Height="54" Threshold="{Binding Ch.GateThreshold.Value}"/>
+                  <UniformGrid Rows="1" Height="78"><a:Knob Source="{Binding Ch.GateThreshold}"/><a:Knob Source="{Binding Ch.GateRelease}"/></UniformGrid>
+                </StackPanel>
+              </Grid>
+            </Border>
+            <Border Grid.Column="1" Classes="module" a:Paint.Tint="#8AC8FF">
+              <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                  <TextBlock Classes="tag" VerticalAlignment="Center" Text="PARAMETRIC EQ   /   RTA" Foreground="#9DD5FF"/>
+                  <Button Grid.Column="1" Classes="ghost small" Content="Flat" Command="{Binding FlattenEqCommand}"/>
+                  <ToggleButton Grid.Column="2" Classes="pill" Content="EQ" IsChecked="{Binding Ch.EqOn.Value}"/>
+                </Grid>
+                <a:EqCurve Grid.Row="1" Settings="{Binding SelectedFilters}" Spectrum="{Binding Spectrum}" Editor="{Binding}" SelectedBand="{Binding SelectedBand}" ToolTip.Tip="Drag a band to shape EQ. Scroll for bandwidth."/>
+                <ItemsControl Grid.Row="2" ItemsSource="{Binding Ch.Bands}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:EqBandView">
+                    <Button Classes="tile" Margin="1" Command="{Binding SelectCommand}" Classes.listen="{Binding IsSelected}" Padding="4,6">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding Number, StringFormat='BAND {0}'}" FontSize="9" Foreground="#96D4FF"/>
+                        <TextBlock Classes="mono" Text="{Binding Freq.Text}" FontSize="10"/>
+                        <TextBlock Classes="mono" Text="{Binding Gain.Text}" FontSize="10"/>
+                        <TextBlock Classes="mono faint" Text="{Binding Q.Text, StringFormat='Q {0}'}" FontSize="10"/>
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid Grid.Row="3" ColumnDefinitions="*,Auto,*" ColumnSpacing="6">
+                  <Button Classes="small" Content="Band controls" Command="{Binding OpenSectionCommand}" CommandParameter="Eq"/>
+                  <ToggleButton Grid.Column="1" Classes="pill" Content="Low cut" IsChecked="{Binding Ch.HpfOn.Value}"/>
+                  <Button Grid.Column="2" Classes="small" Content="Dynamics" Command="{Binding OpenSectionCommand}" CommandParameter="Dynamics"/>
+                </Grid>
+              </Grid>
+            </Border>
+            <Border Grid.Column="2" Classes="module" a:Paint.Tint="#F9A469">
+              <ScrollViewer>
+                <StackPanel Spacing="8">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="tag" Text="COMPRESSOR" Foreground="#F8B787" VerticalAlignment="Center"/>
+                    <ToggleButton Grid.Column="1" Classes="pill" Content="IN" IsChecked="{Binding Ch.CompOn.Value}"/>
+                  </Grid>
+                  <a:DynamicsGraph Height="106" IsOn="{Binding Ch.CompOn.Value}" Threshold="{Binding Ch.CompThreshold.Value}" Ratio="{Binding Ch.CompRatio.Value}" Knee="{Binding Ch.CompKnee.Value}" Makeup="{Binding CompMakeupNow}" InputDb="{Binding SelectedIn}"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <a:BarMeter Height="6" Minimum="0" Maximum="24" Value="{Binding SelectedComp}" Fill="#FF9669" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Classes="mono small" Text="{Binding SelectedComp, StringFormat='GR {0:0.0} dB'}"/>
+                  </Grid>
+                  <UniformGrid Columns="2" Height="245">
+                    <a:Knob Source="{Binding Ch.CompThreshold}"/><a:Knob Source="{Binding Ch.CompRatio}"/>
+                    <a:Knob Source="{Binding Ch.CompAttack}"/><a:Knob Source="{Binding Ch.CompRelease}"/>
+                    <a:Knob Source="{Binding Ch.CompMakeup}" Bipolar="True"/><a:Knob Source="{Binding Ch.CompMix}"/>
+                  </UniformGrid>
+                  <TextBlock Classes="tag" Text="SIDECHAIN"/>
+                  <ComboBox ItemsSource="{Binding Ch.CompKeySource.Options}" SelectedItem="{Binding Ch.CompKeySource.Selected}" HorizontalAlignment="Stretch"/>
+                  <a:HistoryGraph History="{Binding CompHistory}" Height="64" Threshold="{Binding Ch.CompThreshold.Value}"/>
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+          <Grid IsVisible="{Binding ShowingGroup}" ColumnDefinitions="2*,*" ColumnSpacing="8">
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding GroupFeeds}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:GroupFeed">
+                <Border Classes="module" Width="166">
+                  <Grid RowDefinitions="4,Auto,Auto,Auto,*,Auto,Auto" RowSpacing="7">
+                    <Border Background="{Binding Row.Strip.Colour}" CornerRadius="2"/>
+                    <TextBlock Grid.Row="1" Classes="tag" Text="{Binding Row.Input}"/>
+                    <Button Grid.Row="2" Classes="tile" Content="{Binding Row.Strip.Name}" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).FocusLiveCommand}" CommandParameter="{Binding Row.Strip.Id}"/>
+                    <Grid Grid.Row="3" RowDefinitions="Auto,Auto" RowSpacing="6">
+                      <a:Knob Source="{Binding Pan}" IsVisible="{Binding Stereo}" Height="78" Bipolar="True"/>
+                      <ComboBox Grid.Row="1" ItemsSource="{Binding Send.Taps}" SelectedItem="{Binding Send.Tap}" HorizontalAlignment="Stretch"/>
+                    </Grid>
+                    <a:Fader Grid.Row="4" Value="{Binding Send.Level.Value}" MeterIndex="{Binding Row.Strip.MeterIndex}" Meters="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).LiveMeters}"/>
+                    <TextBlock Grid.Row="5" Classes="mono" Text="{Binding Send.Level.Text}" HorizontalAlignment="Center"/>
+                    <UniformGrid Grid.Row="6" Rows="1">
+                      <Button Classes="small" Classes.cut="{Binding !Send.On.Value}" HorizontalAlignment="Stretch" Command="{Binding ToggleMuteCommand}" Content="Mute" ToolTip.Tip="Mute this send only"/>
+                      <Button Classes="small" Classes.listen="{Binding Row.Strip.Solo}" Command="{Binding Row.Strip.ToggleSoloCommand}" Content="Solo" ToolTip.Tip="Audition source on the desk solo bus"/>
+                    </UniformGrid>
+                  </Grid>
+                </Border>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <Border Grid.Column="1" Classes="module">
+            <Grid RowDefinitions="Auto,*,Auto,Auto,Auto,Auto" RowSpacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="tag" Text="GROUP EQ   /   RTA" Foreground="#9DD5FF" VerticalAlignment="Center"/>
+                <ToggleButton Grid.Column="1" Classes="pill" Content="EQ" IsChecked="{Binding Ch.EqOn.Value}"/>
+              </Grid>
+              <a:EqCurve Grid.Row="1" Settings="{Binding SelectedFilters}" Spectrum="{Binding Spectrum}" Editor="{Binding}" SelectedBand="{Binding SelectedBand}"/>
+              <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+                <TextBlock Classes="tag" Text="BUS COMPRESSOR" Foreground="#F8B787" VerticalAlignment="Center"/>
+                <ToggleButton Grid.Column="1" Classes="pill" Content="IN" IsChecked="{Binding Ch.CompOn.Value}"/>
+              </Grid>
+              <StackPanel Grid.Row="3" Spacing="5">
+                  <a:DynamicsGraph Height="106" IsOn="{Binding Ch.CompOn.Value}" Threshold="{Binding Ch.CompThreshold.Value}" Ratio="{Binding Ch.CompRatio.Value}" Knee="{Binding Ch.CompKnee.Value}" Makeup="{Binding CompMakeupNow}" InputDb="{Binding SelectedIn}"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <a:BarMeter Height="6" Minimum="0" Maximum="24" Value="{Binding SelectedComp}" Fill="#FF9669" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Classes="mono small" Text="{Binding SelectedComp, StringFormat='GR {0:0.0} dB'}"/>
+                  </Grid>
+              </StackPanel>
+              <UniformGrid Grid.Row="4" Rows="1" Height="80">
+                <a:Knob Source="{Binding Ch.CompThreshold}"/><a:Knob Source="{Binding Ch.CompRatio}"/>
+                <a:Knob Source="{Binding Ch.CompMix}"/>
+              </UniformGrid>
+              <Button Grid.Row="5" Classes="tile" HorizontalAlignment="Stretch" Command="{Binding RackSectionCommand}" CommandParameter="1" ToolTip.Tip="Edit group inserts">
+                <TextBlock Text="{Binding ActiveLive.Chain}" TextTrimming="CharacterEllipsis"/>
+              </Button>
+            </Grid>
+          </Border>
+          </Grid>
+        </Panel>
+        <Border Grid.Column="2" Classes="module">
+          <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="8">
+            <TextBlock Classes="tag" Text="RETURN" HorizontalAlignment="Center"/>
+            <a:Fader Grid.Row="1" Value="{Binding ActiveLive.Level.Value}" Meters="{Binding LiveMeters}" MeterIndex="{Binding ActiveLive.Strip.MeterIndex}" MeterIndexR="{Binding ActiveLive.Strip.MeterIndexR}"/>
+            <TextBlock Grid.Row="2" Classes="mono small" HorizontalAlignment="Center" Text="{Binding ActiveLive.Level.Text}"/>
+            <TextBlock Grid.Row="3" IsVisible="{Binding ActiveLive.Clipped}" Text="CLIP" Foreground="#FF647B" HorizontalAlignment="Center"/>
+            <Button Grid.Row="4" Classes="small" Classes.cut="{Binding ActiveLive.Strip.Mute}" Command="{Binding ActiveLive.Strip.ToggleMuteCommand}" Content="Mute" HorizontalAlignment="Stretch"/>
           </Grid>
         </Border>
       </Grid>
-      <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-        <ItemsControl ItemsSource="{Binding LiveMembers}">
-          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SliderParam"><a:Knob Source="{Binding}" Width="100" /></DataTemplate></ItemsControl.ItemTemplate>
+      <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6">
+        <TextBlock Classes="tag" VerticalAlignment="Center" Text="ASSIGN USER KEY"/>
+        <ItemsControl ItemsSource="{Binding RackKeys}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:Int32">
+            <Button Classes="small" Content="{Binding}" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).BindRackKeyCommand}" CommandParameter="{Binding}"/>
+          </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="muted small" VerticalAlignment="Center" Text="0 clears the assignment"/>
+      </StackPanel>
+    </Grid>
+    <DockPanel Grid.Row="2">
+      <Button DockPanel.Dock="Right" Classes="ghost small" Command="{Binding ResetRackPeaksCommand}" Content="Clear clips"/>
+      <TextBlock DockPanel.Dock="Left" Classes="tag" Text="USER KEYS" VerticalAlignment="Center" Margin="8,0,12,0"/>
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding QuickRacks}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="5"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:LiveStrip">
+            <Button Classes="small" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).FocusLiveCommand}" CommandParameter="{Binding Strip.Id}">
+              <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="mono small" Foreground="{Binding Strip.Colour}" Text="{Binding Key}"/><TextBlock Classes="small" Text="{Binding Strip.Name}"/></StackPanel>
+            </Button>
+          </DataTemplate></ItemsControl.ItemTemplate>
         </ItemsControl>
       </ScrollViewer>
-    </Grid>
-    <TextBlock Grid.Row="2" Classes="muted small" TextWrapping="Wrap" Text="USB audio only  ·  Patch the X32 card sends from physical inputs and select the card returns on the desk. Check for loops and duplicate dry paths. Insert bypass requires a running engine." />
+    </DockPanel>
   </Grid>
 </UserControl>

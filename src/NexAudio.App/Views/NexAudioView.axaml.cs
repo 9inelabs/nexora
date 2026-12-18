@@ -61,11 +61,13 @@ public partial class NexAudioView : UserControl
         }
         Control page = what switch
         {
+            "rack" => new LiveRackPage(),
+            "inserts" => new RackEditor(),
             "routing" => new RoutingPage(),
             "channel" => new ChannelPage(),
             _ => new BridgePage(),
         };
-        var title = what switch { "routing" => "Routing", "channel" => "Channel", _ => "Meter bridge" };
+        var title = what switch { "rack" => "Live Rack", "inserts" => "Selected strip · inserts", "routing" => "Routing", "channel" => "Channel", _ => "Meter bridge" };
         var w = new Window
         {
             Title = $"NEX-Audio · {title}",
@@ -78,6 +80,14 @@ public partial class NexAudioView : UserControl
             Background = this.TryFindResource("Ground", out var g) && g is Avalonia.Media.IBrush b ? b : null,
             Icon = (TopLevel.GetTopLevel(this) as Window)?.Icon,
         };
+        if (what == "rack")
+        {
+            var owner = _vm;
+            owner.RackWindowOpen = true;
+            w.Closed += (_, _) => owner.RackWindowOpen = false;
+            w.MinWidth = 1000;
+            w.MinHeight = 580;
+        }
         PlaceOnOtherScreen(w);
         w.Closed += (_, _) => _windows.Remove(what);
         _windows[what] = w;

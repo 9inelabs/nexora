@@ -433,6 +433,8 @@ public sealed class Strip
     public int AltInput { get; set; }
     /// <summary>Null for desk strips, zero for a rack group, otherwise a dedicated USB input.</summary>
     public int? LiveInput { get; set; }
+    public RackLayout? Layout { get; set; }
+    public RackComparison? Comparison { get; set; }
     public bool InsertsBypassed { get; set; }
     /// <summary>Channels: listening to the alternate input. The channel's processing stays as it is.</summary>
     public bool UseAlt { get; set; }
@@ -545,6 +547,7 @@ public sealed class Strip
     public Strip Clone() => new()
     {
         Id = Id, Kind = Kind, Name = Name, Colour = Colour, Icon = Icon, Stereo = Stereo, Trim = Trim, Invert = Invert, DelayMs = DelayMs,
+        Layout = Layout, Comparison = Comparison?.Copy(),
         Input = Input, LiveInput = LiveInput, InsertsBypassed = InsertsBypassed, AltInput = AltInput, UseAlt = UseAlt, DirectTap = DirectTap,
         Hpf = Hpf.Clone(), Lpf = Lpf.Clone(), Drive = Drive.Clone(), Eq = Eq.Clone(), DynEq = DynEq.Clone(), Trigger = Trigger.Clone(), Gate = Gate.Clone(), Comp = Comp.Clone(),
         Order = Order, Rack = Rack.Select(r => r.Clone()).ToList(), SourceChannel = SourceChannel, SourceTap = SourceTap, Pan = Pan, Fader = Fader, Mute = Mute, HardMute = HardMute, Solo = Solo, SoloSafe = SoloSafe, Linked = Linked, ToMain = ToMain, ToMono = ToMono, MonoLevel = MonoLevel, ToCentre = ToCentre, SendsFrom = SendsFrom,

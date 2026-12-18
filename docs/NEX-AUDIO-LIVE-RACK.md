@@ -1,6 +1,6 @@
 # NEX-Audio Live Rack
 
-## First build
+## Signal flow
 
 Live Rack is a desk tab. Start with any of the 32 USB input numbers. Each input has one independent processing rack that can feed several groups and returns. The mixer channel with the same number keeps its own source, processing and fader. A rack name is local to NEX-Audio. Renaming it leaves the physical console and all patch assignments alone.
 
@@ -10,11 +10,26 @@ Racks and groups share a pool of 64 additional mix strips. They appear in the de
 
 1. Save the show and a console-only fallback. During rehearsal, lower the PA and monitor sends. Check USB device, driver, sample rate and card channel count.
 2. On the X32 send the **physical** local or stagebox sources to the card. Keep the processed returns out of their own sends. The software cannot see an external feedback loop.
-3. Open **Live Rack**. Choose **Custom Patch** for one input, **Auto Patch** for matching numbers, or **Rack Group** to sum a selection. Choose the return, review the changes and apply. For stereo the next consecutive output carries the right side. A patch can replace off or matching straight-through returns. Free other occupied returns explicitly in Outputs. Output trim, delay, mute, filters and limiting still apply.
-4. Select a strip, edit its name and press **Rename**. Use **Edit inserts** for built-in processors and scanned VST3s. Use **EQ and dynamics** for the existing Channel controls. Change return lets you move the output or add a second destination. A move turns the old rack returns off.
+3. Open **Live Rack → USB patch**. Choose **Custom Patch** for one input, **Auto Patch** for matching numbers, or **Rack Group** to sum a selection. Choose the return, review the changes and apply. For stereo the next consecutive output carries the right side. A patch can replace off or matching straight-through returns. Free other occupied returns explicitly in Outputs. Output trim, delay, mute, filters and limiting still apply.
+4. Select a strip, edit its name and press **Rename**. Use **Inserts** for built-in processors and scanned VST3s. Use **Channel strip** for the existing Channel controls. Change return lets you move the output or add a second destination. A move turns the old rack returns off.
 5. On the X32 assign the chosen card returns to the desired console strips. For example, feed USB 23 to a rack returning on 24 and select Card 24 on X32 strip 24. Verify the level with headphones before opening the PA. Keep the dry source out of the same mix unless the parallel path is intentional.
 
+## Phase 2 workspace
+
+- Use **Navigator** to find racks by name, USB number, folder or insert. Star favourites and choose the star filter to see them together. **All racks** clears the filters. **Compact** switches to rows.
+- Tick one or more racks to set colours, icons or a folder. Enter a folder name and press **File**. An empty name removes the folder assignment. Selection survives filtering, so check the count before applying a batch change.
+- Drag the USB or group header onto another strip to reorder the view. Dragging a selected header moves the selection. The desk routing order and USB assignments stay fixed.
+- Open a rack and assign a user key from 1 to 8. Assigning a key moves it from its previous rack. Choose 0 to clear. Save the project to keep the assignments, folders, colours, favourites and strip order.
+- **Channel strip** shows the live spectrum, EQ, gate, compression, sidechain and input and return levels. Drag EQ points and scroll to adjust bandwidth. Click an insert thumbnail to edit that processor. **Float inserts** opens the existing editor following the desk selection. Vendor editors use the existing native host.
+- **A → B** starts B as a copy of A. Adjust EQ, compression or gate, then choose **B → A** to compare. The alternate settings stay with the project. Faders, sends, inserts and returns stay in place.
+- **Pop out** opens Live Rack in a separate window that shares the desk selection. Use **Full screen** to toggle the window size. **Clear clips** resets held rack clip indicators.
+
 ## Groups
+
+Tick inputs and choose **Group inputs** to prepare a new group. Drag an input header onto an existing group name to preview adding it. Check the membership and apply the patch. Clicking the member list isolates the group and its inputs in the overview. Click again to show all racks.
+
+In **Group mixer**, set each member’s send level and tap point. Stereo groups also provide pan. **Mute** here switches only that send off. **Solo** auditions the source on the desk solo bus. Member meters show source levels. Use the group input and return meters to check the combined signal. The group EQ, compressor and insert chain process the sum.
+
 
 - **Group only** releases members' processed rack returns. Raw pass-throughs and other groups remain available.
 - **Group + direct** also assigns the matching processed returns for each member.
@@ -26,17 +41,17 @@ Racks and groups share a pool of 64 additional mix strips. They appear in the de
 
 ## Remaining work from the approved design
 
-1. Expand the shared editor with inline channel processing, drag-and-drop, preset and workspace management. Add a rack-specific matrix and Wire View for splits, sums, parallel paths, sidechains and nested groups.
+1. Extend plug-in management, presets and workspace recall. Add a rack-specific matrix and Wire View for splits, sums, parallel paths, sidechains and nested groups.
 2. Add guided console setup with network verification, route backup and recovery. Test conflict handling, failure recovery, Live Lock, latency and sustained operation under realistic plug-in loads.
 3. Extend existing snapshots, recall filters, cues, tap tempo and show automation. Add controller maps, macros, MIDI learn, OSC and timecode.
 4. Extend tablet controls, virtual soundcheck, offline preparation, dry and processed recording and hybrid workflows. Validate dual-machine switching with independent audio paths before offering redundancy.
 
 ## Verification
 
-Run `dotnet test tests/Nexora.Tests --filter FullyQualifiedName~LiveRackTests` on .NET 10. The simulated audio tests cover routing, summing, serial processing, bypass, conflicting outputs and project round trips. They do not measure the USB device, verify vendor plug-ins or establish real-time capacity.
+Run `dotnet test tests/Nexora.Tests --filter 'FullyQualifiedName~LiveRackTests|FullyQualifiedName~RackWorkspaceTests'` on .NET 10. The simulated audio tests cover routing, summing, serial processing, bypass, conflicting outputs and project round trips. They do not measure the USB device, verify vendor plug-ins or establish real-time capacity.
 
 ## UI checks
 
-These are application renders at 1366 × 768 with a simulated project and no device attached. The names are editable examples.
+These are application renders at 1720 × 970 and 1366 × 768 with simulated project data, levels and spectrum and no device attached. The names are editable examples.
 
-[Overview](../screenshots/nex-audio-live-rack/overview.png) · [Insert editor](../screenshots/nex-audio-live-rack/edit.png) · [Group controls](../screenshots/nex-audio-live-rack/group.png) · [Edit group membership](../screenshots/nex-audio-live-rack/members.png)
+[Overview](../screenshots/nex-audio-live-rack/overview.png) · [Insert editor](../screenshots/nex-audio-live-rack/edit.png) · [Group controls](../screenshots/nex-audio-live-rack/group.png) · [Edit group membership](../screenshots/nex-audio-live-rack/members.png) · [Channel strip](../screenshots/nex-audio-live-rack/tone.png) · [Laptop](../screenshots/nex-audio-live-rack/laptop.png) · [Compact](../screenshots/nex-audio-live-rack/compact.png)
