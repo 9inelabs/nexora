@@ -72,6 +72,7 @@ public sealed partial class NexAudioViewModel
     private void LoadPrefs()
     {
         _prefs = UserPrefs.Load(UserKey);
+        RefreshLibrary();
         _textScale = TextScales.FirstOrDefault(c => c.Value == _prefs.TextScale.ToString("0.##", CultureInfo.InvariantCulture)) ?? TextScales[DefaultScale];
         _density = Densities.FirstOrDefault(c => c.Value == _prefs.Density) ?? Densities[1];
         _highContrast = _prefs.HighContrast;

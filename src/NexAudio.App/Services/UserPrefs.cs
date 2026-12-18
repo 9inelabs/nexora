@@ -18,6 +18,8 @@ public sealed record UserPrefs
     public const int MaxBanks = 8;
     public const int MaxBankStrips = 24;
 
+    public List<string> FavouriteEffects { get; init; } = [];
+    public List<string> RecentEffects { get; init; } = [];
     public List<UserBank> Banks { get; init; } = [];
     public UtilityTarget?[] Utility { get; init; } = [null, null];
     /// <summary>How big the whole desk is drawn: 0.7, 0.8, 0.9 (usual), 1, 1.15 or 1.3.</summary>
@@ -78,6 +80,8 @@ public sealed record UserPrefs
             Banks = (Banks ?? []).Where(b => b is not null).Take(MaxBanks)
                 .Select(b => new UserBank(string.IsNullOrWhiteSpace(b.Name) ? "My bank" : b.Name.Trim()[..Math.Min(b.Name.Trim().Length, 20)],
                     (b.Strips ?? []).Distinct().Take(MaxBankStrips).ToList())).ToList(),
+            FavouriteEffects = (FavouriteEffects ?? []).Distinct().ToList(),
+            RecentEffects = (RecentEffects ?? []).Distinct().Take(12).ToList(),
             Utility = u,
             TextScale = Sizes.MinBy(x => Math.Abs(x - (SizeVersion is null or < 2 && TextScale <= 1.05 ? 0.9 : TextScale))),
             SizeVersion = 2,

@@ -60,7 +60,7 @@
             <a:Knob Source="{Binding Ch.GateThreshold}"/><a:Knob Source="{Binding Ch.GateRelease}"/>
           </UniformGrid>
         </StackPanel>
-        <Button Grid.Row="3" Classes="small" HorizontalAlignment="Stretch" Content="+ Add plug-in" Command="{Binding RackSectionCommand}" CommandParameter="1"/>
+        <Button Grid.Row="3" Classes="small" HorizontalAlignment="Stretch" Content="+ Add plug-in" Command="{Binding RackSectionCommand}" CommandParameter="3"/>
       </Grid>
     </Border>
     <Border Grid.Column="1" Classes="module">

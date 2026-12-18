@@ -1,0 +1,139 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NexAudio.App.ViewModels"
+             xmlns:a="using:NexAudio.App.Controls"
+             x:Class="NexAudio.App.Views.NexAudio.RackBrowser" x:DataType="vm:NexAudioViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.category">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="7,7"/>
+      <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <Style Selector="ListBox.library ListBoxItem">
+      <Setter Property="Padding" Value="9,8"/>
+      <Setter Property="Margin" Value="0,1"/>
+      <Setter Property="CornerRadius" Value="4"/>
+      <Setter Property="Background" Value="#191C20"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="ListBox.library ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, Button.category.current /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Color="#FFDC8B" Offset="0"/><GradientStop Color="#D6A54D" Offset="1"/>
+        </LinearGradientBrush>
+      </Setter>
+      <Setter Property="Foreground" Value="#13110F"/>
+    </Style>
+    <Style Selector="ListBox.library ListBoxItem:selected TextBlock, Button.category.current TextBlock">
+      <Setter Property="Foreground" Value="#13110F"/>
+    </Style>
+    <Style Selector="TextBlock.meta">
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Foreground" Value="#AFBCC9"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="ListBox.library ListBoxItem:selected TextBlock.meta">
+      <Setter Property="Foreground" Value="#201A10"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid ColumnDefinitions="1.15*,2.35*,2.15*" RowDefinitions="*,Auto" ColumnSpacing="7" RowSpacing="7">
+    <Border Classes="module">
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9">
+        <TextBlock Classes="tag" Text="CATEGORIES" Margin="8,6"/>
+        <ScrollViewer Grid.Row="1">
+          <ItemsControl ItemsSource="{Binding LibraryCategories}">
+            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:RackCategory">
+              <Button Classes="category" Classes.current="{Binding Current}" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).PickCategoryCommand}" CommandParameter="{Binding Name}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <TextBlock FontSize="13" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Grid.Column="1" Classes="mono" FontSize="11" Text="{Binding Count}" VerticalAlignment="Center"/>
+                </Grid>
+              </Button>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <Button Grid.Row="2" Classes="small" HorizontalAlignment="Stretch" Content="Scan VST3" IsEnabled="{Binding !DeskStatus.Scanning}" Command="{Binding ScanPluginsCommand}"/>
+      </Grid>
+    </Border>
+    <Border Grid.Column="1" Classes="module">
+      <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBox Text="{Binding LibrarySearch}" Watermark="Search plug-ins, manufacturer or category"/>
+          <TextBlock Grid.Column="1" Classes="mono small" VerticalAlignment="Center" Foreground="#69D6FF" Text="{Binding LibraryResults.Count, StringFormat='{}{0} found'}"/>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="25,1.4*,*,60" Margin="10,4,10,0">
+          <TextBlock Classes="tag" Text="★" Foreground="#FFCF6B"/>
+          <TextBlock Classes="tag" Grid.Column="1" Text="NAME"/>
+          <TextBlock Classes="tag" Grid.Column="2" Text="VENDOR"/>
+          <TextBlock Classes="tag" Grid.Column="3" Text="TYPE"/>
+        </Grid>
+        <ListBox Grid.Row="2" Classes="library" ItemsSource="{Binding LibraryResults}" SelectedItem="{Binding LibrarySelection, Mode=TwoWay}" Background="Transparent" Padding="0" BorderThickness="0">
+          <ListBox.ItemTemplate><DataTemplate x:DataType="vm:LibraryEntry">
+            <Grid ColumnDefinitions="25,1.4*,*,60" ToolTip.Tip="{Binding Name}">
+              <TextBlock Text="★" IsVisible="{Binding Favourite}"/>
+              <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,5,0"/>
+              <TextBlock Grid.Column="2" Text="{Binding Vendor}" Classes="meta" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Grid.Column="3" Text="{Binding Format}" Classes="meta"/>
+            </Grid>
+          </DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Grid.Row="2" Classes="muted" Text="No matches in this category" IsVisible="{Binding NoLibraryResults}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="3" Classes="meta" Text="{Binding LibraryScanText}" TextWrapping="Wrap" MaxLines="2"/>
+      </Grid>
+    </Border>
+    <Border Grid.Column="2" Classes="module" Padding="15">
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12" IsVisible="{Binding !NoLibraryResults}">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="5">
+            <TextBlock FontWeight="Bold" FontSize="19" Text="{Binding LibrarySelection.Name}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Classes="meta" Text="{Binding LibrarySelection.Vendor}" HorizontalAlignment="Left"/>
+          </StackPanel>
+          <Button Grid.Column="1" Classes="ghost" FontSize="24" Foreground="#FFCC58" Content="{Binding LibrarySelection.Star}" Command="{Binding StarEffectCommand}" ToolTip.Tip="Toggle favourite"/>
+        </Grid>
+        <ScrollViewer Grid.Row="1">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="tag" Foreground="#60D7FF" Text="{Binding LibrarySelection.Detail}" TextWrapping="Wrap"/>
+            <a:EffectGraph Height="173" a:Paint.Tint="#F4C766" Item="{Binding LibrarySelection.Preview}" IsVisible="{Binding LibrarySelection.Preview, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+            <TextBlock Text="{Binding LibrarySelection.Description}" TextWrapping="Wrap" FontSize="13" LineHeight="20"/>
+            <TextBlock Classes="meta" Text="{Binding LibrarySelection.Location}" TextWrapping="Wrap" IsVisible="{Binding LibrarySelection.Choice.Plugin, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+            <ItemsControl ItemsSource="{Binding LibrarySelection.Defaults}">
+              <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:Choice">
+                <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                  <TextBlock Classes="meta" Text="{Binding Label}"/>
+                  <TextBlock Grid.Column="1" Classes="mono small" Foreground="#A1D9EF" Text="{Binding Value}"/>
+                </Grid>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Spacing="7">
+          <TextBlock Classes="meta" Text="{Binding Rack.Count, StringFormat='{}{0} / 8 inserts in use'}"/>
+          <StackPanel IsVisible="{Binding !ReviewingLibrary}" Spacing="6">
+            <Button HorizontalAlignment="Stretch" Classes="primary" Content="{Binding AppendLabel}" Command="{Binding LibraryActionCommand}" CommandParameter="append" IsEnabled="{Binding CanAppend}"/>
+            <UniformGrid Rows="1">
+              <Button HorizontalAlignment="Stretch" Classes="small" Content="{Binding ReplaceLabel}" MaxWidth="250" Command="{Binding LibraryActionCommand}" CommandParameter="replace" IsVisible="{Binding CanReplace}"/>
+              <Button HorizontalAlignment="Stretch" Classes="small" Content="Replace chain…" Command="{Binding LibraryActionCommand}" CommandParameter="recall" IsVisible="{Binding LibrarySelection.IsPreset}"/>
+            </UniformGrid>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ReviewingLibrary}" Spacing="6">
+            <TextBlock Text="{Binding ReviewAction}" Foreground="#FFD27B" TextWrapping="Wrap"/>
+            <UniformGrid Rows="1">
+              <Button Classes="small" Content="Cancel" Command="{Binding ResetLibraryReviewCommand}"/>
+              <Button Classes="primary small" Content="Confirm replacement" Command="{Binding LibraryActionCommand}" CommandParameter="confirm"/>
+            </UniformGrid>
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Grid.ColumnSpan="3" Classes="module">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="9">
+        <TextBlock Classes="tag" Text="SAVE PRESET"/>
+        <TextBox Grid.Column="1" MaxLength="40" Text="{Binding RackPresetName}" Watermark="Preset name"/>
+        <Button Grid.Column="2" Classes="small" IsVisible="{Binding !SelectedSlotEmpty}" Content="{Binding SelectedRackView.Name, StringFormat='Save {0}'}" Command="{Binding LibraryActionCommand}" CommandParameter="saveInsert"/>
+        <Button Grid.Column="3" Classes="small" Content="Save entire chain" Command="{Binding LibraryActionCommand}" CommandParameter="saveChain"/>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

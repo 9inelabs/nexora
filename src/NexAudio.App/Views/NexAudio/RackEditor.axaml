@@ -23,14 +23,48 @@
     <Style Selector="Button.sect.current /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{StaticResource Surface3}" />
     </Style>
+    <Style Selector="Grid.liveChain Border.card">
+      <Setter Property="Background" Value="#111418"/>
+      <Setter Property="BorderBrush" Value="#41464D"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="Grid.liveChain Button.sect">
+      <Setter Property="Background" Value="#1D2025"/>
+      <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <Style Selector="Grid.liveChain Button.sect.current /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#E7BF72"/>
+      <Setter Property="BorderBrush" Value="#FFDC94"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="Grid.liveChain Button.sect.current">
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="Grid.liveChain TextBlock.faint">
+      <Setter Property="Foreground" Value="#ADB7C2"/>
+    </Style>
+    <Style Selector="Grid.liveChain Button.sect.current StackPanel TextBlock">
+      <Setter Property="Foreground" Value="#141414"/>
+    </Style>
+    <Style Selector="Grid.liveChain Button.sect.current StackPanel TextBlock.faint">
+      <Setter Property="Foreground" Value="#473621"/>
+    </Style>
   </UserControl.Styles>
-        <Grid a:Paint.Tint="{StaticResource FxTone}" ColumnDefinitions="260,12,*">
+        <Grid Classes.liveChain="{Binding LiveEditing}" a:Paint.Tint="{StaticResource FxTone}" ColumnDefinitions="246,8,*">
           <Border Classes="card" Padding="10">
             <Grid RowDefinitions="Auto,8,*,8,Auto">
-              <TextBlock Classes="eyebrow" Margin="6,2" Text="EFFECTS RACK" />
+              <DockPanel Margin="6,2">
+                <TextBlock DockPanel.Dock="Right" Classes="mono small" Foreground="#6CD6FF" Text="{Binding Rack.Count, StringFormat='{}{0} / 8'}"/>
+                <TextBlock Classes="eyebrow" Text="INSERT CHAIN"/>
+              </DockPanel>
               <ScrollViewer Grid.Row="2"><ItemsControl ItemsSource="{Binding Slots}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:RackSlotView">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                    <Border Grid.Column="2" IsVisible="{Binding !IsEmpty}" Background="Transparent" Padding="3" Cursor="SizeAll" ToolTip.Tip="Drag to reorder inserts" PointerPressed="BeginMove" PointerReleased="FinishMove">
+                      <TextBlock Text="≡" Foreground="#ADB6C0" VerticalAlignment="Center" FontSize="17"/>
+                    </Border>
                     <Button Classes="sect" Classes.current="{Binding IsSelected}" Command="{Binding SelectCommand}">
                       <Grid ColumnDefinitions="26,*,Auto" Margin="8,8,10,8">
                         <Border Width="20" Height="20" CornerRadius="5" Background="{StaticResource Surface3}">
@@ -40,23 +74,40 @@
                           <TextBlock FontWeight="SemiBold" FontSize="13" Text="{Binding Name}" Classes.faint="{Binding IsEmpty}" TextTrimming="CharacterEllipsis" />
                           <TextBlock Classes="faint" FontSize="10.5" Text="{Binding Detail}" />
                         </StackPanel>
-                        <Border Grid.Column="2" Classes="ind" IsVisible="{Binding IsBypassed}"><TextBlock Text="BYPASS" /></Border>
                       </Grid>
                     </Button>
+                    <Button Grid.Column="1" Classes="small" IsVisible="{Binding !IsEmpty}" Command="{Binding ToggleInsertCommand}" Width="37" Padding="2" ToolTip.Tip="Toggle insert bypass">
+                      <Panel>
+                        <TextBlock Text="IN" Foreground="#56E6BA" IsVisible="{Binding IsActive}" FontSize="10" FontWeight="Bold"/>
+                        <TextBlock Text="OUT" Foreground="#FFB577" IsVisible="{Binding IsBypassed}" FontSize="10" FontWeight="Bold"/>
+                      </Panel>
+                    </Button>
+                    </Grid>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl></ScrollViewer>
-              <Grid Grid.Row="4" ColumnDefinitions="*,6,Auto">
+              <Button Grid.Row="4" IsVisible="{Binding LiveEditing}" Classes="primary" HorizontalAlignment="Stretch" Command="{Binding RackSectionCommand}" CommandParameter="3" Content="+ Add plug-in"/>
+              <Grid Grid.Row="4" IsVisible="{Binding !LiveEditing}" ColumnDefinitions="*,6,Auto">
                 <ComboBox ItemsSource="{Binding AddChoices}" SelectedItem="{Binding AddChoice}" HorizontalAlignment="Stretch" FontSize="12" />
                 <Button Grid.Column="2" Classes="primary" Command="{Binding AddEffectHereCommand}" Content="Add" />
               </Grid>
             </Grid>
           </Border>
-          <Panel Grid.Column="2">
+          <DockPanel Grid.Column="2">
+            <Border DockPanel.Dock="Top" Classes="card" Padding="9,6" Margin="0,0,0,6" IsVisible="{Binding LiveEditing}">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                  <Button Classes="small" Content="{Binding InsertCompareLabel, StringFormat='Insert  {0}'}" ToolTip.Tip="Compare settings for this insert. Switching VST3 settings reloads the instance and can interrupt sound." IsEnabled="{Binding !SelectedSlotEmpty}" Command="{Binding LibraryActionCommand}" CommandParameter="compare"/>
+                  <Button Classes="small" Content="Duplicate" IsVisible="{Binding !SelectedSlotEmpty}" IsEnabled="{Binding HasInsertSpace}" Command="{Binding LibraryActionCommand}" CommandParameter="duplicate"/>
+                  <Button Classes="small" Content="Presets" Command="{Binding OpenRackPresetsCommand}"/>
+                </StackPanel>
+                <TextBlock Classes="sectitle" VerticalAlignment="Center" Text="{Binding SelectedTitle, StringFormat='{}{0}   ·   Chain editor'}" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+            </Border>
             <Border Classes="card" Padding="28" IsVisible="{Binding SelectedSlotEmpty}" VerticalAlignment="Top">
               <StackPanel Spacing="10" MaxWidth="520" HorizontalAlignment="Left">
                 <TextBlock Classes="sectitle" Text="This place in the rack is empty" />
-                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Pick an effect at the bottom of the rack and press Add. NEX-Audio's own colour strip, effects-rack dynamic EQ and multiband, EQ and gate nodes, reverbs, delay, chorus, de-esser, pitch correction, pitch shifter, enhancer and dynamics are there, and any VST3 plugins found on the Plugins tab." />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Use the controls below the chain to add an effect. New inserts are placed after the last occupied slot." />
               </StackPanel>
             </Border>
             <ScrollViewer IsVisible="{Binding !SelectedSlotEmpty}" VerticalScrollBarVisibility="Auto">
@@ -78,12 +129,18 @@
                       <ToggleButton Classes="pill" IsChecked="{Binding Bypass.Value}" Content="Bypass" />
                     </StackPanel>
                   </Grid>
-                  <a:EffectGraph Height="230" Item="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).SelectedEffect}" IsVisible="{Binding !IsPlugin}" />
-                  <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsPlugin}">
-                    <Button Classes="primary" Command="{Binding OpenEditorCommand}" Content="Open plugin window" />
-                    <Button Command="{Binding RetryCommand}" Content="Restart plugin" />
-                    <TextBlock Classes="small" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Text="{Binding Status}" TextWrapping="Wrap" />
-                  </StackPanel>
+                  <a:EffectGraph Height="210" a:Paint.Tint="#EFC365" Item="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).SelectedEffect}" IsVisible="{Binding !IsPlugin}" />
+                  <Border Background="#0B0F13" CornerRadius="6" Padding="18" IsVisible="{Binding IsPlugin}">
+                    <StackPanel Spacing="10">
+                      <TextBlock FontSize="16" FontWeight="SemiBold" Foreground="#69D6FF" Text="{Binding Vendor, StringFormat='VST3   /   {0}'}"/>
+                      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{StaticResource Accent}"/>
+                      <TextBlock Text="{Binding PluginPath}" Classes="small muted" TextWrapping="Wrap"/>
+                      <WrapPanel Orientation="Horizontal">
+                        <Button Classes="primary" Command="{Binding OpenEditorCommand}" IsEnabled="{Binding EditorAvailable}" Content="Open plug-in window" Margin="0,0,8,0"/>
+                        <Button Command="{Binding RetryCommand}" Content="Restart plug-in"/>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
                   <ItemsControl ItemsSource="{Binding Choices}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
@@ -111,7 +168,7 @@
                 </StackPanel>
               </Border>
             </ScrollViewer>
-          </Panel>
+          </DockPanel>
         </Grid>
 
 </UserControl>

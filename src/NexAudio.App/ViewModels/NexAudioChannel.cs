@@ -171,6 +171,10 @@ public sealed partial class RackSlotView(int index, NexAudioViewModel owner) : O
     partial void OnIsEmptyChanged(bool value) => OnPropertyChanged(nameof(IsActive));
 
     [RelayCommand] private void Select() => owner.SelectRackSlot(Index);
+    [RelayCommand] private void ToggleInsert()
+    {
+        if (ItemId != null) owner.Rack.FirstOrDefault(r => r.Id == ItemId)?.SwitchInsertCommand.Execute(null);
+    }
 
     /// <summary>From the home page: opens the Effects page on this place.</summary>
     [RelayCommand]

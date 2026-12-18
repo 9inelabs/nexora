@@ -292,7 +292,7 @@ public sealed class PluginProcessor : Processor, IDisposable
     }
 
     /// <summary>Asks the plugin for its settings, so they can be saved with the scene.</summary>
-    public async Task<(string? Component, string? Controller)> GetStateAsync(TimeSpan timeout)
+    public async Task<(string? Component, string? Controller)> GetStateAsync(TimeSpan timeout, bool requireReply = false)
     {
         if (_host is null || Status != "running") return (_plugin.State, _plugin.ControllerState);
         var id = Interlocked.Increment(ref _stateId);
@@ -301,7 +301,11 @@ public sealed class PluginProcessor : Processor, IDisposable
         _host.Send(new JsonObject { ["cmd"] = "state", ["id"] = id }.ToJsonString());
         var done = await Task.WhenAny(tcs.Task, Task.Delay(timeout)).ConfigureAwait(false);
         lock (_stateWaits) _stateWaits.Remove(id);
-        if (done != tcs.Task) return (_plugin.State, _plugin.ControllerState);
+        if (done != tcs.Task)
+        {
+            if (requireReply) throw new InvalidOperationException($"No settings received from {_plugin.Name}. Try again.");
+            return (_plugin.State, _plugin.ControllerState);
+        }
         var st = tcs.Task.Result;
         _plugin = _plugin with { State = st.Item1, ControllerState = st.Item2 };
         return st;

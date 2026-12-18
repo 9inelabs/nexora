@@ -448,6 +448,10 @@ public sealed class EngineServer : IDisposable
         if (await ShowCommand(desk, m, reply)) return;
         switch (m.Cmd)
         {
+            case "live.library":
+                await desk.EditRackAsync(m.Data?.Deserialize<RackLibraryEdit>(MixState.Json)
+                    ?? throw new InvalidOperationException("Select a rack first."));
+                break;
             case "live.workspace":
             {
                 var edit = m.Data?.Deserialize<WorkspaceEdit>(MixState.Json);

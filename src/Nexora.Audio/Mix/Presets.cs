@@ -13,12 +13,15 @@ public sealed class ChannelPreset
     public string Folder { get; set; } = "";
     public DateTime SavedUtc { get; set; }
     public Strip Sound { get; set; } = new();
+    public bool InsertsOnly { get; set; }
 }
 
 public sealed record PresetInfo(string Id, string Name, bool BuiltIn)
 {
     public string Folder { get; init; } = "";
     public DateTime SavedUtc { get; init; }
+
+    public string[] Inserts { get; init; } = [];
 
     /// <summary>True when every word of the search is in the name or the folder (any case).</summary>
     public bool Matches(string? search) =>
@@ -57,7 +60,7 @@ public sealed class PresetStore
             .ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    private static PresetInfo Info(ChannelPreset p) => new(p.Id, p.Name, p.BuiltIn) { Folder = p.Folder, SavedUtc = p.SavedUtc };
+    private static PresetInfo Info(ChannelPreset p) => new(p.Id, p.Name, p.BuiltIn) { Folder = p.Folder, SavedUtc = p.SavedUtc, Inserts = p.Sound.Rack.Select(Effects.NameOf).ToArray() };
 
     /// <summary>Every folder in use, built-in ones first.</summary>
     public IReadOnlyList<string> Folders() =>
@@ -86,11 +89,13 @@ public sealed class PresetStore
         }
     }
 
-    public ChannelPreset Save(string name, Strip from, string? folder = null)
+    public ChannelPreset Save(string name, Strip from, string? folder = null, bool insertsOnly = false)
     {
         var p = new ChannelPreset
         {
-            Name = string.IsNullOrWhiteSpace(name) ? "Preset" : name.Trim(), Sound = Sound(from), Folder = CleanFolder(folder), SavedUtc = DateTime.UtcNow,
+            Name = string.IsNullOrWhiteSpace(name) ? "Preset" : name.Trim(), Folder = CleanFolder(folder), SavedUtc = DateTime.UtcNow,
+            InsertsOnly = insertsOnly,
+            Sound = Sound(insertsOnly ? new Strip { Kind = from.Kind, Rack = from.Rack } : from),
         };
         if (p.Name.Length > 40) p.Name = p.Name[..40];
         Write(p);

@@ -764,7 +764,10 @@ public sealed partial class NexAudioViewModel
         {
             var s = _mix.Find(strip);
             var i = s?.Rack.FindIndex(r => r.Id == item) ?? -1;
-            args["index"] = (i + move).ToString(CultureInfo.InvariantCulture);
+            if (s == null || i < 0) return;
+            var dest = Math.Clamp(i + move, 0, s.Rack.Count - 1);
+            args["index"] = dest.ToString(CultureInfo.InvariantCulture);
+            if (SelectedId == strip) SelectedSlot = dest;
         }
         _ = Command(cmd, args);
         if (cmd == "plugin.editor" && IsRemoteDesk) Notice = $"The plugin's own window opens on {RemoteDeskName}'s screen. Its knobs on the Channel page work from here.";
@@ -775,9 +778,10 @@ public sealed partial class NexAudioViewModel
         foreach (var r in Rack.Where(r => r.IsPlugin))
         {
             var st = DeskStatus.PluginSlots.FirstOrDefault(p => p.RackId == r.Id);
+            r.EditorAvailable = st is { Status: "running", HasEditor: true };
             r.Status = st is null ? IsRunning ? "Starting…" : "Starts with the sound engine." : st.Status switch
             {
-                "running" => $"Running · adds {st.LatencySamples * 1000.0 / Math.Max(1, Status.SampleRate):0.0} ms (lined up)" + (st.Misses > 0 ? $" · {st.Misses} late blocks" : ""),
+                "running" => $"Running · adds {st.LatencySamples * 1000.0 / Math.Max(1, Status.SampleRate):0.0} ms (lined up)" + (!st.HasEditor ? " · no native editor" : "") + (st.Misses > 0 ? $" · {st.Misses} late blocks" : ""),
                 "failed" => st.Message ?? "Switched off after failing.",
                 "restarting" => "Stopped; starting it again. The sound goes through without it meanwhile.",
                 _ => "Starting…",
@@ -958,13 +962,14 @@ public sealed partial class NexAudioViewModel
             SnapshotRows.Clear();
             foreach (var s in d.Snapshots) SnapshotRows.Add(new SceneRow(s, true, s.Id == _currentSnapshot, this));
         }
-        var pk = string.Join("|", d.Plugins.Select(p => p.Path + p.ClassId));
+        var pk = string.Join("|", d.Plugins.Select(p => p.ToString()));
         if (pk != _pluginsKey)
         {
             _pluginsKey = pk;
             FoundPlugins.Clear();
             foreach (var p in d.Plugins) FoundPlugins.Add(p);
             BuildAddChoices();
+            RefreshLibrary();
         }
         var xk = string.Join("|", d.X32Scenes.Select(s => s.Number + s.Name));
         if (xk != _x32ScenesKey || X32SceneChoices.Count == 0)
@@ -990,7 +995,7 @@ public sealed partial class NexAudioViewModel
         foreach (var p in new[]
                  {
                      nameof(CurrentSceneText), nameof(FailsafeStateText), nameof(FailsafeDetail), nameof(HandedOver), nameof(NotHandedOver),
-                     nameof(DeskX32Text), nameof(LatencyMixText), nameof(ScanText), nameof(PluginCountText), nameof(StreamLinkText), nameof(SpeechFeedText), nameof(FadeRunning),
+                     nameof(DeskX32Text), nameof(LatencyMixText), nameof(ScanText), nameof(LibraryScanText), nameof(PluginCountText), nameof(StreamLinkText), nameof(SpeechFeedText), nameof(FadeRunning),
                  })
             OnPropertyChanged(p);
     }

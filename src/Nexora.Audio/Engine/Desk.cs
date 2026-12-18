@@ -449,6 +449,11 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
     {
         var p = _presets.Load(presetId);
         if (p is null) return false;
+        if (p.InsertsOnly)
+        {
+            if (parts is not ("" or "all") && !parts.Split(',').Contains("fx")) return false;
+            parts = "fx";
+        }
         return Change(m => MixParams.Paste(m, stripId, p.Sound, parts), $"preset \"{p.Name}\" on {stripId}");
     }
 

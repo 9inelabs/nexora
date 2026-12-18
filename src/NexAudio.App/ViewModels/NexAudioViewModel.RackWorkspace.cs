@@ -19,7 +19,7 @@ public sealed partial class LiveStrip : ObservableObject
     public string Input { get; }
     [ObservableProperty] private double _leftDb = -60;
     [ObservableProperty] private double _rightDb = -60;
-    public string FirstSlot => $"{Strip.Id}/0";
+    public string FirstSlot => $"{Strip.Id}/add";
     [ObservableProperty] private string _destination;
     public string Chain { get; }
     public bool Bypassed { get; }
@@ -103,6 +103,9 @@ public sealed partial class NexAudioViewModel
     public int[] RackKeys { get; } = [0,1,2,3,4,5,6,7,8];
     partial void OnInlinePageChanged(int value)
     {
+        OnPropertyChanged(nameof(ShowingLibrary));
+        ResetLibraryReview();
+        RefreshLibrary();
         OnPropertyChanged(nameof(ShowingTone));
         OnPropertyChanged(nameof(ShowingInserts));
         OnPropertyChanged(nameof(ShowingGroup));
@@ -132,6 +135,7 @@ public sealed partial class NexAudioViewModel
 
     private void SyncWorkspace()
     {
+        ResetLibraryReview();
         if (ActiveLive != null) foreach (var insert in Rack) insert.RefreshPreview();
         foreach (var row in LiveStrips)
             row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LiveStrip.Marked)) SelectionChanged(); };
@@ -207,6 +211,7 @@ public sealed partial class NexAudioViewModel
     {
         var parts = target.Split('/');
         FocusLive(parts[0]);
+        if (parts[1] == "add") { InlinePage = 3; return; }
         SelectRackSlot(int.Parse(parts[1]));
         InlinePage = 1;
     }

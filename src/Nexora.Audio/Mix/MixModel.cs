@@ -396,11 +396,19 @@ public sealed class RackItem
     public double P(string name, double fallback) => Params.TryGetValue(name, out var v) ? v : fallback;
     public string T(string name, string fallback) => Text.TryGetValue(name, out var v) ? v : fallback;
 
+    public InsertVariant? Alternate { get; set; }
+
     public RackItem Clone() => new()
     {
         Id = Id, Type = Type, Bypass = Bypass, Pre = Pre, Params = new(Params), Text = new(Text),
-        Plugin = Plugin is null ? null : Plugin with { },
+        Plugin = Plugin is null ? null : Plugin with { }, Alternate = Alternate?.Copy(),
     };
+}
+
+public sealed record InsertVariant(Dictionary<string, double> Params, Dictionary<string, string> Text,
+    string? Component, string? Controller, bool PlayingB)
+{
+    public InsertVariant Copy() => this with { Params = new(Params), Text = new(Text) };
 }
 
 public sealed record PluginRef(string Path, string ClassId, string Name, string Vendor)

@@ -1,5 +1,7 @@
 # NEX-Audio Live Rack
 
+[Approved UI references and review checklist](live-rack-design/README.md)
+
 ## Signal flow
 
 Live Rack is a desk tab. Start with any of the 32 USB input numbers. Each input has one independent processing rack that can feed several groups and returns. The mixer channel with the same number keeps its own source, processing and fader. A rack name is local to NEX-Audio. Renaming it leaves the physical console and all patch assignments alone.
@@ -11,7 +13,7 @@ Racks and groups share a pool of 64 additional mix strips. They appear in the de
 1. Save the show and a console-only fallback. During rehearsal, lower the PA and monitor sends. Check USB device, driver, sample rate and card channel count.
 2. On the X32 send the **physical** local or stagebox sources to the card. Keep the processed returns out of their own sends. The software cannot see an external feedback loop.
 3. Open **Live Rack → USB patch**. Choose **Custom Patch** for one input, **Auto Patch** for matching numbers, or **Rack Group** to sum a selection. Choose the return, review the changes and apply. For stereo the next consecutive output carries the right side. A patch can replace off or matching straight-through returns. Free other occupied returns explicitly in Outputs. Output trim, delay, mute, filters and limiting still apply.
-4. Select a strip, edit its name and press **Rename**. Use **Inserts** for built-in processors and scanned VST3s. Use **Rack** for inline processing. Change return lets you move the output or add a second destination. A move turns the old rack returns off.
+4. Select a strip, edit its name and press **Rename**. Use **Plug-in browser** for built-in processors and scanned VST3s. Use **Rack** for inline processing. **Return** lets you move the output or add a second destination. A move turns the old rack returns off.
 5. On the X32 assign the chosen card returns to the desired console strips. For example, feed USB 23 to a rack returning on 24 and select Card 24 on X32 strip 24. Verify the level with headphones before opening the PA. Keep the dry source out of the same mix unless the parallel path is intentional.
 
 ## Phase 2 workspace
@@ -22,11 +24,20 @@ Racks and groups share a pool of 64 additional mix strips. They appear in the de
 - Open a rack and assign a user key from 1 to 8. Assigning a key moves it from its previous rack. Choose 0 to clear. Save the project to keep the assignments, folders, colours, favourites and strip order.
 - Open **Rack** for input trim, insert previews, sidechain and compressor, eight-band EQ, spectrum, de-esser, tempo delay and output level. The needle shows compressor gain reduction. **Rack GR** shows the maximum reduction across the rack inserts. The meters show strip levels before USB output processing.
 - Drag EQ points and scroll over a point to change bandwidth. Each numbered button switches its band on or off. Choose a filter type and drag the frequency, Q or gain controls for finer edits. **Gate & dynamics** opens the desk's full dynamics controls.
-- The **IN** switch on an insert toggles its bypass. Click the name or thumbnail for full editing. **Float inserts** opens the existing editor following the desk selection. Vendor editors use the existing native host.
+- The **IN** switch on an insert toggles its bypass. Click the name or thumbnail for full editing. **Float** opens the existing editor following the desk selection. Vendor editors use the existing native host.
 - The inline de-esser and delay panels control the first matching built-in insert. Additional instances are available through their own thumbnails. Opening a rack never adds processors. Use **+ Add de-esser** or **+ Add delay** to append one when space is available. **TAP** sets delay tempo. Set tempo to Off for manual time.
 - **CUE** uses the desk solo bus. The output knob controls the rack return level. Click the destination to review a return change.
 - **A → B** starts B as a copy of A. Adjust EQ, compression or gate, then choose **B → A** to compare. The alternate settings stay with the project. Faders, sends, inserts and returns stay in place.
 - **Pop out** opens Live Rack in a separate window that shares the desk selection. Use **Full screen** to toggle the window size. **Clear clips** resets held rack clip indicators.
+
+## Phase 3 plug-in browser and chain
+
+1. Select a rack or group and open **Plug-in browser**. On Windows, **Scan VST3** scans the standard VST3 folders on the engine PC. Instruments are excluded. Search by name, vendor or category. Use the star to save a favourite. Favourites and the last twelve recent choices are per user on this PC.
+2. The preview shows native defaults or scanned VST3 metadata. Select **Add to** to append the effect. To change a particular insert, select it in **Chain**, open the browser, check the replacement name and confirm. Single-slot replacement retains the slot’s bypass and before-EQ setting.
+3. In **Chain**, drag the handle beside a slot or use the arrows. Use **IN** or **OUT** to switch bypass. **Duplicate** makes an independent instance. For a VST3 with an editor, **Open plug-in window** opens the vendor controls on the engine PC. The status area reports latency and late blocks when available. Use **Restart plug-in** after a host failure.
+4. **Insert A → B** copies the selected insert’s parameters into a second version. Edit B and switch back to compare. **Tone A → B** is separate and controls native EQ, gate and compression. Switching back and forth between VST3 versions reloads the instance, which may interrupt sound and close the vendor window. Check this during rehearsal with a safe fallback. Offline presets use the last stored plug-in state.
+5. Choose **Presets**, enter a name and save the selected insert or entire chain. The browser lists presets containing inserts. Append them or review **Replace chain**. This changes the inserts only. It keeps the name, tone controls, faders, sends, members and USB patch. Saved rack presets also apply only effects when recalled in the desk preset library.
+6. The engine checks the current slot IDs, installed effect classes, eight-slot capacity and desk resource limits before replacing a chain. A plug-in disappearing from the installation after scanning can still cause startup failure. Rescan and check the actual status of each insert. Use **Undo** for structural changes.
 
 ## Groups
 
@@ -45,17 +56,24 @@ In **Group mixer**, set each member’s send level and tap point. Stereo groups 
 
 ## Remaining work from the approved design
 
-1. Extend plug-in management, presets and workspace recall. Add a rack-specific matrix and Wire View for splits, sums, parallel paths, sidechains and nested groups.
+1. Extend workspace recall. Add a rack-specific matrix and Wire View for splits, sums, parallel paths, sidechains and nested groups.
 2. Add guided console setup with network verification, route backup and recovery. Test conflict handling, failure recovery, Live Lock, latency and sustained operation under realistic plug-in loads.
 3. Extend existing snapshots, recall filters, cues, tap tempo and show automation. Add controller maps, macros, MIDI learn, OSC and timecode.
 4. Extend tablet controls, virtual soundcheck, offline preparation, dry and processed recording and hybrid workflows. Validate dual-machine switching with independent audio paths before offering redundancy.
 
 ## Verification
 
-Run `dotnet test tests/Nexora.Tests --filter 'FullyQualifiedName~LiveRackTests|FullyQualifiedName~RackWorkspaceTests'` on .NET 10. The simulated audio tests cover routing, summing, serial processing, bypass, conflicting outputs and project round trips. They do not measure the USB device, verify vendor plug-ins or establish real-time capacity.
+Run `dotnet test tests/Nexora.Tests --filter 'FullyQualifiedName~LiveRackTests|FullyQualifiedName~RackWorkspaceTests|FullyQualifiedName~RackLibraryTests'` on .NET 10. The simulated audio tests cover routing, summing, serial processing, bypass, conflicting outputs and project round trips. They do not measure the USB device, verify vendor plug-ins or establish real-time capacity.
 
 ## UI checks
 
 These are application renders at 1720 × 970 and 1366 × 768 with simulated project data, levels and spectrum and no device attached. The names are editable examples. For a visual check, compare the rack editor and laptop captures. Check that all eight EQ rows, the gain reduction scale, insert switches, input and output meters and the delay row are readable. Switch to a rack without delay or de-essing and verify that the panels offer to add them without changing the chain or routing.
 
 [Overview](../screenshots/nex-audio-live-rack/overview.png) · [Insert editor](../screenshots/nex-audio-live-rack/edit.png) · [Group controls](../screenshots/nex-audio-live-rack/group.png) · [Edit group membership](../screenshots/nex-audio-live-rack/members.png) · [Rack editor](../screenshots/nex-audio-live-rack/tone.png) · [Laptop](../screenshots/nex-audio-live-rack/laptop.png) · [Compact](../screenshots/nex-audio-live-rack/compact.png)
+
+
+### Phase 3 captures
+
+[Browser](../screenshots/nex-audio-live-rack/browser.png) · [Chain editor](../screenshots/nex-audio-live-rack/chain.png) · [Single replacement](../screenshots/nex-audio-live-rack/replace.png) · [Preset recall](../screenshots/nex-audio-live-rack/presets.png) · [Laptop browser](../screenshots/nex-audio-live-rack/browser-laptop.png) · [Laptop chain](../screenshots/nex-audio-live-rack/chain-laptop.png)
+
+The captures use simulated project data and native effects. The Windows check is to scan an installed VST3, add it to a test rack, open the vendor editor, save and recall settings, and verify independent processing on a second rack. Test the X32 return with the PA muted before live use.

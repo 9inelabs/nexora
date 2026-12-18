@@ -95,6 +95,7 @@ public sealed partial class NexAudioViewModel
         if (key == _presetsKey) return;
         _presetsKey = key;
         _presets = d.Presets;
+        RefreshLibrary();
         var keep = PresetFolder?.Value ?? "*";
         var folders = d.Presets.Where(p => p.Folder.Length > 0).GroupBy(p => p.Folder, StringComparer.CurrentCultureIgnoreCase)
             .OrderBy(g => !g.Any(p => p.BuiltIn)).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).Select(g => g.First().Folder).ToList();

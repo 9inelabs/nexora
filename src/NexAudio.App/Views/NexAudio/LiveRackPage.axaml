@@ -278,14 +278,15 @@
         <TextBox Width="156" Text="{Binding SelectedName}"/>
         <Button Classes="small" Content="Rename" Margin="4,0,8,0" Command="{Binding LiveRenameCommand}"/>
         <Button Classes="tab" Classes.selected="{Binding ShowingTone}" Content="Rack" Command="{Binding RackSectionCommand}" CommandParameter="0"/>
-        <Button Classes="tab" Classes.selected="{Binding ShowingInserts}" Content="Inserts" Command="{Binding RackSectionCommand}" CommandParameter="1"/>
+        <Button Classes="tab" Classes.selected="{Binding ShowingInserts}" Content="Chain" Command="{Binding RackSectionCommand}" CommandParameter="1"/>
+        <Button Classes="tab" Classes.selected="{Binding ShowingLibrary}" Content="Plug-in browser" Command="{Binding RackSectionCommand}" CommandParameter="3"/>
         <Button Classes="tab" Classes.selected="{Binding ShowingGroup}" Content="Group mixer" IsVisible="{Binding ActiveLive.Group}" Command="{Binding RackSectionCommand}" CommandParameter="2"/>
         <Button Classes="small" Content="Edit members" IsVisible="{Binding ActiveLive.Group}" Command="{Binding LiveEditMembersCommand}"/>
-        <Button Classes="small" Margin="5,0" Content="{Binding CompareText}" ToolTip.Tip="Compare native EQ, gate and compressor. The first switch copies A to B." Command="{Binding CompareRackCommand}"/>
-        <Button Classes="small" Content="Float inserts ↗" Command="{Binding PopOutCommand}" CommandParameter="inserts"/>
-        <Button Classes="small" Margin="5,0" Classes.listen="{Binding ActiveLive.Bypassed}" Content="Bypass rack inserts" Command="{Binding LiveBypassCommand}" CommandParameter="rack"/>
-        <Button Classes="small" Content="Change return" Command="{Binding LiveReturnCommand}"/>
-        <TextBlock Classes="mono" Text="{Binding ActiveLive.Destination}" VerticalAlignment="Center" Foreground="#52DEAC" Margin="8,0"/>
+        <Button Classes="small" Margin="5,0" Content="{Binding CompareText, StringFormat='Tone  {0}'}" ToolTip.Tip="Compare native EQ, gate and compressor. The first switch copies A to B." Command="{Binding CompareRackCommand}"/>
+        <Button Classes="small" Content="Float ↗" Command="{Binding PopOutCommand}" CommandParameter="inserts"/>
+        <Button Classes="small" Margin="5,0" Classes.listen="{Binding ActiveLive.Bypassed}" Content="Bypass chain" Command="{Binding LiveBypassCommand}" CommandParameter="rack"/>
+        <Button Classes="small" Content="Return" Command="{Binding LiveReturnCommand}"/>
+        <TextBlock Classes="small" VerticalAlignment="Center" Foreground="#FFCC72" Margin="8,0" Text="{Binding LibraryMessage}" IsVisible="{Binding ShowingLibrary}"/>
       </WrapPanel>
       <Grid Grid.Row="1" ColumnDefinitions="106,*,106" ColumnSpacing="7" a:Paint.Tint="#39D5FF">
         <Border Classes="module">
@@ -300,7 +301,8 @@
           </Grid>
         </Border>
         <Panel Grid.Column="1">
-          <local:RackEditor IsVisible="{Binding ShowingInserts}"/>
+          <local:RackEditor IsVisible="{Binding ShowingInserts}" Classes="liveChain"/>
+          <local:RackBrowser IsVisible="{Binding ShowingLibrary}"/>
           <ScrollViewer IsVisible="{Binding ShowingTone}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
             <local:RackTone MinWidth="990" MinHeight="466"/>
           </ScrollViewer>

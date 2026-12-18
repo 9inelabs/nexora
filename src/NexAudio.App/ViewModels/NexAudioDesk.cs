@@ -409,6 +409,7 @@ public sealed partial class RackItemView : ObservableObject
         SlotIndex = index;
         IsPlugin = item.Type == "plugin";
         Vendor = item.Plugin?.Vendor ?? "";
+        PluginPath = item.Plugin?.Path ?? "";
         Description = Effects.Get(item.Type)?.Description ?? (IsPlugin ? "A VST3 plugin, running in its own safe space." : "");
         CanMoveUp = index > 0;
         CanMoveDown = index < count - 1;
@@ -484,6 +485,8 @@ public sealed partial class RackItemView : ObservableObject
     public string Type { get; }
     public string Name { get; }
     public string Vendor { get; }
+    public string PluginPath { get; }
+    [ObservableProperty] private bool _editorAvailable;
     public string Description { get; }
     public bool IsPlugin { get; }
     public bool CanMoveUp { get; }
