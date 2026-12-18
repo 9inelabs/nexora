@@ -73,6 +73,7 @@ public sealed partial class EqBandView : ObservableObject
         new("HighPass", "Low cut"), new("LowPass", "High cut"),
     ];
 
+    public Avalonia.Media.IBrush BandColour => Controls.EqCurve.RackColour(Band);
     public int Band { get; }
     public string Number => (Band + 1).ToString(CultureInfo.InvariantCulture);
     public ToggleParam On { get; }

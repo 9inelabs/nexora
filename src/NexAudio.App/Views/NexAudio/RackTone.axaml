@@ -1,0 +1,159 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NexAudio.App.ViewModels"
+             xmlns:a="using:NexAudio.App.Controls"
+             x:Class="NexAudio.App.Views.NexAudio.RackTone"
+             x:DataType="vm:NexAudioViewModel" a:Paint.Tint="#39D5FF">
+  <UserControl.Styles>
+    <Style Selector="Button.switch">
+      <Setter Property="Padding" Value="4,2"/>
+      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="3"/>
+    </Style>
+    <Style Selector="Button.switch.engaged /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#072533"/>
+      <Setter Property="BorderBrush" Value="#00D1FF"/>
+      <Setter Property="Foreground" Value="#58E3FF"/>
+    </Style>
+    <Style Selector="ToggleButton.bandSwitch:not(:checked)">
+      <Setter Property="Opacity" Value="0.4"/>
+    </Style>
+    <Style Selector="ToggleButton.bandSwitch:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{Binding $parent[ToggleButton].Background}"/>
+      <Setter Property="Foreground" Value="#080B11"/>
+    </Style>
+    <Style Selector="Grid.band ComboBox">
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Padding" Value="5,0"/>
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid ColumnDefinitions="1.5*,2*,5.2*,1.85*" RowDefinitions="*,106" ColumnSpacing="7" RowSpacing="7">
+    <Border Classes="module" Grid.RowSpan="2">
+      <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="6">
+        <TextBlock Classes="tag" Text="{Binding Rack.Count, StringFormat='INSERTS  ({0})'}"/>
+        <ScrollViewer Grid.Row="1">
+          <ItemsControl ItemsSource="{Binding Rack}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RackItemView">
+                <Border BorderBrush="#394046" Background="#0C0E11" BorderThickness="1" CornerRadius="5" Padding="5" Margin="0,0,0,5">
+                  <Grid RowDefinitions="Auto,35" ColumnDefinitions="Auto,*" ColumnSpacing="4" RowSpacing="3">
+                    <TextBlock Classes="mono small" Text="{Binding SlotNumber}" Foreground="#C0C6CE"/>
+                    <Button Grid.Column="1" Classes="ghost small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0" Command="{Binding EditInsertCommand}">
+                      <TextBlock Text="{Binding Name}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                    </Button>
+                    <Button Grid.Row="1" Classes="switch" Classes.engaged="{Binding !Bypass.Value}" Content="IN" Command="{Binding SwitchInsertCommand}" ToolTip.Tip="Toggle this insert"/>
+                    <Button Grid.Row="1" Grid.Column="1" Classes="tile" Padding="0" Command="{Binding EditInsertCommand}" a:Paint.Tint="{Binding GraphTint}">
+                      <Viewbox Stretch="Fill" IsHitTestVisible="False"><a:EffectGraph Width="180" Height="89" Item="{Binding Preview}"/></Viewbox>
+                    </Button>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Spacing="4">
+          <ToggleButton Classes="pill" Content="Noise gate" HorizontalAlignment="Stretch" IsChecked="{Binding Ch.GateOn.Value}"/>
+          <UniformGrid Rows="1" Height="68" IsVisible="{Binding Ch.GateOn.Value}">
+            <a:Knob Source="{Binding Ch.GateThreshold}"/><a:Knob Source="{Binding Ch.GateRelease}"/>
+          </UniformGrid>
+        </StackPanel>
+        <Button Grid.Row="3" Classes="small" HorizontalAlignment="Stretch" Content="+ Add plug-in" Command="{Binding RackSectionCommand}" CommandParameter="1"/>
+      </Grid>
+    </Border>
+    <Border Grid.Column="1" Classes="module">
+      <Grid RowDefinitions="Auto,Auto,Auto,*,1.55*,Auto" RowSpacing="5">
+        <DockPanel>
+          <ToggleButton DockPanel.Dock="Right" Classes="pill" IsChecked="{Binding Ch.CompOn.Value}" Content="IN"/>
+          <TextBlock Classes="tag" Text="COMPRESSOR" FontSize="11"/>
+        </DockPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="6">
+          <TextBlock Classes="small" Text="Sidechain" VerticalAlignment="Center"/>
+          <ComboBox Grid.Column="1" MinHeight="22" Padding="5,1" HorizontalAlignment="Stretch" ItemsSource="{Binding Ch.CompKeySource.Options}" SelectedItem="{Binding Ch.CompKeySource.Selected}"/>
+        </Grid>
+        <TextBlock Grid.Row="2" Classes="tag" FontSize="10" Text="GAIN REDUCTION" HorizontalAlignment="Center"/>
+        <a:RackMeters Grid.Row="3" Needle="True" Value="{Binding SelectedComp}" MaxHeight="176"/>
+        <UniformGrid Grid.Row="4" Columns="2" MaxHeight="222">
+          <a:Knob Source="{Binding Ch.CompThreshold}"/><a:Knob Source="{Binding Ch.CompRatio}" a:Paint.Tint="#FF7578"/>
+          <a:Knob Source="{Binding Ch.CompAttack}"/><a:Knob Source="{Binding Ch.CompRelease}"/>
+        </UniformGrid>
+        <Button Grid.Row="5" HorizontalAlignment="Stretch" Classes="small" Command="{Binding OpenSectionCommand}" CommandParameter="Dynamics" Content="Gate &amp; dynamics ↗"/>
+      </Grid>
+    </Border>
+    <Border Grid.Column="2" Classes="module">
+      <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="4">
+        <DockPanel>
+          <StackPanel Orientation="Horizontal" Spacing="5" DockPanel.Dock="Right">
+            <ToggleButton Classes="pill" IsChecked="{Binding Ch.HpfOn.Value}" Content="Low cut"/>
+            <Button Classes="ghost small" Content="Flat" Command="{Binding FlattenEqCommand}"/>
+            <ToggleButton Classes="pill" Content="EQ" IsChecked="{Binding Ch.EqOn.Value}"/>
+          </StackPanel>
+          <TextBlock Classes="tag" Text="{Binding Ch.Bands.Count, StringFormat='{}{0}-BAND PARAMETRIC EQ   /   RTA'}"/>
+        </DockPanel>
+        <a:EqCurve Grid.Row="1" RackStyle="True" Settings="{Binding SelectedFilters}" Spectrum="{Binding Spectrum}" Editor="{Binding}" SelectedBand="{Binding SelectedBand}" ToolTip.Tip="Drag a band to shape EQ. Scroll to change bandwidth."/>
+        <Grid Grid.Row="2" ColumnDefinitions="26,1.1*,1.14*,.85*,1*" ColumnSpacing="4">
+          <TextBlock Classes="tag" FontSize="10" Text="#" HorizontalAlignment="Center"/>
+          <TextBlock Grid.Column="1" Classes="tag" FontSize="10" Text="FILTER TYPE"/>
+          <TextBlock Grid.Column="2" Classes="tag" FontSize="10" Text="FREQUENCY" HorizontalAlignment="Center"/>
+          <TextBlock Grid.Column="3" Classes="tag" FontSize="10" Text="Q" HorizontalAlignment="Center"/>
+          <TextBlock Grid.Column="4" Classes="tag" FontSize="10" Text="GAIN" HorizontalAlignment="Center"/>
+        </Grid>
+        <ItemsControl Grid.Row="3" ItemsSource="{Binding Ch.Bands}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:EqBandView">
+              <Grid Classes="band" Height="23" ColumnDefinitions="26,1.1*,1.14*,.85*,1*" ColumnSpacing="4" a:Paint.Tint="{Binding BandColour}">
+                <ToggleButton IsChecked="{Binding On.Value}" ToolTip.Tip="Enable or bypass this EQ band" Classes="bandSwitch" Foreground="#080B11" CornerRadius="10" FontSize="11" Padding="0" Height="18" Width="18" Content="{Binding Number}" Background="{Binding BandColour}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" HorizontalAlignment="Center"/>
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Shape.Options}" SelectedItem="{Binding Shape.Selected}" Height="21"/>
+                <a:Knob Grid.Column="2" Inline="True" Source="{Binding Freq}"/>
+                <a:Knob Grid.Column="3" Inline="True" Source="{Binding Q}"/>
+                <a:Knob Grid.Column="4" Inline="True" Source="{Binding Gain}" Bipolar="True" IsEnabled="{Binding HasGain}"/>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Grid>
+    </Border>
+    <Border Grid.Column="3" Classes="module">
+      <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="6">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="switch" Content="IN" IsVisible="{Binding InlineDeEsser, Converter={x:Static ObjectConverters.IsNotNull}}" Classes.engaged="{Binding !InlineDeEsser.Bypass.Value}" Command="{Binding InlineDeEsser.SwitchInsertCommand}"/>
+          <TextBlock Classes="tag" Text="DE-ESSER" FontSize="11"/>
+        </DockPanel>
+        <Button Grid.Row="1" Classes="small" HorizontalAlignment="Center" Content="+ Add de-esser" IsEnabled="{Binding HasInsertSpace}" Command="{Binding AddInlineEffectCommand}" CommandParameter="deesser" IsVisible="{Binding InlineDeEsser, Converter={x:Static ObjectConverters.IsNull}}"/>
+        <Grid Grid.Row="1" RowDefinitions="*,Auto" IsVisible="{Binding InlineDeEsser, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Viewbox Stretch="Fill" Margin="0,0,0,8" MaxHeight="190"><a:EffectGraph Width="190" Height="139" a:Paint.Tint="#CE93FF" Item="{Binding InlineDeEsser.Preview}"/></Viewbox>
+          <ItemsControl Grid.Row="1" ItemsSource="{Binding InlineDeEsser.Knobs}">
+            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SliderParam">
+              <Grid Height="49" RowDefinitions="Auto,*">
+                <TextBlock Classes="tag" FontSize="10" Text="{Binding Label}" HorizontalAlignment="Center"/>
+                <a:Knob Grid.Row="1" Inline="True" Source="{Binding}" Width="102" HorizontalAlignment="Center"/>
+              </Grid>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Grid>
+        <TextBlock Grid.Row="2" Classes="tag" FontSize="10" Text="{Binding SelectedRack, StringFormat='RACK GR   {0:0.0} dB'}"/>
+        <a:BarMeter Grid.Row="3" Height="7" Value="{Binding SelectedRack}" Minimum="0" Maximum="24" Fill="#FF7777"/>
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Classes="module">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+        <StackPanel Spacing="8" VerticalAlignment="Center">
+          <TextBlock Classes="tag" Text="TEMPO DELAY"/>
+          <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding InlineDelay, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Button Classes="switch" Content="IN" Classes.engaged="{Binding !InlineDelay.Bypass.Value}" Command="{Binding InlineDelay.SwitchInsertCommand}"/>
+            <Button Classes="small" Content="TAP" Command="{Binding InlineDelay.TapCommand}"/>
+          </StackPanel>
+        </StackPanel>
+        <Button Grid.Column="1" Classes="small" Content="+ Add delay" IsEnabled="{Binding HasInsertSpace}" Command="{Binding AddInlineEffectCommand}" CommandParameter="delay" IsVisible="{Binding InlineDelay, Converter={x:Static ObjectConverters.IsNull}}"/>
+        <ItemsControl Grid.Column="1" ItemsSource="{Binding InlineDelay.Knobs}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SliderParam">
+            <a:Knob Source="{Binding}"/>
+          </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

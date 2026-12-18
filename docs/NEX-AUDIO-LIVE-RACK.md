@@ -11,7 +11,7 @@ Racks and groups share a pool of 64 additional mix strips. They appear in the de
 1. Save the show and a console-only fallback. During rehearsal, lower the PA and monitor sends. Check USB device, driver, sample rate and card channel count.
 2. On the X32 send the **physical** local or stagebox sources to the card. Keep the processed returns out of their own sends. The software cannot see an external feedback loop.
 3. Open **Live Rack → USB patch**. Choose **Custom Patch** for one input, **Auto Patch** for matching numbers, or **Rack Group** to sum a selection. Choose the return, review the changes and apply. For stereo the next consecutive output carries the right side. A patch can replace off or matching straight-through returns. Free other occupied returns explicitly in Outputs. Output trim, delay, mute, filters and limiting still apply.
-4. Select a strip, edit its name and press **Rename**. Use **Inserts** for built-in processors and scanned VST3s. Use **Channel strip** for the existing Channel controls. Change return lets you move the output or add a second destination. A move turns the old rack returns off.
+4. Select a strip, edit its name and press **Rename**. Use **Inserts** for built-in processors and scanned VST3s. Use **Rack** for inline processing. Change return lets you move the output or add a second destination. A move turns the old rack returns off.
 5. On the X32 assign the chosen card returns to the desired console strips. For example, feed USB 23 to a rack returning on 24 and select Card 24 on X32 strip 24. Verify the level with headphones before opening the PA. Keep the dry source out of the same mix unless the parallel path is intentional.
 
 ## Phase 2 workspace
@@ -20,7 +20,11 @@ Racks and groups share a pool of 64 additional mix strips. They appear in the de
 - Tick one or more racks to set colours, icons or a folder. Enter a folder name and press **File**. An empty name removes the folder assignment. Selection survives filtering, so check the count before applying a batch change.
 - Drag the USB or group header onto another strip to reorder the view. Dragging a selected header moves the selection. The desk routing order and USB assignments stay fixed.
 - Open a rack and assign a user key from 1 to 8. Assigning a key moves it from its previous rack. Choose 0 to clear. Save the project to keep the assignments, folders, colours, favourites and strip order.
-- **Channel strip** shows the live spectrum, EQ, gate, compression, sidechain and input and return levels. Drag EQ points and scroll to adjust bandwidth. Click an insert thumbnail to edit that processor. **Float inserts** opens the existing editor following the desk selection. Vendor editors use the existing native host.
+- Open **Rack** for input trim, insert previews, sidechain and compressor, eight-band EQ, spectrum, de-esser, tempo delay and output level. The needle shows compressor gain reduction. **Rack GR** shows the maximum reduction across the rack inserts. The meters show strip levels before USB output processing.
+- Drag EQ points and scroll over a point to change bandwidth. Each numbered button switches its band on or off. Choose a filter type and drag the frequency, Q or gain controls for finer edits. **Gate & dynamics** opens the desk's full dynamics controls.
+- The **IN** switch on an insert toggles its bypass. Click the name or thumbnail for full editing. **Float inserts** opens the existing editor following the desk selection. Vendor editors use the existing native host.
+- The inline de-esser and delay panels control the first matching built-in insert. Additional instances are available through their own thumbnails. Opening a rack never adds processors. Use **+ Add de-esser** or **+ Add delay** to append one when space is available. **TAP** sets delay tempo. Set tempo to Off for manual time.
+- **CUE** uses the desk solo bus. The output knob controls the rack return level. Click the destination to review a return change.
 - **A → B** starts B as a copy of A. Adjust EQ, compression or gate, then choose **B → A** to compare. The alternate settings stay with the project. Faders, sends, inserts and returns stay in place.
 - **Pop out** opens Live Rack in a separate window that shares the desk selection. Use **Full screen** to toggle the window size. **Clear clips** resets held rack clip indicators.
 
@@ -52,6 +56,6 @@ Run `dotnet test tests/Nexora.Tests --filter 'FullyQualifiedName~LiveRackTests|F
 
 ## UI checks
 
-These are application renders at 1720 × 970 and 1366 × 768 with simulated project data, levels and spectrum and no device attached. The names are editable examples.
+These are application renders at 1720 × 970 and 1366 × 768 with simulated project data, levels and spectrum and no device attached. The names are editable examples. For a visual check, compare the rack editor and laptop captures. Check that all eight EQ rows, the gain reduction scale, insert switches, input and output meters and the delay row are readable. Switch to a rack without delay or de-essing and verify that the panels offer to add them without changing the chain or routing.
 
-[Overview](../screenshots/nex-audio-live-rack/overview.png) · [Insert editor](../screenshots/nex-audio-live-rack/edit.png) · [Group controls](../screenshots/nex-audio-live-rack/group.png) · [Edit group membership](../screenshots/nex-audio-live-rack/members.png) · [Channel strip](../screenshots/nex-audio-live-rack/tone.png) · [Laptop](../screenshots/nex-audio-live-rack/laptop.png) · [Compact](../screenshots/nex-audio-live-rack/compact.png)
+[Overview](../screenshots/nex-audio-live-rack/overview.png) · [Insert editor](../screenshots/nex-audio-live-rack/edit.png) · [Group controls](../screenshots/nex-audio-live-rack/group.png) · [Edit group membership](../screenshots/nex-audio-live-rack/members.png) · [Rack editor](../screenshots/nex-audio-live-rack/tone.png) · [Laptop](../screenshots/nex-audio-live-rack/laptop.png) · [Compact](../screenshots/nex-audio-live-rack/compact.png)

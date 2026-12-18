@@ -17,6 +17,8 @@ public sealed partial class LiveStrip : ObservableObject
     public StripView Strip { get; }
     public SliderParam Level { get; }
     public string Input { get; }
+    [ObservableProperty] private double _leftDb = -60;
+    [ObservableProperty] private double _rightDb = -60;
     public string FirstSlot => $"{Strip.Id}/0";
     [ObservableProperty] private string _destination;
     public string Chain { get; }
@@ -58,6 +60,19 @@ public sealed record GroupFeed(LiveStrip Row, SendView Send, SliderParam Pan, bo
 
 public sealed partial class NexAudioViewModel
 {
+    // Inline controls share the same parameters and bypass state as the full insert editor.
+    public bool HasInsertSpace => Rack.Count < 8;
+    public RackItemView? InlineDelay => Rack.FirstOrDefault(x => x.Type == "delay");
+    public RackItemView? InlineDeEsser => Rack.FirstOrDefault(x => x.Type == "deesser");
+
+    [RelayCommand]
+    private Task AddInlineEffect(string type)
+    {
+        if (ActiveLive == null || ActiveLive.Strip.Id != SelectedId || type is not ("deesser" or "delay")
+            || Rack.Any(r => r.Type == type) || !HasInsertSpace) return Task.CompletedTask;
+        return Command("rack.add", new() { ["strip"] = ActiveLive.Strip.Id, ["type"] = type });
+    }
+
     public bool RackWindowOpen { get; set; }
     private bool RackVisible => OnLiveRack || RackWindowOpen;
     [ObservableProperty] private bool _rackNavigator = true;
@@ -117,6 +132,7 @@ public sealed partial class NexAudioViewModel
 
     private void SyncWorkspace()
     {
+        if (ActiveLive != null) foreach (var insert in Rack) insert.RefreshPreview();
         foreach (var row in LiveStrips)
             row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(LiveStrip.Marked)) SelectionChanged(); };
         RackFolders = LiveStrips.Select(r => r.Folder).Where(f => f.Length > 0).Distinct().Order().ToList();
@@ -149,6 +165,8 @@ public sealed partial class NexAudioViewModel
             if (index < 0 || index >= m.In.Length || index >= m.L.Length || index >= m.R.Length) continue;
             var peak = Math.Max(m.L[index], m.R[index]);
             row.InputDb = 20 * Math.Log10(Math.Max(.001, m.In[index]));
+            row.LeftDb = 20 * Math.Log10(Math.Max(.001, m.L[index]));
+            row.RightDb = 20 * Math.Log10(Math.Max(.001, m.R[index]));
             row.OutputDb = 20 * Math.Log10(Math.Max(.001, peak));
             row.Clipped |= peak >= 1 || m.In[index] >= 1;
         }

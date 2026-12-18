@@ -406,6 +406,7 @@ public sealed partial class RackItemView : ObservableObject
         Id = item.Id;
         Type = item.Type;
         Name = Effects.NameOf(item);
+        SlotIndex = index;
         IsPlugin = item.Type == "plugin";
         Vendor = item.Plugin?.Vendor ?? "";
         Description = Effects.Get(item.Type)?.Description ?? (IsPlugin ? "A VST3 plugin, running in its own safe space." : "");
@@ -445,6 +446,21 @@ public sealed partial class RackItemView : ObservableObject
 
     private readonly List<DateTime> _taps = [];
 
+    public int SlotIndex { get; }
+    public string SlotNumber => $"{SlotIndex + 1:00}";
+    public Avalonia.Media.IBrush GraphTint => Controls.EqCurve.RackColour(Type switch
+    {
+        "gate" => 3, "comp" or "limiter" => 1, "deesser" => 0, "delay" => 7, _ => 4
+    });
+    // Rack parameters are mutated in place. Snapshot the display data so the graph repaints.
+    [ObservableProperty] private RackItem? _preview;
+    internal void RefreshPreview() => Preview = Find(_owner.Mix)?.Clone();
+    [RelayCommand] private void SwitchInsert() => Bypass.Value = !Bypass.Value;
+    [RelayCommand] private void EditInsert()
+    {
+        _owner.SelectRackSlot(SlotIndex);
+        _owner.InlinePage = 1;
+    }
     public bool CanTap => Type == "delay";
 
     /// <summary>Sets the delay's tempo from the gap between taps (two taps at least, a pause over 2 seconds starts again).</summary>

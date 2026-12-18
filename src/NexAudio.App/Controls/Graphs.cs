@@ -599,6 +599,7 @@ public sealed class EffectGraph : Control
     {
         if (text.Length == 0) return;
         var t = GraphKit.Text(text, 10);
+        if (t.Width > b.Width - 20) return;
         ctx.DrawText(t, new Point(b.X + 10, b.Bottom - t.Height - 4));
     }
 

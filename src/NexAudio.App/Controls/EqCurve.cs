@@ -40,6 +40,12 @@ public sealed class EqCurve : Control
     private static readonly IBrush DotOff = new SolidColorBrush(Color.Parse("#55595F"));
     private static readonly Typeface Mono = new(new FontFamily("avares://Nexora.UI/Assets/Fonts#JetBrains Mono"));
 
+    public bool RackStyle { get; set; }
+    private static readonly LinearGradientBrush RackSpectrum = new()
+    {
+        StartPoint = RelativePoint.TopLeft, EndPoint = new RelativePoint(0,1,RelativeUnit.Relative),
+        GradientStops = [new GradientStop(Color.Parse("#66D8FD"),0), new GradientStop(Color.Parse("#367EAA"),.52), new GradientStop(Color.Parse("#102437"),1)]
+    };
     private int _drag = -1, _hover = -1;
 
     static EqCurve()
@@ -90,7 +96,7 @@ public sealed class EqCurve : Control
                 g.LineTo(new Point(w, h));
                 g.EndFigure(true);
             }
-            ctx.DrawGeometry(SpectrumFill, null, geo);
+            ctx.DrawGeometry(RackStyle ? RackSpectrum : SpectrumFill, null, geo);
         }
 
         foreach (var f in new double[] { 50, 100, 200, 500, 1000, 2000, 5000, 10000 })
@@ -113,14 +119,16 @@ public sealed class EqCurve : Control
         ctx.DrawLine(Zero, new Point(0, YOf(0)), new Point(w, YOf(0)));
 
         if (Settings is not { } s) return;
-        var accent = Paint.Of(this);
+        var accent = RackStyle ? Brushes.White : Paint.Of(this);
         var tint = accent is ISolidColorBrush sc ? new SolidColorBrush(Color.FromArgb(40, sc.Color.R, sc.Color.G, sc.Color.B)) : accent;
 
         // The chosen band on its own, shaded, so it is clear what that band is doing.
         var sel = _drag >= 0 ? _drag : SelectedBand;
-        if (!Compact && ShowBands && s.Eq.On && sel >= 0 && sel < s.Eq.Bands.Count && s.Eq.Bands[sel].On)
+        if (!Compact && ShowBands && s.Eq.On)
+        for (int i = 0; i < s.Eq.Bands.Count; i++)
         {
-            var only = new FilterSettings(new PassFilter(), new PassFilter(), new EqSettings { On = true, Bands = [s.Eq.Bands[sel].Clone()] });
+            if ((!RackStyle && sel != i) || !s.Eq.Bands[i].On) continue;
+            var only = new FilterSettings(new PassFilter(), new PassFilter(), new EqSettings { On = true, Bands = [s.Eq.Bands[i].Clone()] });
             var area = new StreamGeometry();
             using (var g = area.Open())
             {
@@ -130,7 +138,12 @@ public sealed class EqCurve : Control
                 g.LineTo(new Point(w, YOf(0)));
                 g.EndFigure(true);
             }
-            ctx.DrawGeometry(tint, null, area);
+            if (RackStyle)
+            {
+                var colour = RackColour(i);
+                ctx.DrawGeometry(new SolidColorBrush(colour.Color,sel == i ? .38 : .23),null,area);
+            }
+            else ctx.DrawGeometry(tint, null, area);
         }
 
         var curve = new StreamGeometry();
@@ -154,7 +167,7 @@ public sealed class EqCurve : Control
             var p = DotOf(band);
             var chosen = i == sel;
             if (chosen || i == _hover) ctx.DrawEllipse(null, new Pen(accent, 1.5), p, 11, 11);
-            ctx.DrawEllipse(chosen ? accent : band.On ? Dot : DotOff, null, p, 7.5, 7.5);
+            ctx.DrawEllipse(RackStyle && band.On ? RackColour(i) : chosen ? accent : band.On ? Dot : DotOff, null, p, 7.5, 7.5);
             var t = new FormattedText((i + 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Mono, 10, Back);
             ctx.DrawText(t, new Point(p.X - t.Width / 2, p.Y - t.Height / 2));
         }
@@ -167,6 +180,10 @@ public sealed class EqCurve : Control
             ctx.DrawText(t, new Point(w - t.Width - 10, 8));
         }
     }
+
+    private static readonly SolidColorBrush[] Palette = new[] { "#CF95FF","#FF857F","#FFCF61","#6AE7B2","#4DCFFF","#B593FF","#FF91CB","#85E6FA" }
+        .Select(c => new SolidColorBrush(Color.Parse(c))).ToArray();
+    public static SolidColorBrush RackColour(int band) => Palette[band % Palette.Length];
 
     private int HitBand(Point p)
     {

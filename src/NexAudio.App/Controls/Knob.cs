@@ -38,13 +38,22 @@ public sealed class Knob : Control
     private static readonly Typeface Ui = new(new FontFamily("avares://Nexora.UI/Assets/Fonts#Manrope"), FontStyle.Normal, FontWeight.Bold);
     private static readonly Typeface Mono = new(new FontFamily("avares://Nexora.UI/Assets/Fonts#JetBrains Mono"));
 
+    public static readonly StyledProperty<bool> HardwareProperty = AvaloniaProperty.Register<Knob,bool>(nameof(Hardware));
+    public bool Hardware { get => GetValue(HardwareProperty); set => SetValue(HardwareProperty,value); }
+    public bool Inline { get; set; }
+    private static readonly LinearGradientBrush Metal = new()
+    {
+        StartPoint = RelativePoint.TopLeft, EndPoint = RelativePoint.BottomRight,
+        GradientStops = [new GradientStop(Color.Parse("#505257"),0), new GradientStop(Color.Parse("#242629"),.52), new GradientStop(Color.Parse("#101113"),1)]
+    };
+
     private const double Start = 135, Sweep = 270;
     private bool _dragging;
     private double _lastY;
 
     static Knob()
     {
-        AffectsRender<Knob>(PositionProperty, LabelProperty, TextProperty, BipolarProperty, IsActiveProperty);
+        AffectsRender<Knob>(PositionProperty, LabelProperty, TextProperty, BipolarProperty, IsActiveProperty, HardwareProperty);
         FocusableProperty.OverrideDefaultValue<Knob>(true);
         CursorProperty.OverrideDefaultValue<Knob>(new Cursor(StandardCursorType.SizeNorthSouth));
     }
@@ -136,12 +145,12 @@ public sealed class Knob : Control
     {
         var w = Bounds.Width;
         var h = Bounds.Height;
-        var label = new FormattedText((Label ?? "").ToUpperInvariant(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Ui, 9.5, LabelBrush)
+        var label = new FormattedText((Label ?? "").ToUpperInvariant(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Ui, Hardware ? 10.5 : 9.5, Hardware ? ValueBrush : LabelBrush)
         {
             MaxTextWidth = w, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center,
         };
-        if (!string.IsNullOrEmpty(Label)) ctx.DrawText(label, new Point(0, 0));
-        var value = new FormattedText(Text ?? "", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Mono, w < 50 ? 9 : 11, IsActive ? ValueBrush : Dim)
+        if (!Inline && !string.IsNullOrEmpty(Label)) ctx.DrawText(label, new Point(0, 0));
+        var value = new FormattedText(Text ?? "", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Mono, Inline ? 10.5 : Hardware ? 12 : w < 50 ? 9 : 11, IsActive ? ValueBrush : Dim)
         {
             MaxTextWidth = w, MaxLineCount = 1, TextAlignment = TextAlignment.Center,
         };
@@ -149,7 +158,9 @@ public sealed class Knob : Control
         var top = string.IsNullOrEmpty(Label) ? 0 : label.Height + 4;
         var bottom = h - value.Height - 3;
         var d = Math.Max(16, Math.Min(w - 6, bottom - top));
-        var c = new Point(w / 2, top + d / 2);
+        if (Inline) d = Math.Clamp(h-4,19,30);
+        else if (Hardware) d = Math.Min(d,70);
+        var c = Inline ? new Point(d/2+1,h/2) : new Point(w / 2, top + d / 2);
         var ring = d / 2 - 2;
         var bodyR = ring - (d < 40 ? 4 : 6);
 
@@ -161,12 +172,23 @@ public sealed class Knob : Control
         var pen = new Pen(IsActive ? accent : Dim, thin ? 2.5 : 3.5, lineCap: PenLineCap.Round);
         Arc(ctx, pen, c, ring, Bipolar ? Start + Sweep / 2 : Start, angle);
 
-        ctx.DrawEllipse(Body, BodyRim, c, bodyR, bodyR);
+        if (Hardware || Inline)
+        {
+            if (Inline) bodyR = ring - 2;
+            ctx.DrawEllipse(Brushes.Black, null, new Point(c.X,c.Y+1),bodyR+1.8,bodyR+1.8);
+            ctx.DrawEllipse(Metal, BodyRim, c, bodyR, bodyR);
+        }
+        else ctx.DrawEllipse(Body, BodyRim, c, bodyR, bodyR);
         var p1 = At(c, bodyR * 0.25, angle);
         var p2 = At(c, bodyR * 0.86, angle);
         ctx.DrawLine(new Pen(IsActive ? Pointer : Dim, 2.2, lineCap: PenLineCap.Round), p1, p2);
 
-        ctx.DrawText(value, new Point(0, c.Y + d / 2 + 2));
+        if (Inline)
+        {
+            value.MaxTextWidth = Math.Max(1,w-d-3);
+            ctx.DrawText(value,new Point(d+3,(h-value.Height)/2));
+        }
+        else ctx.DrawText(value, new Point(0, c.Y + d / 2 + 2));
         if (IsFocused) ctx.DrawEllipse(null, new Pen(accent, 1) { DashStyle = DashStyle.Dot }, c, ring + 4, ring + 4);
     }
 

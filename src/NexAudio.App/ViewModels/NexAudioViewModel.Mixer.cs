@@ -187,6 +187,8 @@ public sealed partial class NexAudioViewModel
         if (RackVisible && _mix.Find(id)?.LiveInput != null)
         {
             foreach (var row in LiveStrips.Where(row => row.Strip.Id == id)) row.Level.Refresh(_mix);
+            if (SelectedId == id && path.Contains(".rack.", StringComparison.Ordinal))
+                Rack.FirstOrDefault(r => r.Id == path.Split('.')[2])?.RefreshPreview();
             if (path.Contains(".send.", StringComparison.Ordinal))
             {
                 if (LiveStrips.FirstOrDefault(r => r.Strip.Id == id) is { } row)
@@ -663,6 +665,9 @@ public sealed partial class NexAudioViewModel
             rv.Refresh(_mix);
             Rack.Add(rv);
         }
+        OnPropertyChanged(nameof(HasInsertSpace));
+        OnPropertyChanged(nameof(InlineDeEsser));
+        OnPropertyChanged(nameof(InlineDelay));
         UpdatePluginStatus();
 
         foreach (var other in _mix.AllStrips().Where(o => o.Id != id && o.Kind == s.Kind)) CopyTargets.Add(new Choice(other.Id, NameOf(other)));
