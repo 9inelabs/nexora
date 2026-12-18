@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns:local="using:NexAudio.App.Views.NexAudio" xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NexAudio.App.ViewModels"
              xmlns:c="using:Nexora.App.Controls"
@@ -1046,95 +1046,7 @@
         </Panel>
 
         <!-- EFFECTS -->
-        <Grid IsVisible="{Binding OnChEffects}" a:Paint.Tint="{StaticResource FxTone}" ColumnDefinitions="260,12,*">
-          <Border Classes="card" Padding="10">
-            <Grid RowDefinitions="Auto,8,*,8,Auto">
-              <TextBlock Classes="eyebrow" Margin="6,2" Text="EFFECTS RACK" />
-              <ItemsControl Grid.Row="2" ItemsSource="{Binding Slots}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:RackSlotView">
-                    <Button Classes="sect" Classes.current="{Binding IsSelected}" Command="{Binding SelectCommand}">
-                      <Grid ColumnDefinitions="26,*,Auto" Margin="8,8,10,8">
-                        <Border Width="20" Height="20" CornerRadius="5" Background="{StaticResource Surface3}">
-                          <TextBlock Classes="mono" FontSize="10" Text="{Binding Number}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <StackPanel Grid.Column="1" Spacing="0" Margin="6,0,0,0">
-                          <TextBlock FontWeight="SemiBold" FontSize="13" Text="{Binding Name}" Classes.faint="{Binding IsEmpty}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Classes="faint" FontSize="10.5" Text="{Binding Detail}" />
-                        </StackPanel>
-                        <Border Grid.Column="2" Classes="ind" IsVisible="{Binding IsBypassed}"><TextBlock Text="BYPASS" /></Border>
-                      </Grid>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <Grid Grid.Row="4" ColumnDefinitions="*,6,Auto">
-                <ComboBox ItemsSource="{Binding AddChoices}" SelectedItem="{Binding AddChoice}" HorizontalAlignment="Stretch" FontSize="12" />
-                <Button Grid.Column="2" Classes="primary" Command="{Binding AddEffectHereCommand}" Content="Add" />
-              </Grid>
-            </Grid>
-          </Border>
-          <Panel Grid.Column="2">
-            <Border Classes="card" Padding="28" IsVisible="{Binding SelectedSlotEmpty}" VerticalAlignment="Top">
-              <StackPanel Spacing="10" MaxWidth="520" HorizontalAlignment="Left">
-                <TextBlock Classes="sectitle" Text="This place in the rack is empty" />
-                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Pick an effect at the bottom of the rack and press Add. NEX-Audio's own colour strip, effects-rack dynamic EQ and multiband, EQ and gate nodes, reverbs, delay, chorus, de-esser, pitch correction, pitch shifter, enhancer and dynamics are there, and any VST3 plugins found on the Plugins tab." />
-              </StackPanel>
-            </Border>
-            <ScrollViewer IsVisible="{Binding !SelectedSlotEmpty}" VerticalScrollBarVisibility="Auto">
-              <Border Classes="card" Padding="18,14" DataContext="{Binding SelectedRackView}" x:DataType="vm:RackItemView">
-                <StackPanel Spacing="12">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Spacing="2">
-                      <TextBlock Classes="sectitle" Text="{Binding Name}" />
-                      <TextBlock Classes="faint small" Text="{Binding Description}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                      <Button Classes="ghost small" Command="{Binding MoveUpCommand}" IsEnabled="{Binding CanMoveUp}" ToolTip.Tip="Earlier in the rack"><c:Icon Kind="arrowup" Width="12" Height="12" /></Button>
-                      <Button Classes="ghost small" Command="{Binding MoveDownCommand}" IsEnabled="{Binding CanMoveDown}" ToolTip.Tip="Later in the rack"><c:Icon Kind="arrowdown" Width="12" Height="12" /></Button>
-                      <Button Classes="ghost small" Command="{Binding RemoveCommand}" Content="Remove" />
-                      <Button Classes="primary small" Command="{Binding TapCommand}" IsVisible="{Binding CanTap}" Content="TAP" FontWeight="Black" MinWidth="58"
-                              ToolTip.Tip="Tap in time with the song (two taps or more). The delay follows the tempo." />
-                      <ToggleButton Classes="pill" IsChecked="{Binding Pre.Value}" Content="Before EQ"
-                                    ToolTip.Tip="On: this effect sits at the top of the strip, before the EQ and dynamics (an insert). Off: after them." />
-                      <ToggleButton Classes="pill" IsChecked="{Binding Bypass.Value}" Content="Bypass" />
-                    </StackPanel>
-                  </Grid>
-                  <a:EffectGraph Height="230" Item="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).SelectedEffect}" IsVisible="{Binding !IsPlugin}" />
-                  <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsPlugin}">
-                    <Button Classes="primary" Command="{Binding OpenEditorCommand}" Content="Open plugin window" />
-                    <Button Command="{Binding RetryCommand}" Content="Restart plugin" />
-                    <TextBlock Classes="small" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Text="{Binding Status}" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <ItemsControl ItemsSource="{Binding Choices}">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:ChoiceParam">
-                        <StackPanel Spacing="4" Margin="0,0,18,8">
-                          <TextBlock Classes="eyebrow" Text="{Binding Label}" />
-                          <ListBox Classes="seg" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" IsVisible="{Binding Options.Count, Converter={x:Static c:Conv.LessThan}, ConverterParameter=6}" />
-                          <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" MinWidth="120" IsVisible="{Binding Options.Count, Converter={x:Static c:Conv.AtLeast}, ConverterParameter=6}" />
-                        </StackPanel>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                  <ItemsControl ItemsSource="{Binding Knobs}">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemWidth="96" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:SliderParam">
-                        <a:Knob Source="{Binding}" Margin="0,0,0,8" />
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                  <StackPanel Spacing="8" IsVisible="{Binding IsGraphicEq}">
-                    <TextBlock Classes="muted" Text="This graphic EQ has its own page with 31 faders." />
-                    <Button HorizontalAlignment="Left" Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).OpenSectionCommand}" CommandParameter="Geq" Content="Open the graphic EQ" />
-                  </StackPanel>
-                </StackPanel>
-              </Border>
-            </ScrollViewer>
-          </Panel>
-        </Grid>
+        <local:RackEditor IsVisible="{Binding OnChEffects}" />
 
         <!-- SENDS AND ROUTING -->
         <ScrollViewer IsVisible="{Binding OnChSends}" a:Paint.Tint="{StaticResource SendTone}" VerticalScrollBarVisibility="Auto">

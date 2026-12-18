@@ -96,7 +96,7 @@ public sealed partial class NexAudioViewModel
 
     internal string RemoteMixName(string id) => _mix.Find(id) is { } m ? NameOf(m) : id;
     internal IEnumerable<(string Id, string Name)> RemoteMixChoices() =>
-        _mix.BusesOf(StripKind.Mix).OrderBy(m => m.Number).Select(m => (m.Id, $"Mix {m.Number} {NameOf(m)}"));
+        _mix.BusesOf(StripKind.Mix).Where(m => m.LiveInput is null).OrderBy(m => m.Number).Select(m => (m.Id, $"Mix {m.Number} {NameOf(m)}"));
 
     [RelayCommand]
     private void AddRemoteUser() => RemoteUserForm = new RemoteUserForm(null, this);
@@ -191,7 +191,7 @@ public sealed partial class NexAudioViewModel
 
     private void BuildRemoteMixes(RemoteSettings r)
     {
-        var mixes = _mix.BusesOf(StripKind.Mix).OrderBy(m => m.Number).ToList();
+        var mixes = _mix.BusesOf(StripKind.Mix).Where(m => m.LiveInput is null).OrderBy(m => m.Number).ToList();
         if (RemoteMixRows.Select(x => x.Id + x.Name).SequenceEqual(mixes.Select(m => m.Id + NameOf(m))))
         {
             foreach (var row in RemoteMixRows) row.Set(r.Mixes.Contains(row.Id));

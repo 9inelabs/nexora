@@ -111,7 +111,7 @@ public sealed partial class NexAudioViewModel
         StripKind.Matrix => MixState.MaxMatrix,
         StripKind.Fx => MixState.MaxFx,
         _ => 0,
-    } - _mix.BusesOf(kind).Count();
+    } - _mix.BusesOf(kind).Count(b => b.LiveInput is null);
 
     internal async Task CreateBus(NewBusForm f)
     {

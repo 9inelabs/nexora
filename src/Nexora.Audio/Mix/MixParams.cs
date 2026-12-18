@@ -351,6 +351,7 @@ public static class MixParams
         var strip = s.Find(seg[0]);
         if (strip is null) return false;
         var field = seg[1];
+        if (field is "liveInput" or "insertsBypassed" || (strip.LiveInput.HasValue && field == "stereo")) return false;
 
         if (field == "sourceChannel" && seg.Length == 2)
         {
@@ -654,7 +655,7 @@ public static class MixParams
             StripKind.Fx => MixState.MaxFx,
             _ => 0,
         };
-        var used = s.BusesOf(kind).Select(b => b.Number).ToHashSet();
+        var used = s.BusesOf(kind).Where(b => b.LiveInput is null).Select(b => b.Number).ToHashSet();
         if (used.Count >= max) return null;
         var n = Enumerable.Range(1, max).First(i => !used.Contains(i));
         var bus = MixState.NewBus(kind, n, name, kind == StripKind.Fx ? effect ?? Effects.Default("reverb", "hall") : null);

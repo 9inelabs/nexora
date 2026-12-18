@@ -208,6 +208,7 @@
       </Button>
       <Button Classes="tab" Classes.selected="{Binding OnStudio}" Command="{Binding ShowTabCommand}" CommandParameter="Studio" Content="Studio" />
       <Button Classes="tab" Classes.selected="{Binding OnPlugins}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Plugins" Content="Plugins" />
+      <Button Classes="tab" Classes.selected="{Binding OnLiveRack}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="LiveRack" Content="Live Rack" />
       <Button Classes="tab" Classes.selected="{Binding OnFailsafe}" IsVisible="{Binding ShowDeskTabs}" Command="{Binding ShowTabCommand}" CommandParameter="Failsafe">
         <StackPanel Orientation="Horizontal" Spacing="7">
           <Ellipse Width="7" Height="7" Fill="{StaticResource PreviewBrush}" IsVisible="{Binding Armed}" VerticalAlignment="Center" />
@@ -298,6 +299,7 @@
       <na:SoundcheckPage IsVisible="{Binding OnSoundcheck}" />
       <na:StudioPage IsVisible="{Binding OnStudio}" />
       <na:PluginsPage IsVisible="{Binding OnPlugins}" />
+      <na:LiveRackPage IsVisible="{Binding OnLiveRack}" />
       <na:FailsafePage IsVisible="{Binding OnFailsafe}" />
       <na:RemotePage IsVisible="{Binding OnRemote}" />
 

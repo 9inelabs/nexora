@@ -448,6 +448,24 @@ public sealed class EngineServer : IDisposable
         if (await ShowCommand(desk, m, reply)) return;
         switch (m.Cmd)
         {
+            case "live.patch":
+            {
+                var patch = m.Data?.Deserialize<LivePatch>(MixState.Json) ?? throw new InvalidOperationException("Missing live patch.");
+                desk.Change(s =>
+                {
+                    LiveRack.Apply(s, patch, m.Arg("review") ?? "");
+                    return true;
+                }, "patch Live Rack");
+                break;
+            }
+            case "live.bypass":
+                desk.Change(s =>
+                {
+                    var racks = LiveRack.Racks(s).Where(b => m.Arg("id") == "all" || b.Id == m.Arg("id")).ToList();
+                    foreach (var rack in racks) rack.InsertsBypassed = Bool(m.Arg("on"));
+                    return racks.Count > 0;
+                }, "bypass Live Rack inserts");
+                break;
             case "bus.add":
                 if (!Enum.TryParse<StripKind>(m.Arg("kind"), true, out var kind)) throw new InvalidOperationException("Pick the kind of bus.");
                 var opts = new NewBusOptions(

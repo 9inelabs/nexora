@@ -103,6 +103,7 @@ public static class RoutingRecall
         dst.SourceTap = src.SourceTap;
         if (dst.Kind != StripKind.Channel) dst.Stereo = src.Stereo;
         dst.Input = src.Input;
+        dst.LiveInput = src.LiveInput;
         dst.AltInput = src.AltInput;
         dst.UseAlt = src.UseAlt;
         dst.DirectTap = src.DirectTap;

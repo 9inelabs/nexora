@@ -108,6 +108,7 @@ public partial class NexAudioViewModel
 
     partial void OnTabChanged(NexAudioTab value)
     {
+        if (value == NexAudioTab.LiveRack) RefreshLive();
         if (value == NexAudioTab.Diagnostics)
         {
             _eventsKey = "";

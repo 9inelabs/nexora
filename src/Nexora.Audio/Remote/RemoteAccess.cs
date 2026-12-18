@@ -209,7 +209,7 @@ public static class RemoteAccess
         if (who.Role == RemoteRole.Musician)
         {
             var mixId = who.Mix;
-            if (mixId is null || !settings.MixesFor(who).Contains(mixId) || s.Find(mixId) is not { Kind: StripKind.Mix } mix) return RemoteVerdict.No;
+            if (mixId is null || !settings.MixesFor(who).Contains(mixId) || s.Find(mixId) is not { Kind: StripKind.Mix, LiveInput: null } mix) return RemoteVerdict.No;
             // Their mix's overall level.
             if (seg.Length == 2) return strip.Id == mix.Id && seg[1] == "fader" ? RemoteVerdict.Yes : RemoteVerdict.No;
             // How much of each channel, effect or group is in it.
@@ -267,7 +267,7 @@ public static class RemoteAccess
 
     /// <summary>The mixes a musician can choose from.</summary>
     public static IEnumerable<Strip> MusicianMixes(MixState s, RemoteSettings settings, RemoteWho? who = null) =>
-        s.BusesOf(StripKind.Mix).Where(m => (who is null ? settings.Mixes : settings.MixesFor(who)).Contains(m.Id)).OrderBy(m => m.Number);
+        s.BusesOf(StripKind.Mix).Where(m => m.LiveInput is null && (who is null ? settings.Mixes : settings.MixesFor(who)).Contains(m.Id)).OrderBy(m => m.Number);
 
     /// <summary>The strips a remote shows: for a musician, the ones that can feed their mix; for the engineer, every strip.</summary>
     public static IEnumerable<Strip> Strips(RemoteRole role, string? mixId, MixState s)

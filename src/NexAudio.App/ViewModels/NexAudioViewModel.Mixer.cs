@@ -110,6 +110,7 @@ public sealed partial class NexAudioViewModel
         _mix = mix;
         _mixRev = rev;
         _mixReceived = true;
+        if (OnLiveRack) ClearLiveReview();
         // Anything still waiting to go out is re-applied, so it does not flick back.
         foreach (var (p, v) in _pending) MixParams.Apply(_mix, p, v);
         var key = StructureKey(mix);
@@ -119,6 +120,7 @@ public sealed partial class NexAudioViewModel
             _structure = key;
             RebuildAll();
         }
+        if (OnLiveRack) RefreshLive();
     }
 
     private string _structure = "";
@@ -182,8 +184,14 @@ public sealed partial class NexAudioViewModel
     private void RefreshFor(string path)
     {
         var id = path.Split('.')[0];
+        if (OnLiveRack && _mix.Find(id)?.LiveInput != null)
+        {
+            foreach (var row in LiveStrips.Where(row => row.Strip.Id == id)) row.Level.Refresh(_mix);
+            foreach (var member in LiveMembers) member.Refresh(_mix);
+        }
         if (id == "out")
         {
+            if (OnLiveRack && path.EndsWith(".source", StringComparison.Ordinal)) RefreshLive();
             if (int.TryParse(path.Split('.')[1], out var n) && n >= 1 && n <= OutputRows.Count) OutputRows[n - 1].Refresh(_mix);
             if (path.EndsWith(".source", StringComparison.Ordinal) || path.EndsWith(".name", StringComparison.Ordinal)) RefreshRouting();
             return;
@@ -389,6 +397,11 @@ public sealed partial class NexAudioViewModel
         var levels = new float[n * 2];
         Array.Copy(m.L, levels, n);
         Array.Copy(m.R, 0, levels, n, n);
+        if (OnLiveRack)
+        {
+            if (LiveMeters.Count != n * 2) LiveMeters.Resize(n * 2);
+            LiveMeters.Push(levels, new bool[n * 2]);
+        }
         if (LayerBus is { } layer) SendMeters(layer, m, levels);
         StripMeters.Push(levels, new bool[n * 2]);
         if (m.Phase is { Length: >= 2 } ph)
@@ -816,7 +829,7 @@ public sealed partial class NexAudioViewModel
         Queue("out.2.source", "main:r");
         Queue("out.3.source", "mono");
         var o = 5;
-        foreach (var b in _mix.BusesOf(StripKind.Mix))
+        foreach (var b in _mix.BusesOf(StripKind.Mix).Where(b => b.LiveInput is null))
         {
             if (o > 14) break;
             Queue($"out.{o}.source", b.Stereo ? $"{b.Id}:l" : b.Id);

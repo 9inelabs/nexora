@@ -38,6 +38,7 @@ public enum NexAudioTab
     Diagnostics,
     Bridge,
     Remote,
+    LiveRack,
 }
 
 /// <summary>
@@ -58,6 +59,7 @@ public sealed partial class NexAudioViewModel : ViewModelBase
     public NexAudioViewModel()
     {
         // A laptop on the admin remote runs the sound PC's desk; any other PC runs its own engine.
+        foreach (var choice in RackUsbInputs) choice.PropertyChanged += (_, _) => ClearLiveReview();
         _engine = new EngineClient(StartTarget());
         if (!_engine.Target.IsRemote) S.Audio.Start();
         _engine.Status += s => Dispatcher.UIThread.Post(() => Apply(s));
@@ -101,7 +103,7 @@ public sealed partial class NexAudioViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OnMeters), nameof(OnPatch), nameof(OnLatency), nameof(OnDriver), nameof(OnConsole), nameof(OnPcCheck), nameof(OnResources),
-        nameof(OnMixer), nameof(OnChannel), nameof(OnOutputs), nameof(OnRouting), nameof(OnGroups), nameof(OnStream), nameof(OnScenes), nameof(OnShow), nameof(OnSoundcheck), nameof(OnStudio), nameof(OnPlugins), nameof(OnFailsafe), nameof(OnSetup), nameof(OnBridge), nameof(OnRemote), nameof(OnDiagnostics))]
+        nameof(OnMixer), nameof(OnChannel), nameof(OnOutputs), nameof(OnRouting), nameof(OnGroups), nameof(OnStream), nameof(OnScenes), nameof(OnShow), nameof(OnSoundcheck), nameof(OnStudio), nameof(OnPlugins), nameof(OnLiveRack), nameof(OnFailsafe), nameof(OnSetup), nameof(OnBridge), nameof(OnRemote), nameof(OnDiagnostics))]
     private NexAudioTab _tab = NexAudioTab.Mixer;
 
     public bool OnMixer => Tab == NexAudioTab.Mixer;

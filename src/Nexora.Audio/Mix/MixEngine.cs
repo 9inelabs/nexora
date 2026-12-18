@@ -555,6 +555,7 @@ public sealed class MixEngine
 
     private void Configure(Strip s, StripRt rt, ControlEffect control = default)
     {
+        if (s.Kind == StripKind.Mix) rt.Input = s.LiveInput is > 0 and <= MixState.ChannelCount ? s.LiveInput.Value - 1 : -1;
         rt.Trim = Db.ToGain(s.Trim) * (s.Invert ? -1 : 1);
         var inDelay = (int)(Math.Clamp(s.DelayMs, 0, MixParams.MaxDelayMs) * 0.001 * _sr);
         if (inDelay > rt.InDelayL.MaxDelay)
@@ -645,7 +646,7 @@ public sealed class MixEngine
                 slot = new RackSlot(item.Id, item.Type, proc);
                 _slots[item.Id] = slot;
             }
-            slot.Bypass = item.Bypass;
+            slot.Bypass = item.Bypass || (s.LiveInput.HasValue && s.InsertsBypassed);
             slot.Pre = item.Pre;
             slot.Key = item.Text.TryGetValue("key", out var rk) && rk is { Length: > 0 } && rk != s.Id && _strips.TryGetValue(rk, out var rks) && rks.Kind == StripKind.Channel ? rks : null;
             slot.Latency = LatencyOf(item);
@@ -853,6 +854,10 @@ public sealed class MixEngine
         for (var i = 0; i < steps.Length; i++)
         {
             var b = steps[i];
+            // A live input rack shares the device block, never the desk strip fader or its processing.
+            var usb = b.Input;
+            if (b.Kind == StripKind.Mix && usb >= 0 && usb < input.Length)
+                Array.Copy(input[usb], b.InL, frames);
             if (b == t.Mono && t.MonoFromMain)
             {
                 for (var n = 0; n < frames; n++) b.InL[n] = (t.Main.PostL[n] + t.Main.PostR[n]) * 0.5f;
