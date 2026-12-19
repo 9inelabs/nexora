@@ -20,7 +20,7 @@ public sealed partial class NexAudioViewModel
     partial void OnLiveOutputChanged(int value) => ClearLiveReview();
     partial void OnLiveGroupModeChanged(int value) => ClearLiveReview();
     partial void OnLiveStereoChanged(bool value) => ClearLiveReview();
-    partial void OnLiveLockedChanged(bool value) => ClearLiveReview();
+    partial void OnLiveLockedChanged(bool value) { ClearLiveReview(); WireState(); }
     partial void OnSelectedIdChanged(string? value)
     {
         if (ActiveLive?.Strip.Id == value) return;
@@ -104,12 +104,14 @@ public sealed partial class NexAudioViewModel
         ActiveLive = rows.FirstOrDefault(r => r.Strip.Id == SelectedId);
         if (ActiveLive == null) LiveEditing = false;
         SyncWorkspace();
+        SyncWire();
     }
 
     [RelayCommand]
     private void FocusLive(string id)
     {
         if (_mix.Find(id)?.LiveInput == null) return;
+        WirePage = 0;
         SelectStrip(id, false);
         SelectRackSlot(0);
         RefreshLive();
@@ -118,7 +120,7 @@ public sealed partial class NexAudioViewModel
         ClearLiveReview();
     }
 
-    [RelayCommand] private void LiveOverview() { LiveEditing = false; ClearLiveReview(); }
+    [RelayCommand] private void LiveOverview() { WirePage = 0; LiveEditing = false; ClearLiveReview(); }
     [RelayCommand] private void LiveEditMembers()
     {
         RackInspector = true;

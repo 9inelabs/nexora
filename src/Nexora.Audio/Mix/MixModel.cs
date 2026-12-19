@@ -880,8 +880,9 @@ public sealed class MixState
         Controls.Sort((a, b) => int.Parse(a.Id[2..]).CompareTo(int.Parse(b.Id[2..])));
     }
 
-    private string ValidKey(Strip s, string? key) =>
-        key is { Length: > 0 } k && k != s.Id && Channels.Any(c => c.Id == k) ? k : "";
+    private string ValidKey(Strip s, string? key, bool live = false) =>
+        key is { Length: > 0 } k && k != s.Id && (Channels.Any(c => c.Id == k) ||
+            live && s.LiveInput.HasValue && Find(k)?.LiveInput > 0) ? k : "";
 
     public static Strip NewBus(StripKind kind, int number, string? name = null, RackItem? effect = null)
     {
@@ -1055,9 +1056,9 @@ public sealed class MixState
             s.Trigger.Key = ValidKey(s, s.Trigger.Key);
             // Only a channel has a mic to trigger from.
             if (s.Kind != StripKind.Channel) s.Trigger.On = false;
-            // A sidechain listens to another channel; anything else (itself, a bus, a channel that is gone) means "itself".
-            s.Gate.Key = ValidKey(s, s.Gate.Key);
-            s.Comp.Key = ValidKey(s, s.Comp.Key);
+            // Live Rack dynamics can also listen to a raw USB input rack.
+            s.Gate.Key = ValidKey(s, s.Gate.Key, live: true);
+            s.Comp.Key = ValidKey(s, s.Comp.Key, live: true);
             s.Rack ??= [];
             s.Groups ??= [];
             s.Sends ??= [];

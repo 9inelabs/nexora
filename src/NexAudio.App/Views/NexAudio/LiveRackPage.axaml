@@ -66,8 +66,9 @@
           <Button Classes="small" Click="FullScreen" Content="Full screen"/>
         </StackPanel>
         <WrapPanel>
-          <Button Classes="tab" Classes.selected="{Binding !LiveEditing}" Command="{Binding LiveOverviewCommand}" Content="Overview"/>
-          <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Routing" Content="Patchbay"/>
+          <Button Classes="tab" Classes.selected="{Binding RackOverview}" Command="{Binding LiveOverviewCommand}" Content="Overview"/>
+          <Button Classes="tab" Classes.selected="{Binding MatrixOpen}" Command="{Binding OpenWireCommand}" CommandParameter="matrix" Content="Patchbay"/>
+          <Button Classes="tab" Classes.selected="{Binding CablesOpen}" Command="{Binding OpenWireCommand}" CommandParameter="wire" Content="Wire View"/>
           <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Scenes" Content="Snapshots"/>
           <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Show" Content="Cues"/>
           <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Resources" Content="Performance"/>
@@ -76,7 +77,8 @@
         </WrapPanel>
       </DockPanel>
     </Border>
-    <Grid Grid.Row="1" IsVisible="{Binding !LiveEditing}" RowDefinitions="Auto,*" RowSpacing="8">
+    <local:RackRouting Grid.Row="1" IsVisible="{Binding WireOpen}"/>
+    <Grid Grid.Row="1" IsVisible="{Binding RackOverview}" RowDefinitions="Auto,*" RowSpacing="8">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="7">
           <ToggleButton Classes="pill" Content="Navigator" IsChecked="{Binding RackNavigator}"/>

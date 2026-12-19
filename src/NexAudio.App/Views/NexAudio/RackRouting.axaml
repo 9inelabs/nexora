@@ -1,0 +1,122 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NexAudio.App.ViewModels"
+             xmlns:a="using:NexAudio.App.Controls"
+             xmlns:local="using:NexAudio.App.Views.NexAudio"
+             x:Class="NexAudio.App.Views.NexAudio.RackRouting"
+             x:DataType="vm:NexAudioViewModel">
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="7">
+    <Border Classes="module" Padding="10,5">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="tag" Text="SIGNAL" VerticalAlignment="Center"/>
+          <ComboBox Width="108" ItemsSource="{Binding WireModes}" SelectedItem="{Binding WireMode}"/>
+          <StackPanel Orientation="Horizontal" IsVisible="{Binding MatrixOpen}">
+            <ComboBox IsVisible="{Binding WireAudio}" Width="134" ItemsSource="{Binding WireBanks}" SelectedIndex="{Binding WireBank}"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" IsVisible="{Binding CablesOpen}" Spacing="5">
+            <Slider Width="110" Minimum="0.5" Maximum="1.5" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding WireZoom}"/>
+            <TextBlock Width="45" VerticalAlignment="Center" Text="{Binding WireZoom,StringFormat='{}{0:P0}'}"/>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+          <TextBlock Classes="tag" Text="ADVANCED PATCH"/>
+          <TextBlock Foreground="#51C9FF" Text="{Binding WireCount}"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="171,*,214" ColumnSpacing="7">
+      <Border Classes="module">
+        <ScrollViewer>
+          <StackPanel Spacing="8">
+            <TextBlock Classes="tag" Text="NODES"/>
+            <TextBlock Foreground="#59EAD2" Text="◉    Input"/>
+            <TextBlock Foreground="#E892FF" Text="◉    Group"/>
+            <TextBlock Foreground="#60CAFF" Text="◉    Processor"/>
+            <TextBlock Foreground="#BDA2FF" Text="◉    Bus / Sum"/>
+            <TextBlock Foreground="#FFCA60" Text="◉    USB output"/>
+            <Separator/>
+            <TextBlock Classes="tag" Text="ADD NODE"/>
+            <StackPanel Spacing="6" IsEnabled="{Binding WireEditable}">
+              <ComboBox ItemsSource="{Binding WireRoles}" SelectedItem="{Binding WireRole}"/>
+              <TextBox Watermark="Node name" MaxLength="24" Text="{Binding WireName}"/>
+              <DockPanel IsVisible="{Binding WireInput}">
+                <TextBlock Text="USB in   " VerticalAlignment="Center"/>
+                <ComboBox ItemsSource="{Binding LiveOutputs}" SelectedItem="{Binding WireUsb}"/>
+              </DockPanel>
+              <ToggleButton IsVisible="{Binding !WireInput}" Classes="pill" Content="Stereo L/R" IsChecked="{Binding WireStereo}"/>
+              <Button Classes="small" Content="+ Add node" Command="{Binding AddWireNodeCommand}"/>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding CablesOpen}" Spacing="7">
+              <Separator/>
+              <TextBlock Classes="tag" Text="CANVAS"/>
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <ToggleButton Classes="pill" Content="Grid" IsChecked="{Binding WireGrid}"/>
+                <ToggleButton Classes="pill" Content="Snap" IsChecked="{Binding WireSnap}"/>
+              </StackPanel>
+            </StackPanel>
+            <Button Classes="ghost small" Content="Desk routing ↗" Command="{Binding ShowTabCommand}" CommandParameter="Routing"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      <Border Grid.Column="1" Background="#0E1217" BorderBrush="#39424B" BorderThickness="1" CornerRadius="6" ClipToBounds="True">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+          <a:RackMap/>
+        </ScrollViewer>
+      </Border>
+      <Border Grid.Column="2" Classes="module">
+        <ScrollViewer>
+          <StackPanel Spacing="8">
+            <TextBlock Classes="tag" Text="SOURCE"/>
+            <ComboBox ItemsSource="{Binding WireSources}" SelectedItem="{Binding WireSource}"/>
+            <TextBlock Classes="muted" Text="{Binding WireDetails}" TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Classes="small" Content="Open rack" IsEnabled="{Binding WireCanOpen}" Command="{Binding EditWireNodeCommand}"/>
+              <Button Classes="ghost small" Content="Remove" IsEnabled="{Binding WireEditable}" Command="{Binding RemoveWireNodeCommand}"/>
+            </StackPanel>
+            <Separator/>
+            <TextBlock Classes="tag" Text="DESTINATION"/>
+            <ComboBox ItemsSource="{Binding WireTargets}" SelectedItem="{Binding WireTarget}"/>
+            <StackPanel IsEnabled="{Binding WireEditable}" Spacing="7">
+              <StackPanel IsVisible="{Binding WireSend}" Spacing="7">
+                <ComboBox ItemsSource="{Binding WireTaps}" SelectedIndex="{Binding WireTap}"/>
+                <TextBlock Text="{Binding WireGain,StringFormat='Send   {0:0.0} dB'}"/>
+                <Slider Minimum="-90" Maximum="10" Value="{Binding WireGain}"/>
+                <StackPanel IsVisible="{Binding PanAvailable}">
+                  <ToggleButton Classes="pill" Content="Follow pan" IsChecked="{Binding WireFollowPan}"/>
+                  <TextBlock Text="{Binding WirePan,StringFormat='Pan   {0:0.00}'}" IsVisible="{Binding !WireFollowPan}"/>
+                  <Slider Minimum="-1" Maximum="1" Value="{Binding WirePan}" IsVisible="{Binding !WireFollowPan}"/>
+                </StackPanel>
+                <Button IsVisible="{Binding WireConnected}" Classes="small" Content="Disconnect" Command="{Binding ChangeWireCommand}" CommandParameter="cut"/>
+              </StackPanel>
+              <Button Classes="small" Content="{Binding WireAction}" Command="{Binding ChangeWireCommand}" CommandParameter="connect"/>
+            </StackPanel>
+            <TextBlock Classes="muted" Text="{Binding WireHelp}" TextWrapping="Wrap"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+    <Border Grid.Row="2" Classes="module" Padding="9,5">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" IsEnabled="{Binding WireDirty}">
+          <Button Classes="ghost small" Content="Discard" Command="{Binding ClearWireCommand}"/>
+          <Button Classes="small" Content="Undo last" Command="{Binding UndoWireCommand}"/>
+          <Button Classes="primary" Content="Review patch" Command="{Binding ReviewWireCommand}" IsEnabled="{Binding WireEditable}"/>
+        </StackPanel>
+        <TextBlock Text="{Binding WireStatus}" TextWrapping="Wrap" Foreground="#FFCA60" VerticalAlignment="Center"/>
+      </DockPanel>
+    </Border>
+    <Border Grid.RowSpan="3" Background="#AD05080C" IsVisible="{Binding WireReviewed}">
+      <Border Classes="module" HorizontalAlignment="Center" VerticalAlignment="Center" Width="525" Padding="18">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14" MaxHeight="380">
+          <TextBlock Classes="tag" Text="REVIEW PATCH    /    CHANGES TO LIVE AUDIO"/>
+          <ScrollViewer Grid.Row="1"><TextBlock Text="{Binding WireSummary}" TextWrapping="Wrap" LineHeight="23"/></ScrollViewer>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Content="Back" Command="{Binding CloseReviewCommand}"/>
+            <Button Classes="primary" Content="Apply patch" Command="{Binding ApplyWireCommand}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Border>
+  </Grid>
+</UserControl>

@@ -40,7 +40,7 @@ public sealed partial class LiveStrip : ObservableObject
         Strip = view;
         Level = level;
         Usb = b.LiveInput ?? 0;
-        Input = Group ? b.Stereo ? "GROUP L/R" : "GROUP" : $"USB {Usb:00}";
+        Input = Group ? (b.Layout?.Role is "Processor" or "Sum" ? b.Layout.Role.ToUpperInvariant() : "GROUP") + (b.Stereo ? " L/R" : "") : $"USB {Usb:00}";
         _destination = destination;
         Members = members;
         Favourite = b.Layout?.Favourite == true;

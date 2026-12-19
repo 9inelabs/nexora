@@ -175,6 +175,7 @@ public sealed partial class NexAudioViewModel
     private void ApplyChange(MixChangedMsg m)
     {
         _mixRev = m.Rev;
+        if (WireDirty) WireState();
         // An echo of something this screen is still moving: leave it, the screen is ahead.
         if (_pending.ContainsKey(m.Path) || _recent.TryGetValue(m.Path, out var t) && DateTime.UtcNow - t < TimeSpan.FromMilliseconds(400)) return;
         if (MixParams.Apply(_mix, m.Path, m.Value)) RefreshFor(m.Path);
@@ -183,6 +184,7 @@ public sealed partial class NexAudioViewModel
     /// <summary>Brings whatever shows a setting up to date after it changed.</summary>
     private void RefreshFor(string path)
     {
+        if (WireOpen && !WireDirty && (path.Contains(".send.") || path.EndsWith(".key") || path.StartsWith("out"))) SyncWire();
         var id = path.Split('.')[0];
         if (RackVisible && _mix.Find(id)?.LiveInput != null)
         {
@@ -411,6 +413,7 @@ public sealed partial class NexAudioViewModel
             if (LiveMeters.Count != n * 2) LiveMeters.Resize(n * 2);
             LiveMeters.Push(levels, new bool[n * 2]);
             RackPeaks(m);
+            if (CablesOpen) OnPropertyChanged(nameof(LiveMeters));
         }
         if (LayerBus is { } layer) SendMeters(layer, m, levels);
         StripMeters.Push(levels, new bool[n * 2]);

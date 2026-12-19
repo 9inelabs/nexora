@@ -263,6 +263,9 @@ public sealed class ChannelControls
         GateMode = new ChoiceParam($"{id}.gate.mode", "Mode", [new("Gate", "Gate"), new("Ducker", "Ducker")], m => S(m)?.Gate.Mode.ToString(), q);
         var keys = new List<Choice> { new("", "Itself") };
         keys.AddRange(mix.Channels.Where(c => c.Id != id).Select(c => new Choice(c.Id, $"{c.Number} · {owner.NameOf(c)}")));
+        if (mix.Find(id)?.LiveInput != null)
+            keys.AddRange(LiveRack.Racks(mix).Where(r => r.Id != id && r.LiveInput > 0)
+                .Select(r => new Choice(r.Id, $"USB {r.LiveInput:00} · {owner.NameOf(r)}")));
         GateKeySource = new ChoiceParam($"{id}.gate.key", "Listens to", keys, m => S(m)?.Gate.Key ?? "", q);
         CompKeySource = new ChoiceParam($"{id}.comp.key", "Listens to", keys, m => S(m)?.Comp.Key ?? "", q);
         TrigKeySource = new ChoiceParam($"{id}.trigger.key", "Listens to", keys, m => S(m)?.Trigger.Key ?? "", q);

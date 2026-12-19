@@ -54,16 +54,32 @@ In **Group mixer**, set each member’s send level and tap point. Stereo groups 
 
 **Safety.** Lock patch protects the local patch form. Bypass all inserts skips rack inserts while keeping the engine, channel EQ, dynamics, output processing and routing active. Use a console-only scene or equivalent independent action for USB or laptop failure. Check that fallback on real hardware. The current build does not write X32 routing or switch redundancy automatically.
 
+## Phase 4 advanced routing
+
+**Live Rack → Wire View** and **Patchbay** edit one draft. Switching views preserves pending routes. The desk keeps playing the applied patch. Meters show current rack levels, including on USB nodes where the meter represents the feeding rack before output processing. New nodes have no live level until applied. The small curves show the rack filters.
+
+1. Choose **Input**, select an unused USB number, enter any name and press **Add node**. Reuse existing inputs for splits. Add mono or stereo **Group**, **Processor** and **Sum** nodes as needed. Each occupies one of the shared 64 rack slots and has its own processing chain.
+2. In Wire View drag from a right port to the destination. Drag a node body to reposition it. Use Grid, Snap and zoom for larger layouts. Alternatively choose source and destination on the right and press **Connect**. To split a source, connect it to several nodes. To merge, send multiple nodes into a group or sum. Groups can feed other groups.
+3. In Patchbay, choose **Nodes** or a bank of eight USB returns. Click a cell to connect or disconnect. Right-click to inspect without patching. A ring indicates a connection, grey indicates a disabled send and × indicates an occupied output. Adjust the tap, send level and stereo pan in the inspector, then press **Update send**. Updating enables that send. Check headroom before combining paths. A second feed defaults to −6 dB, which does not guarantee a clip-free sum.
+4. To route USB 23 through parallel effects, connect the input to two processors and feed both into a sum. Connect that sum to USB 24. For three backing voices, send three inputs to one group and route the group to USB 4. Disconnect any unwanted direct returns. Stereo occupies two consecutive USB outputs. Disconnecting either side releases both to Off. Patch the X32 card returns separately.
+5. **Comp** and **Gate** select detector routing. Connect a different USB input rack to the destination. Its signal after trim drives the detector independently of the source fader, mute and inserts. It does not enter the destination audio. Selecting another key replaces the previous key. Disconnect to restore self detection. Enable the destination compressor or gate in its rack. This controls built-in dynamics only.
+6. Use **Undo last** or **Discard** to change the draft. **Review patch → Apply patch** commits the batch as one desk undo step. If the desk revision changes, discard the stale draft and review again. Internal feedback cycles and conflicting returns are rejected. Always check external routing separately. To remove a node, first disconnect its sends, keys and returns.
+7. After applying, double-click a node or use **Open rack** to name it and load effects. For parallel delay, put the delay on one branch at 100% wet and set the blend with its send level. Save the project after applying. Pending drafts are local and unsaved.
+
+The routing views keep the existing desk navigation and add a persistent inspector on the right so exact sends and USB returns can be edited without dragging. The captures use example names and simulated levels.
+
+[Wire View](../screenshots/nex-audio-live-rack/wire.png) · [Patchbay](../screenshots/nex-audio-live-rack/patchbay.png) · [USB returns](../screenshots/nex-audio-live-rack/returns.png) · [Review](../screenshots/nex-audio-live-rack/review.png) · [Laptop](../screenshots/nex-audio-live-rack/laptop-wire.png)
+
 ## Remaining work from the approved design
 
-1. Extend workspace recall. Add a rack-specific matrix and Wire View for splits, sums, parallel paths, sidechains and nested groups.
+1. Extend workspace recall.
 2. Add guided console setup with network verification, route backup and recovery. Test conflict handling, failure recovery, Live Lock, latency and sustained operation under realistic plug-in loads.
 3. Extend existing snapshots, recall filters, cues, tap tempo and show automation. Add controller maps, macros, MIDI learn, OSC and timecode.
 4. Extend tablet controls, virtual soundcheck, offline preparation, dry and processed recording and hybrid workflows. Validate dual-machine switching with independent audio paths before offering redundancy.
 
 ## Verification
 
-Run `dotnet test tests/Nexora.Tests --filter 'FullyQualifiedName~LiveRackTests|FullyQualifiedName~RackWorkspaceTests|FullyQualifiedName~RackLibraryTests'` on .NET 10. The simulated audio tests cover routing, summing, serial processing, bypass, conflicting outputs and project round trips. They do not measure the USB device, verify vendor plug-ins or establish real-time capacity.
+Run `dotnet test tests/Nexora.Tests --filter 'FullyQualifiedName~LiveRackTests|FullyQualifiedName~RackWorkspaceTests|FullyQualifiedName~RackLibraryTests|FullyQualifiedName~RackGraphTests'` on .NET 10. The simulated audio tests cover routing, summing, serial processing, bypass, conflicting outputs and project round trips. They do not measure the USB device, verify vendor plug-ins or establish real-time capacity.
 
 ## UI checks
 

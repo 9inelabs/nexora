@@ -448,6 +448,13 @@ public sealed class EngineServer : IDisposable
         if (await ShowCommand(desk, m, reply)) return;
         switch (m.Cmd)
         {
+            case "live.graph":
+            {
+                var graph = m.Data?.Deserialize<RackGraph>(MixState.Json)
+                    ?? throw new InvalidOperationException("Review a Live Rack patch first.");
+                desk.Change(s => graph.Apply(s, desk.Rev), "edit Live Rack routing");
+                break;
+            }
             case "live.library":
                 await desk.EditRackAsync(m.Data?.Deserialize<RackLibraryEdit>(MixState.Json)
                     ?? throw new InvalidOperationException("Select a rack first."));

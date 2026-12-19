@@ -8,6 +8,19 @@ public static class LiveRack
 {
     public static IEnumerable<Strip> Racks(MixState mix) => mix.Buses.Where(b => b.LiveInput.HasValue);
 
+    internal static Strip Create(MixState m, int input, string name, bool stereo)
+    {
+        // Keep the ordinary monitor mix bank independent of rack capacity.
+        int n = Enumerable.Range(MixState.MaxMix + 1, 64).FirstOrDefault(i => m.Find($"mix{i}") == null);
+        if (n == 0) throw new InvalidOperationException("All 64 live rack slots are in use.");
+        var b = MixState.NewBus(StripKind.Mix, n, name);
+        b.LiveInput = input;
+        b.Stereo = stereo;
+        b.Colour = input == 0 ? "#B491F3" : "#62C4F5";
+        m.Buses.Add(b);
+        return b;
+    }
+
     // Stage the complete change before publishing it. A rejected route never leaves half a group.
     public static string Apply(MixState mix, LivePatch request, string? reviewed = null)
     {
@@ -46,24 +59,11 @@ public static class LiveRack
             if (rack.Stereo) Connect(rack, number + 1, ":r");
         }
 
-        Strip Create(int input, string name, bool stereo)
-        {
-            // Keep the ordinary monitor mix bank independent of rack capacity.
-            int n = Enumerable.Range(MixState.MaxMix + 1, 64).FirstOrDefault(i => m.Find($"mix{i}") == null);
-            if (n == 0) throw new InvalidOperationException("All 64 live rack slots are in use.");
-            var b = MixState.NewBus(StripKind.Mix, n, name);
-            b.LiveInput = input;
-            b.Stereo = stereo;
-            b.Colour = input == 0 ? "#B491F3" : "#62C4F5";
-            m.Buses.Add(b);
-            return b;
-        }
-
         Strip Member(int input)
         {
             var label = m.Channels[input - 1].Name;
             return Racks(m).FirstOrDefault(b => b.LiveInput == input)
-                ?? Create(input, label.Length > 0 ? label : $"USB {input:00}", false);
+                ?? Create(m, input, label.Length > 0 ? label : $"USB {input:00}", false);
         }
 
         if (p.EditMembers)
@@ -108,11 +108,11 @@ public static class LiveRack
             var index = 1;
             do name = $"Group {index++:00}"; while (Racks(m).Any(r => r.Name == name));
         }
-        var group = p.Group ? Create(0, name, p.Stereo) : null;
+        var group = p.Group ? Create(m, 0, name, p.Stereo) : null;
         foreach (var n in p.Inputs)
         {
             var rack = !p.Group && !p.Auto && name.Length > 0
-                ? Racks(m).FirstOrDefault(b => b.LiveInput == n) ?? Create(n, name, false)
+                ? Racks(m).FirstOrDefault(b => b.LiveInput == n) ?? Create(m, n, name, false)
                 : Member(n);
             if (group != null)
             {

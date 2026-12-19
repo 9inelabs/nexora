@@ -1,7 +1,8 @@
 namespace Nexora.Audio.Mix;
 
 /// <summary>Display order is independent of the graph order and of USB channel numbers.</summary>
-public sealed record RackLayout(int Position = 0, string Folder = "", bool Favourite = false, int Key = 0);
+public sealed record RackLayout(int Position = 0, string Folder = "", bool Favourite = false, int Key = 0,
+    string Role = "", int? X = null, int? Y = null);
 public sealed record RackComparison(EqSettings Eq, CompSettings Comp, GateSettings Gate, bool PlayingB)
 {
     public RackComparison Copy() => new(Eq.Clone(), Comp.Clone(), Gate.Clone(), PlayingB);

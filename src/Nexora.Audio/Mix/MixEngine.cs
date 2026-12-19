@@ -344,6 +344,9 @@ public sealed class MixEngine
             foreach (var dead in _strips.Keys.Where(k => !seen.Contains(k)).ToList()) _strips.Remove(dead);
 
             // Settings for every strip's own processing, with its VCA masters and mute groups.
+            // Resolve USB sources before detector keys, including keys later in bus order.
+            foreach (var bus in s.BusesOf(StripKind.Mix))
+                _strips[bus.Id].Input = bus.LiveInput is > 0 and <= MixState.ChannelCount ? bus.LiveInput.Value - 1 : -1;
             var controls = ControlRules.Effects(s);
             foreach (var st in s.AllStrips()) Configure(st, _strips[st.Id], controls.GetValueOrDefault(st.Id));
 
@@ -555,7 +558,6 @@ public sealed class MixEngine
 
     private void Configure(Strip s, StripRt rt, ControlEffect control = default)
     {
-        if (s.Kind == StripKind.Mix) rt.Input = s.LiveInput is > 0 and <= MixState.ChannelCount ? s.LiveInput.Value - 1 : -1;
         rt.Trim = Db.ToGain(s.Trim) * (s.Invert ? -1 : 1);
         var inDelay = (int)(Math.Clamp(s.DelayMs, 0, MixParams.MaxDelayMs) * 0.001 * _sr);
         if (inDelay > rt.InDelayL.MaxDelay)
@@ -630,8 +632,8 @@ public sealed class MixEngine
         }
         rt.DynamicsFirst = s.Order == ProcessOrder.DynamicsFirst;
         // A sidechain: the gate or compressor listens to another channel.
-        rt.GateKey = s.Gate.Key is { Length: > 0 } gk && gk != s.Id && _strips.TryGetValue(gk, out var gks) && gks.Kind == StripKind.Channel ? gks : null;
-        rt.CompKey = s.Comp.Key is { Length: > 0 } ck && ck != s.Id && _strips.TryGetValue(ck, out var cks) && cks.Kind == StripKind.Channel ? cks : null;
+        rt.GateKey = s.Gate.Key is { Length: > 0 } gk && gk != s.Id && _strips.TryGetValue(gk, out var gks) && (gks.Kind == StripKind.Channel || s.LiveInput.HasValue && gks.Kind == StripKind.Mix && gks.Input >= 0) ? gks : null;
+        rt.CompKey = s.Comp.Key is { Length: > 0 } ck && ck != s.Id && _strips.TryGetValue(ck, out var cks) && (cks.Kind == StripKind.Channel || s.LiveInput.HasValue && cks.Kind == StripKind.Mix && cks.Input >= 0) ? cks : null;
 
         // The rack: keep processors that are still there (their memory carries on), make new ones.
         var slots = new List<RackSlot>();
@@ -842,7 +844,19 @@ public sealed class MixEngine
         }
 
         // 2. Clear every bus input (mono / sub is filled from the main mix when its turn comes).
-        foreach (var b in t.Steps) Clear(b, frames);
+        foreach (var b in t.Steps)
+        {
+            Clear(b, frames);
+            // Raw USB detector feeds are available before any bus runs, independent of
+            // faders, sends and processing order. Never reuse the last block on disconnect.
+            if (b.Kind != StripKind.Mix || b.Input < 0) continue;
+            if (b.Input >= input.Length) Array.Clear(b.Raw, 0, frames);
+            else
+            {
+                var source = input[b.Input];
+                for (int n = 0; n < frames; n++) b.Raw[n] = source[n] * b.Trim;
+            }
+        }
 
         // 3. The test signal, once for every place that plays it.
         if (t.ToneUsed) MakeTone(t, frames);
