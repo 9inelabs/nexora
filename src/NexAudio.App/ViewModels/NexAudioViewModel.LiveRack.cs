@@ -97,8 +97,10 @@ public sealed partial class NexAudioViewModel
             level.Refresh(_mix);
             var members = _mix.Buses.Where(x => x.SendTo(b.Id) != null).Select(NameOf);
             previous.TryGetValue(b.Id, out var old);
+            var protection = new ToggleParam($"{b.Id}.recallSafe","Recall safe",m => m.Find(b.Id)?.RecallSafe ?? false, Queue);
+            protection.Refresh(_mix);
             rows.Add(new(strip, level, b, RackDestination(b), string.Join(" · ", members))
-            { Marked = old?.Marked == true, Clipped = old?.Clipped == true });
+            { RecallProtection = protection, Marked = old?.Marked == true, Clipped = old?.Clipped == true });
         }
         LiveStrips = rows;
         ActiveLive = rows.FirstOrDefault(r => r.Strip.Id == SelectedId);

@@ -114,6 +114,16 @@
             <TextBlock Grid.Column="4" Classes="mono small" Text="{Binding Fade, StringFormat={}{0:0.#} s}" VerticalAlignment="Center" />
           </Grid>
           <StackPanel Spacing="5">
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="eyebrow" Text="FOLLOW NEXT  ·  SEC  (0 OFF)"/>
+                <NumericUpDown Minimum="0" Maximum="3600" Increment="1" Value="{Binding FollowSeconds}"/>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Classes="eyebrow" Text="RACK DELAY  ·  BPM  (0 OFF)"/>
+                <NumericUpDown Minimum="0" Maximum="220" Increment="1" Value="{Binding Tempo}"/>
+              </StackPanel>
+            </Grid>
             <TextBlock Classes="eyebrow" Text="NOTE FOR THE ENGINEER" />
             <TextBox Text="{Binding Notes}" Watermark="For example Pastor to the pulpit, choir mics off" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxLength="400" />
           </StackPanel>

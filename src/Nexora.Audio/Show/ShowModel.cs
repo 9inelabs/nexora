@@ -17,6 +17,8 @@ public sealed class Cue
     public RecallScope? Scope { get; set; }
     /// <summary>Fade time for this cue only. Null = the snapshot's own.</summary>
     public double? Fade { get; set; }
+    public double FollowSeconds { get; set; }
+    public double Tempo { get; set; }
 }
 
 /// <summary>What one macro step does.</summary>
@@ -153,6 +155,8 @@ public sealed class ShowState
             if (string.IsNullOrWhiteSpace(c.Id) || !ids.Add(c.Id)) c.Id = Guid.NewGuid().ToString("n")[..8];
             c.Name = Trim(c.Name, 60, "Cue");
             c.Notes = (c.Notes ?? "").Length > 400 ? c.Notes![..400] : c.Notes ?? "";
+            if (!double.IsFinite(c.FollowSeconds) || c.FollowSeconds is < 1 or > 3600) c.FollowSeconds = 0;
+            if (!double.IsFinite(c.Tempo) || c.Tempo is < 30 or > 220) c.Tempo = 0;
             if (c.Fade is { } f) c.Fade = Math.Clamp(f, 0, 30);
         }
         foreach (var m in Macros)

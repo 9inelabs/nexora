@@ -24,7 +24,7 @@ public static class RecallDiff
     private const int MaxLines = 400;
 
     /// <summary>Lists the differences between the live mix and the mix a recall would make.</summary>
-    public static (List<RecallChange> Changes, List<string> Safe, int Strips) Compare(MixState now, MixState after, MixState saved)
+    public static (List<RecallChange> Changes, List<string> Safe, int Strips) Compare(MixState now, MixState after, MixState saved, string[]? rackIds = null)
     {
         var lines = new List<RecallChange>();
         var touched = new HashSet<string>();
@@ -86,7 +86,7 @@ public static class RecallDiff
             if (Differs(n.Gate, a.Gate)) parts.Add("gate");
             if (Differs(n.Comp, a.Comp)) parts.Add("compressor");
             if (n.Order != a.Order) parts.Add("order");
-            if (Differs(n.Rack, a.Rack)) parts.Add("effects");
+            if (n.InsertsBypassed != a.InsertsBypassed || Differs(n.Rack, a.Rack)) parts.Add("effects");
             if (Math.Abs(n.Trim - a.Trim) > 0.05) parts.Add("trim");
             if (n.Invert != a.Invert) parts.Add("polarity");
             if (Math.Abs(n.DelayMs - a.DelayMs) > 0.01) parts.Add("delay");
@@ -99,7 +99,7 @@ public static class RecallDiff
 
         // Recall-safe strips the saved mix would have changed.
         var safe = now.AllStrips()
-            .Where(s => (s.RecallSafe || s.Safe != RecallScope.None) && saved.Find(s.Id) is { } sv && Differs(Strip(s), Strip(sv)))
+            .Where(s => (rackIds == null || rackIds.Contains(s.Id)) && (s.RecallSafe || s.Safe != RecallScope.None) && saved.Find(s.Id) is { } sv && Differs(Strip(s), Strip(sv)))
             .Select(Label)
             .ToList();
         return (lines, safe, touched.Count);

@@ -573,6 +573,12 @@ public sealed class SceneRow(SavedMixInfo info, bool snapshot, bool current, Nex
     public string Id => info.Id;
     public string Name => info.Name;
     public bool IsSnapshot => snapshot;
+    public bool RackOnly => info.RackIds != null;
+    public string RackCount => $"{info.RackIds?.Length} racks";
+    public string Notes => info.Notes;
+    public string ScopeLabel => RecallScopes.Text(info.Scope);
+    public string FadeLabel => info.FadeSeconds > 0 ? $"{info.FadeSeconds:0.#} s" : "Instant";
+    public IRelayCommand CueCommand { get; } = new RelayCommand(() => owner.CueEdit.FromSnapshot(info));
     public bool IsCurrent => current;
     public string Detail
     {
@@ -582,7 +588,7 @@ public sealed class SceneRow(SavedMixInfo info, bool snapshot, bool current, Nex
             var by = string.IsNullOrEmpty(info.SavedBy) ? "" : $" by {info.SavedBy}";
             var scope = info.Scope == RecallScope.All ? "" : " · " + NexAudioViewModel.ScopeText(info.Scope);
             var fade = info.FadeSeconds > 0 ? $" · {info.FadeSeconds:0.#} s fade" : "";
-            return $"Saved {when}{by}{scope}{fade}";
+            return (RackOnly ? $"Live Rack · {RackCount} · " : "") + $"Saved {when}{by}{scope}{fade}";
         }
     }
     public IRelayCommand RecallCommand { get; } = new RelayCommand(() => owner.RecallScene(info.Id, snapshot));

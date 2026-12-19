@@ -15,6 +15,7 @@ public static class LiveRack
         if (n == 0) throw new InvalidOperationException("All 64 live rack slots are in use.");
         var b = MixState.NewBus(StripKind.Mix, n, name);
         b.LiveInput = input;
+        b.RackIdentity = Guid.NewGuid().ToString("N");
         b.Stereo = stereo;
         b.Colour = input == 0 ? "#B491F3" : "#62C4F5";
         m.Buses.Add(b);

@@ -1,0 +1,179 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NexAudio.App.ViewModels"
+             xmlns:a="using:NexAudio.App.Controls"
+             xmlns:local="using:NexAudio.App.Views.NexAudio"
+             x:Class="NexAudio.App.Views.NexAudio.RackShow"
+             x:DataType="vm:NexAudioViewModel">
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="7">
+    <Border Classes="module" Padding="12,8">
+      <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="3">
+          <TextBlock Classes="tag" Foreground="#58DDB4" Text="ON AIR   /   CURRENT CUE"/>
+          <TextBlock FontSize="17" Text="{Binding CurrentCueText}" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="3">
+          <TextBlock Classes="tag" Foreground="#64CDFF" Text="UP NEXT"/>
+          <TextBlock FontSize="17" Text="{Binding NextCueText}" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="7">
+          <TextBlock Classes="mono" Foreground="#F7C665" VerticalAlignment="Center" Text="{Binding FollowText}"/>
+          <Button Content="Hold" Classes="small" Command="{Binding HoldCuesCommand}"/>
+          <Button Content="Back" Classes="small" Command="{Binding BackCueCommand}" ToolTip.Tip="Fire the previous cue"/>
+          <Button Content="Preview" Classes="small" Command="{Binding PreviewNextCueCommand}" IsEnabled="{Binding HasNextCue}"/>
+          <Button Content="GO  ▶" Classes="primary" FontSize="16" MinWidth="96" Command="{Binding GoCueCommand}" IsEnabled="{Binding HasNextCue}"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="249,*,266" ColumnSpacing="7">
+      <Border Classes="module">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+          <DockPanel>
+            <TextBlock Classes="tag" Text="RACK TARGETS"/>
+            <TextBlock HorizontalAlignment="Right" Foreground="#62CEFF" Text="{Binding RackSelection}"/>
+          </DockPanel>
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
+            <Button Classes="small" Content="Select all" Command="{Binding SelectMomentRacksCommand}" CommandParameter="all"/>
+            <Button Classes="ghost small" Content="Clear" Command="{Binding SelectMomentRacksCommand}" CommandParameter="clear"/>
+          </StackPanel>
+          <ScrollViewer Grid.Row="2">
+            <ItemsControl ItemsSource="{Binding LiveStrips}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:LiveStrip">
+                  <Border Classes="module" Classes.marked="{Binding Marked}" Padding="6,5" Margin="0,0,0,4">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
+                      <CheckBox IsChecked="{Binding Marked}" VerticalAlignment="Center"/>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Strip.Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                        <TextBlock FontSize="10" Foreground="{Binding Strip.Colour}" Text="{Binding Input}"/>
+                      </StackPanel>
+                      <ToggleButton Grid.Column="2" Classes="pill" Content="Safe" IsChecked="{Binding RecallProtection.Value}" ToolTip.Tip="Protect this strip from recalls across the desk"/>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <TextBlock Grid.Row="3" Classes="muted" TextWrapping="Wrap" Text="Safe protects a rack from recall. Selection sets the capture targets."/>
+        </Grid>
+      </Border>
+      <Border Grid.Column="1" Classes="module" IsVisible="{Binding RackSnapshotsOpen}">
+        <Grid RowDefinitions="Auto,*" RowSpacing="9">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="ghost small" Command="{Binding ShowTabCommand}" CommandParameter="Scenes" Content="Manage snapshots ↗"/>
+            <TextBlock Classes="tag" Text="RACK SNAPSHOTS"/>
+          </DockPanel>
+          <TextBlock Grid.Row="1" Text="Select racks, choose what to recall and capture a snapshot." TextWrapping="Wrap" Classes="muted" IsVisible="{Binding NoMoments}"/>
+          <ScrollViewer Grid.Row="1">
+            <ItemsControl ItemsSource="{Binding RackMoments}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SceneRow">
+                  <Border Classes="module" Classes.marked="{Binding IsCurrent}" Margin="0,0,0,6" Padding="11">
+                    <StackPanel Spacing="6">
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Classes="mono" Foreground="#58DDB4" Text="{Binding FadeLabel}"/>
+                        <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                      </DockPanel>
+                      <TextBlock Text="{Binding Notes}" Classes="muted" TextWrapping="Wrap" MaxHeight="40"/>
+                      <TextBlock Text="{Binding ScopeLabel}" Foreground="#7DCFEE" TextWrapping="Wrap"/>
+                      <WrapPanel>
+                        <TextBlock Text="{Binding RackCount}" Classes="muted" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                        <Button Classes="small" Content="+ Cue" Command="{Binding CueCommand}" Margin="0,0,6,0"/>
+                        <Button Classes="small" Content="Preview" Command="{Binding PreviewCommand}" Margin="0,0,6,0"/>
+                        <Button Classes="primary small" Content="Recall" Command="{Binding RecallCommand}"/>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+      <Border Grid.Column="2" Classes="module" IsVisible="{Binding RackSnapshotsOpen}">
+        <ScrollViewer>
+          <StackPanel Spacing="9">
+            <TextBlock Classes="tag" Text="NEW SNAPSHOT"/>
+            <TextBox Text="{Binding MomentName}" Watermark="Snapshot name" MaxLength="60"/>
+            <TextBox Text="{Binding MomentNotes}" Watermark="Engineer notes" MaxLength="400" TextWrapping="Wrap"/>
+            <Separator/>
+            <TextBlock Classes="tag" Text="RECALL FILTERS"/>
+            <UniformGrid Columns="2">
+              <CheckBox Content="EQ" IsChecked="{Binding MomentEq}"/>
+              <CheckBox Content="Dynamics" IsChecked="{Binding MomentDynamics}"/>
+              <CheckBox Content="Inserts" IsChecked="{Binding MomentInserts}"/>
+              <CheckBox Content="Faders" IsChecked="{Binding MomentFaders}"/>
+              <CheckBox Content="Mutes" IsChecked="{Binding MomentMutes}"/>
+              <CheckBox Content="Sends" IsChecked="{Binding MomentSends}"/>
+            </UniformGrid>
+            <TextBlock Text="{Binding MomentFade,StringFormat='Level fade   {0:0.0} s'}"/>
+            <Slider Minimum="0" Maximum="30" Value="{Binding MomentFade}" TickFrequency="0.1" IsSnapToTickEnabled="True"/>
+            <Button Classes="primary" Content="Capture snapshot" Command="{Binding StoreMomentCommand}" IsEnabled="{Binding HasSelectionForLayout}"/>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Only selected racks are recalled. USB returns and console routing stay in place."/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      <Border Grid.Column="1" Classes="module" IsVisible="{Binding RackCuesOpen}">
+        <Grid RowDefinitions="Auto,*" RowSpacing="8">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="small" Command="{Binding AddCueCommand}" Content="+ Add cue"/>
+            <TextBlock Classes="tag" Text="SHOW CUES   /   SHARED WITH DESK"/>
+          </DockPanel>
+          <ScrollViewer Grid.Row="1">
+            <ItemsControl ItemsSource="{Binding CueRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CueRow">
+                  <Border Classes="module" Classes.marked="{Binding IsCurrent}" Margin="0,0,0,5">
+                    <Grid ColumnDefinitions="42,*" ColumnSpacing="6">
+                      <StackPanel Spacing="5">
+                        <TextBlock FontSize="20" Text="{Binding Number}" Foreground="#7ACFF7"/>
+                        <TextBlock Text="LIVE" Foreground="#57E6B6" FontSize="11" IsVisible="{Binding IsCurrent}"/>
+                        <TextBlock Text="NEXT" Foreground="#F4C36A" FontSize="11" IsVisible="{Binding IsNext}"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Spacing="5">
+                        <TextBlock FontWeight="SemiBold" FontSize="15" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Foreground="#9CCFE8" Text="{Binding Recall}" TextWrapping="Wrap"/>
+                        <TextBlock Classes="muted" Text="{Binding Notes}" IsVisible="{Binding HasNotes}" TextWrapping="Wrap"/>
+                        <WrapPanel>
+                          <Button Classes="ghost small" Content="↑" Command="{Binding UpCommand}"/>
+                          <Button Classes="ghost small" Content="↓" Command="{Binding DownCommand}"/>
+                          <Button Classes="ghost small" Content="Edit" Command="{Binding EditCommand}"/>
+                          <Button Classes="small" Content="Preview" Command="{Binding PreviewCommand}" Margin="3,0,6,0"/>
+                          <Button Classes="small" Content="Go to" Command="{Binding GoCommand}"/>
+                        </WrapPanel>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+      <Border Grid.Column="2" Classes="module" IsVisible="{Binding RackCuesOpen}">
+        <ScrollViewer>
+          <StackPanel Spacing="12">
+            <TextBlock Classes="tag" Text="SHOW CONTROL"/>
+            <TextBlock FontSize="16" Text="{Binding ShowNameText}" TextWrapping="Wrap"/>
+            <TextBlock Classes="muted" Text="{Binding CueCountText}"/>
+            <TextBlock Classes="tag" Text="NEXT CUE NOTES"/>
+            <TextBlock Text="{Binding NextCueNotes}" TextWrapping="Wrap"/>
+            <Separator/>
+            <Button Classes="small" Content="Reset to top" Command="{Binding ResetCuesCommand}"/>
+            <Button Classes="small" Content="Show automation ↗" Command="{Binding ShowTabCommand}" CommandParameter="Show"/>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="GO fires the next desk cue, including any scene or macro. Hold stops timed advances. Back fires the previous cue."/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+    <Border Grid.Row="2" Classes="module" Padding="10,5">
+      <DockPanel>
+        <TextBlock Classes="tag" Text="DELAY TEMPO" Margin="0,0,14,0"/>
+        <Button Classes="small" Content="TAP" Command="{Binding TapRackTempoCommand}"/>
+        <NumericUpDown Value="{Binding RackTempo}" Minimum="30" Maximum="220" Increment="1" Width="110" Margin="8,0"/>
+        <Button Classes="small" Content="Set BPM" Command="{Binding ApplyRackTempoCommand}" Margin="0,0,12,0"/>
+        <TextBlock Classes="muted" Text="Built-in delays on selected racks, or all racks when none are selected." TextWrapping="Wrap" VerticalAlignment="Center"/>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

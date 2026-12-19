@@ -14,6 +14,7 @@ public sealed record RackInsert(string Id, int Index, string Name, RackItem Item
 
 public sealed partial class LiveStrip : ObservableObject
 {
+    public required ToggleParam RecallProtection { get; init; }
     public StripView Strip { get; }
     public SliderParam Level { get; }
     public string Input { get; }

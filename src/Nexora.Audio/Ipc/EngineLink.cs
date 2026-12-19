@@ -617,15 +617,18 @@ public sealed class EngineServer : IDisposable
             case "control.remove":
                 desk.Change(s => MixParams.RemoveControl(s, m.Arg("id") ?? ""), "remove a control group");
                 break;
+            case "live.tempo":
+                desk.Change(s => RackSnapshot.Tempo(s,Dbl(m.Arg("bpm")),m.Arg("racks")?.Split(',')), "rack tempo");
+                break;
             case "scene.save":
                 await desk.SaveAsync(m.Arg("id"), m.Arg("name") ?? "", m.Arg("notes") ?? "", m.Arg("by") ?? "", Bool(m.Arg("snapshot")),
-                    Enum.TryParse<RecallScope>(m.Arg("scope"), true, out var sc) ? sc : RecallScope.All, Dbl(m.Arg("fade")));
+                    Enum.TryParse<RecallScope>(m.Arg("scope"), true, out var sc) ? sc : RecallScope.All, Dbl(m.Arg("fade")),m.Arg("racks")?.Split(','));
                 break;
             case "scene.recall":
                 if (!desk.Recall(m.Arg("id") ?? "", Bool(m.Arg("snapshot")),
                         Enum.TryParse<RecallScope>(m.Arg("scope"), true, out var rs) ? rs : null,
                         m.Arg("fade") is { } f ? Dbl(f) : null))
-                    throw new InvalidOperationException("That scene could not be found.");
+                    throw new InvalidOperationException("Check the scene, snapshot and original rack assignments.");
                 break;
             case "scene.delete":
                 desk.Delete(m.Arg("id") ?? "", Bool(m.Arg("snapshot")));
@@ -736,10 +739,13 @@ public sealed class EngineServer : IDisposable
                 desk.MoveCue(m.Arg("id") ?? "", Int(m.Arg("dir"), 1));
                 return true;
             case "cue.go":
-                if (!desk.GoCue(m.Arg("id"))) throw new InvalidOperationException("That was the last cue. Press Back to the top to start again.");
+                if (!desk.GoCue(m.Arg("id"))) throw new InvalidOperationException("No playable cue. Check the list, snapshot and rack assignments.");
                 return true;
             case "cue.back":
                 desk.BackCue();
+                return true;
+            case "cue.hold":
+                desk.HoldCues();
                 return true;
             case "cue.reset":
                 desk.ResetCues();
@@ -747,13 +753,13 @@ public sealed class EngineServer : IDisposable
             case "cue.preview":
             {
                 var p = desk.PreviewCue(m.Arg("id"));
-                await reply(new PreviewMsg(p, p is null ? "There is no next cue." : null));
+                await reply(new PreviewMsg(p, p is null ? "No playable cue. Check the list, snapshot and rack assignments." : null));
             }
                 return true;
             case "scene.preview":
             {
                 var p = desk.Preview(m.Arg("id") ?? "", Bool(m.Arg("snapshot")), Enum.TryParse<RecallScope>(m.Arg("scope"), true, out var sc) ? sc : null);
-                await reply(new PreviewMsg(p, p is null ? "That scene could not be found." : null));
+                await reply(new PreviewMsg(p, p is null ? "Check the recall target, scope and original rack assignments." : null));
                 return true;
             }
 
@@ -948,7 +954,7 @@ public sealed class EngineServer : IDisposable
     {
         // Every change at once (at most ten a second), and once a second anyway.
         var dirty = Interlocked.Exchange(ref _statusDirty, 0) == 1;
-        if (!dirty && !force && ++_quietTicks < 10) return;
+        if (!dirty && !force && Volatile.Read(ref _deskDirty) == 0 && ++_quietTicks < 10) return;
         _quietTicks = 0;
         Conn[] conns;
         lock (_conns) conns = [.. _conns];

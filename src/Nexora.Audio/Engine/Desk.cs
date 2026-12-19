@@ -82,6 +82,8 @@ public sealed record DeskStatus(
     public Studio.StudioStatus Studio { get; init; } = Nexora.Audio.Studio.StudioStatus.Empty;
     public IReadOnlyList<BackupInfo> Backups { get; init; } = [];
     public DateTime LastBackupUtc { get; init; }
+    /// <summary>Seconds until the engine advances the cue list, or zero for manual GO.</summary>
+    public double FollowRemaining { get; init; }
     /// <summary>A macro is running now.</summary>
     public string? RunningMacro { get; init; }
     /// <summary>Saved routing layouts (the factory layout last).</summary>
@@ -507,13 +509,24 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
 
     // ---- Scenes and snapshots ------------------------------------------------------------------
 
-    public async Task<SavedMix> SaveAsync(string? id, string name, string notes, string by, bool snapshot, RecallScope scope, double fade)
+    public async Task<SavedMix> SaveAsync(string? id, string name, string notes, string by, bool snapshot, RecallScope scope, double fade, string[]? rackIds = null)
     {
         await CollectPluginStatesAsync();
+        var mix = Mix;
+        var previous = snapshot && id != null ? _store.Load(id,true) : null;
+        if (previous?.RackIds != null) rackIds = previous.RackIds;
+        if (rackIds != null)
+        {
+            scope &= RackSnapshot.Allowed;
+            if (!snapshot || scope == RecallScope.None || rackIds.Length == 0 ||
+                rackIds.Any(k => mix.Find(k)?.LiveInput == null ||
+                    previous != null && !RackSnapshot.Matches(mix.Find(k),previous.Mix.Find(k))))
+                throw new InvalidOperationException("Select existing racks and at least one recall section.");
+        }
         var m = new SavedMix
         {
             Id = id ?? Guid.NewGuid().ToString("n")[..10], Name = name, Notes = notes, SavedBy = by, Scope = scope,
-            FadeSeconds = Math.Clamp(fade, 0, 30), SavedUtc = DateTime.UtcNow, Mix = Mix,
+            FadeSeconds = Math.Clamp(fade, 0, 30), SavedUtc = DateTime.UtcNow, Mix = mix, RackIds = rackIds?.Distinct().ToArray(),
         };
         var saved = _store.Save(m, snapshot);
         Edited();
@@ -522,17 +535,20 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
         return saved;
     }
 
-    public bool Recall(string id, bool snapshot, RecallScope? scope = null, double? fade = null)
+    public bool Recall(string id, bool snapshot, RecallScope? scope = null, double? fade = null, double tempo = 0)
     {
         var saved = _store.Load(id, snapshot);
         if (saved is null) return false;
-        var sc = scope ?? saved.Scope;
+        var sc = saved.Effective(scope);
         var seconds = fade ?? saved.FadeSeconds;
         MixState target, copy;
         long rev;
         lock (_gate)
         {
-            target = SceneRecall.Apply(_mix, saved.Mix, sc);
+            if (saved.RackIds != null && (sc == RecallScope.None ||
+                saved.RackIds.Any(k => !RackSnapshot.Matches(_mix.Find(k), saved.Mix.Find(k))))) return false;
+            target = SceneRecall.Apply(_mix, saved.Mix, sc, saved.RackIds);
+            if (tempo > 0) RackSnapshot.Tempo(target,tempo,saved.RackIds);
             _history.Before(_mix, $"recall \"{saved.Name}\"");
             if (seconds > 0.05)
             {
@@ -849,6 +865,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
             var unsaved = Interlocked.Read(ref _editSeq) != Interlocked.Read(ref _savedSeq);
             if (unsaved != _settings.ProjectUnsaved) SaveSettings(Settings with { ProjectUnsaved = unsaved });
             FadeStep();
+            FollowStep();
             DrumTick();
             if (_speech is not null && _tick % 5 == 0) _speech.Label = SpeechLabel();
 
@@ -940,7 +957,7 @@ public sealed partial class Desk : IDisposable, Remote.IRemoteDesk
                 _fadeTo != null ? Math.Clamp((DateTime.UtcNow - _fadeStart).TotalSeconds / _fadeSeconds, 0, 1) : 0)
             {
                 UndoText = _history.UndoLabel, RedoText = _history.RedoLabel, Presets = _presets.List(),
-                Show = ShowCopy, Tape = _tape.Status, Studio = _studio.Status, Backups = ShowFiles.Backups(_dir), LastBackupUtc = _lastBackup, RunningMacro = _runningMacro,
+                Show = ShowCopy, FollowRemaining = FollowRemaining, Tape = _tape.Status, Studio = _studio.Status, Backups = ShowFiles.Backups(_dir), LastBackupUtc = _lastBackup, RunningMacro = _runningMacro,
                 Routings = Routings.List(), Latency = LatencyList(),
                 SurfaceSelected = _selected, SurfaceSelectSeq = Interlocked.Read(ref _selectSeq),
                 MidiInputs = _midiInputs, MidiOutputs = _midiOutputs, MidiText = MidiText(), MidiConnected = _midiInPort is not null,

@@ -242,9 +242,11 @@
       <Border Background="{StaticResource Surface2}" CornerRadius="8" Padding="10,3" IsVisible="{Binding HasHeaderCue}">
         <StackPanel Orientation="Horizontal" Spacing="10">
           <StackPanel Spacing="0" VerticalAlignment="Center" MaxWidth="230">
-            <TextBlock Classes="eyebrow" FontSize="9" Text="NEXT CUE" Foreground="{StaticResource PreviewBrush}" />
+            <TextBlock Classes="eyebrow" FontSize="9" Text="NEXT CUE" IsVisible="{Binding !Following}" Foreground="{StaticResource PreviewBrush}" />
+            <TextBlock Classes="eyebrow" FontSize="9" Text="{Binding FollowText}" IsVisible="{Binding Following}" Foreground="#F4C36A"/>
             <TextBlock FontSize="12.5" FontWeight="SemiBold" Text="{Binding NextCueText}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
+          <Button Classes="small" Content="Hold" IsVisible="{Binding Following}" Command="{Binding HoldCuesCommand}" />
           <Button Classes="primary small" Command="{Binding GoCueCommand}" IsEnabled="{Binding HasNextCue}" Content="GO" FontWeight="Black" MinWidth="54" ToolTip.Tip="Fire the next cue (Show tab)" />
         </StackPanel>
       </Border>

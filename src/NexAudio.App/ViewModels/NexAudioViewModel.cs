@@ -242,6 +242,7 @@ public sealed partial class NexAudioViewModel : ViewModelBase
     private void Tick()
     {
         OnPropertyChanged(nameof(UptimeText));
+        if (Following) OnPropertyChanged(nameof(FollowText));
         WatchNexora();
     }
 

@@ -102,11 +102,14 @@ public sealed class SavedMix
     public RecallScope Scope { get; set; } = RecallScope.All;
     /// <summary>Snapshots only: faders glide to the new levels over this many seconds.</summary>
     public double FadeSeconds { get; set; }
+    public string[]? RackIds { get; set; }
+    public RecallScope Effective(RecallScope? requested) =>
+        RackIds == null ? requested ?? Scope : (requested ?? Scope) & Scope & RackSnapshot.Allowed;
     public MixState Mix { get; set; } = new();
 }
 
 /// <summary>A short list for the screen (without the mix itself).</summary>
-public sealed record SavedMixInfo(string Id, string Name, string Notes, DateTime SavedUtc, string SavedBy, RecallScope Scope, double FadeSeconds);
+public sealed record SavedMixInfo(string Id, string Name, string Notes, DateTime SavedUtc, string SavedBy, RecallScope Scope, double FadeSeconds, string[]? RackIds = null);
 
 /// <summary>
 /// Scenes (one per kind of service, the whole desk) and snapshots (quick cues inside a service: worship,
@@ -152,7 +155,7 @@ public sealed class SceneStore
                 SavedMix? m = null;
                 try { m = JsonSerializer.Deserialize<SavedMix>(File.ReadAllText(f), Json); }
                 catch (Exception) { }
-                if (m is not null) yield return new SavedMixInfo(m.Id, m.Name, m.Notes, m.SavedUtc, m.SavedBy, m.Scope, m.FadeSeconds);
+                if (m is not null) yield return new SavedMixInfo(m.Id, m.Name, m.Notes, m.SavedUtc, m.SavedBy, m.Scope, m.FadeSeconds, m.RackIds);
             }
         }
     }
@@ -245,8 +248,9 @@ public sealed class SceneStore
 /// <summary>Merges a saved mix into the live one, as far as the scope allows and leaving recall-safe strips alone.</summary>
 public static class SceneRecall
 {
-    public static MixState Apply(MixState current, MixState saved, RecallScope scope)
+    public static MixState Apply(MixState current, MixState saved, RecallScope scope, string[]? rackIds = null)
     {
+        if (rackIds != null) scope &= RackSnapshot.Allowed;
         var result = current.Clone();
         var from = saved.Clone();
         from.Repair();
@@ -295,7 +299,7 @@ public static class SceneRecall
                 }
         }
         foreach (var g in result.Controls)
-            if (from.Control(g.Id) is { } sg && sg.Mode == g.Mode)
+            if (rackIds == null && from.Control(g.Id) is { } sg && sg.Mode == g.Mode)
             {
                 if (Has(RecallScope.Fader)) g.Fader = sg.Fader;
                 if (Has(RecallScope.Mute)) g.Mute = sg.Mute;
@@ -303,6 +307,7 @@ public static class SceneRecall
 
         foreach (var dst in result.AllStrips())
         {
+            if (rackIds != null && (!rackIds.Contains(dst.Id) || !RackSnapshot.Matches(dst, from.Find(dst.Id)))) continue;
             var my = RecallScopes.For(dst, scope);
             if (my == RecallScope.None) continue;
             var src = from.Find(dst.Id);
@@ -324,6 +329,16 @@ public static class SceneRecall
                 foreach (var s in src.Sends)
                 {
                     var d = dst.SendTo(s.Bus);
+                    if (rackIds != null)
+                    {
+                        if (d != null && RackSnapshot.Matches(result.Find(s.Bus),from.Find(s.Bus)))
+                        {
+                            d.Level = s.Level;
+                            d.Pan = s.Pan;
+                            d.On = s.On;
+                        }
+                        continue;
+                    }
                     if (d is null)
                     {
                         if (result.Find(s.Bus) is { } bus && Routing.CanSend(dst, bus)) dst.Sends.Add(s.Clone());
@@ -335,7 +350,7 @@ public static class SceneRecall
                     d.Pan = s.Pan;
                 }
                 // Sends the saved mix did not have go quiet.
-                foreach (var d in dst.Sends.Where(d => src.SendTo(d.Bus) is null)) d.On = false;
+                if (rackIds == null) foreach (var d in dst.Sends.Where(d => src.SendTo(d.Bus) is null)) d.On = false;
             }
             // An effect return's processing is "effects"; everyone else's is in sections.
             var input = dst.Kind == StripKind.Fx ? On(RecallScope.Effects) : On(RecallScope.Input);
@@ -359,13 +374,24 @@ public static class SceneRecall
             }
             if (dyn)
             {
+                var gateKey = dst.Gate.Key;
+                var compKey = dst.Comp.Key;
                 dst.Gate = src.Gate.Clone();
                 dst.Comp = src.Comp.Clone();
                 dst.DynEq = src.DynEq.Clone();
                 dst.Order = src.Order;
+                if (rackIds != null)
+                {
+                    dst.Gate.Key = gateKey;
+                    dst.Comp.Key = compKey;
+                }
             }
             if (dst.Kind == StripKind.Channel && On(RecallScope.Trigger)) dst.Trigger = src.Trigger.Clone();
-            if (ins) dst.Rack = src.Rack.Select(r => r.Clone()).ToList();
+            if (ins)
+            {
+                dst.Rack = src.Rack.Select(r => r.Clone()).ToList();
+                dst.InsertsBypassed = src.InsertsBypassed;
+            }
         }
         result.Repair();
         return result;
@@ -383,7 +409,7 @@ public static class SceneRecall
             dst.StreamLevel = Lerp(a.StreamLevel, dst.StreamLevel, t);
             dst.Pan = a.Pan + (dst.Pan - a.Pan) * t;
             foreach (var s in dst.Sends)
-                if (a.SendTo(s.Bus) is { } sa)
+                if (a.SendTo(s.Bus) is { } sa && (sa.On || s.On))
                     s.Level = Lerp(sa.On ? sa.Level : Dsp.Db.Floor, s.On ? s.Level : Dsp.Db.Floor, t);
         }
         foreach (var g in r.Controls)
@@ -394,6 +420,7 @@ public static class SceneRecall
     /// <summary>Glides in dB but eases out of silence, so a fade-in does not jump.</summary>
     private static double Lerp(double a, double b, double t)
     {
+        if (a == b) return a;
         a = Math.Max(a, -60);
         b = Math.Max(b, -60);
         var v = a + (b - a) * t;

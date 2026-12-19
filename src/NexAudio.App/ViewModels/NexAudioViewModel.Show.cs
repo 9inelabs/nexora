@@ -37,6 +37,7 @@ public sealed partial class NexAudioViewModel
 
     private void ApplyShow(DeskStatus d)
     {
+        _followReadAt = Environment.TickCount64;
         var s = d.Show;
         var key = System.Text.Json.JsonSerializer.Serialize(s, ShowState.Json) + "|" + string.Join(",", d.Snapshots.Select(x => x.Id + x.Name)) + string.Join(",", d.Scenes.Select(x => x.Id + x.Name));
         if (key != _showKey)
@@ -59,7 +60,7 @@ public sealed partial class NexAudioViewModel
         }
         foreach (var p in new[]
                  {
-                     nameof(CurrentCueText), nameof(NextCueText), nameof(NextCueNotes), nameof(HasNextCue), nameof(NoCues), nameof(ShowNameText),
+                     nameof(Following), nameof(FollowText), nameof(CurrentCueText), nameof(NextCueText), nameof(NextCueNotes), nameof(HasNextCue), nameof(NoCues), nameof(ShowNameText),
                      nameof(ShowFileText), nameof(BackupText), nameof(MacroRunningText), nameof(HasMacros), nameof(CueCountText), nameof(HasHeaderCue),
                  })
             OnPropertyChanged(p);
@@ -79,10 +80,12 @@ public sealed partial class NexAudioViewModel
     internal string RecallText(Cue c)
     {
         var parts = new List<string>();
-        if (c.SnapshotId is { Length: > 0 }) parts.Add("Snapshot: " + SnapshotName(c.SnapshotId));
+        if (c.SnapshotId is { Length: > 0 }) parts.Add((DeskStatus.Snapshots.Any(s => s.Id == c.SnapshotId && s.RackIds != null) ? "Rack · " : "Desk snapshot · ") + SnapshotName(c.SnapshotId));
         else if (c.SceneId is { Length: > 0 }) parts.Add("Scene: " + SceneName(c.SceneId));
         if (c.Scope is { } sc) parts.Add(ScopeText(sc));
         if (c.Fade is { } f) parts.Add(f > 0 ? $"fade {f:0.#} s" : "no fade");
+        if (c.Tempo > 0) parts.Add($"{c.Tempo:0} BPM");
+        if (c.FollowSeconds > 0) parts.Add($"auto GO after {c.FollowSeconds:0.#} s");
         if (c.MacroId is { Length: > 0 }) parts.Add("Macro: " + MacroName(c.MacroId));
         return parts.Count == 0 ? "A note only: nothing changes" : string.Join(" · ", parts);
     }
@@ -473,6 +476,15 @@ public sealed partial class ShowOpenForm : ObservableObject
 public sealed partial class CueForm(NexAudioViewModel owner) : ObservableObject
 {
     private Cue? _editing;
+    [ObservableProperty] private double _followSeconds;
+    [ObservableProperty] private double _tempo;
+    public void FromSnapshot(SavedMixInfo info)
+    {
+        Open(null);
+        Recall = Recalls.FirstOrDefault(r => r.Value == "snap:" + info.Id);
+        Name = info.Name;
+        Notes = info.Notes;
+    }
     [ObservableProperty] private bool _isOpen;
     [ObservableProperty] private string _name = "";
     [ObservableProperty] private string _notes = "";
@@ -498,7 +510,7 @@ public sealed partial class CueForm(NexAudioViewModel owner) : ObservableObject
         var m = Macro?.Value;
         Recalls.Clear();
         Recalls.Add(new Choice("", "Nothing (a note, or a macro only)"));
-        foreach (var s in owner.DeskStatus.Snapshots) Recalls.Add(new Choice("snap:" + s.Id, "Snapshot: " + s.Name));
+        foreach (var s in owner.DeskStatus.Snapshots) Recalls.Add(new Choice("snap:" + s.Id, (s.RackIds == null ? "Desk snapshot: " : "Rack snapshot: ") + s.Name));
         foreach (var s in owner.DeskStatus.Scenes) Recalls.Add(new Choice("scene:" + s.Id, "Scene: " + s.Name));
         Macros.Clear();
         Macros.Add(new Choice("", "No macro"));
@@ -526,6 +538,8 @@ public sealed partial class CueForm(NexAudioViewModel owner) : ObservableObject
         Scope = Scopes.FirstOrDefault(x => x.Value == (c?.Scope?.ToString() ?? "")) ?? Scopes[0];
         OwnFade = c?.Fade is not null;
         Fade = c?.Fade ?? 0;
+        Tempo = c?.Tempo ?? 0;
+        FollowSeconds = c?.FollowSeconds ?? 0;
         OnPropertyChanged(nameof(Heading));
         IsOpen = true;
     }
@@ -539,6 +553,13 @@ public sealed partial class CueForm(NexAudioViewModel owner) : ObservableObject
         c.SceneId = r.StartsWith("scene:", StringComparison.Ordinal) ? r[6..] : null;
         c.MacroId = Macro?.Value is { Length: > 0 } m ? m : null;
         c.Scope = Enum.TryParse<RecallScope>(Scope?.Value, out var sc) && Scope?.Value.Length > 0 ? sc : null;
+        if (Tempo != 0 && Tempo is < 30 or > 220 || FollowSeconds is > 0 and < 1)
+        {
+            owner.Notice = "Use 30–220 BPM and at least one second of follow time, or zero to disable.";
+            return;
+        }
+        c.Tempo = Tempo;
+        c.FollowSeconds = FollowSeconds;
         c.Fade = OwnFade ? Math.Round(Fade, 1) : null;
         c.Notes = Notes.Trim();
         c.Name = Name.Trim().Length > 0 ? Name.Trim() : Recall is { Value.Length: > 0 } x ? x.Label[(x.Label.IndexOf(':') + 2)..] : "Cue";

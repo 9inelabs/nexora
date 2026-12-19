@@ -188,7 +188,11 @@ public sealed partial class NexAudioViewModel
         var id = path.Split('.')[0];
         if (RackVisible && _mix.Find(id)?.LiveInput != null)
         {
-            foreach (var row in LiveStrips.Where(row => row.Strip.Id == id)) row.Level.Refresh(_mix);
+            foreach (var row in LiveStrips.Where(row => row.Strip.Id == id))
+            {
+                row.Level.Refresh(_mix);
+                row.RecallProtection.Refresh(_mix);
+            }
             if (SelectedId == id && path.Contains(".rack.", StringComparison.Ordinal))
                 Rack.FirstOrDefault(r => r.Id == path.Split('.')[2])?.RefreshPreview();
             if (path.Contains(".send.", StringComparison.Ordinal))
@@ -964,6 +968,8 @@ public sealed partial class NexAudioViewModel
             foreach (var s in d.Scenes) SceneRows.Add(new SceneRow(s, false, s.Id == d.Settings.CurrentSceneId, this));
             SnapshotRows.Clear();
             foreach (var s in d.Snapshots) SnapshotRows.Add(new SceneRow(s, true, s.Id == _currentSnapshot, this));
+            OnPropertyChanged(nameof(RackMoments));
+            OnPropertyChanged(nameof(NoMoments));
         }
         var pk = string.Join("|", d.Plugins.Select(p => p.ToString()));
         if (pk != _pluginsKey)

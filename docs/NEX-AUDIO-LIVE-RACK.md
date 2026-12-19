@@ -85,16 +85,40 @@ The screenshots use simulated audio and an OSC responder on localhost. The drive
 
 [Device](../screenshots/nex-audio-live-rack/x32-device.png) · [Input map](../screenshots/nex-audio-live-rack/x32-map.png) · [Review](../screenshots/nex-audio-live-rack/x32-review.png) · [Verify and recover](../screenshots/nex-audio-live-rack/x32-verify.png) · [Laptop](../screenshots/nex-audio-live-rack/x32-laptop.png)
 
+## Phase 6 rack snapshots, cues and timed automation
+
+**Capture a rack snapshot**
+
+1. Open **Live Rack → Snapshots**. Select individual racks or use **Select all**. These checkboxes share the Overview selection. Finish any pending Patchbay changes first. Snapshots capture the applied mix.
+2. Enter a name and optional engineer notes. Select the recall filters and choose a level fade from 0 to 30 seconds. Press **Capture snapshot**. EQ, dynamics, inserts and faders are selected initially. Mutes and sends are opt-in.
+3. Use **Preview** to compare with the live desk. **Recall** applies immediately. The snapshot retains its original targets even if you change the selection. **Manage snapshots** opens the shared snapshot library for updates and deletion. Updating preserves the target list. Use a new snapshot for a different selection.
+4. **Safe** protects the strip across the desk, including ordinary scenes and snapshots. Existing section safes still apply. Rack recalls skip unselected strips, ordinary desk channels, control masters and hardware. They preserve names, folders, USB returns, detector sources and wiring. Sends recall levels, pans and enable states only on existing rack connections. Inserts include the chain bypass state. Level fades interpolate levels and pans. Mutes and processing switch at recall. Desk Undo deliberately preserves live faders, mutes and solos. Save a fallback snapshot before rehearsal.
+5. A missing or replaced rack blocks the whole recall. Renaming a rack preserves its identity. Open the matching project with its mix to use a saved show on another machine.
+
+**Run the show**
+
+- Choose **+ Cue** on a snapshot to prefill the editor. Set an optional cue fade, tempo, follow interval and notes. A narrower scope can limit a rack snapshot. A wider scope cannot turn it into a full desk recall. Choose a filter that overlaps the snapshot.
+- **Live Rack → Cues** shares the main Show list. A cue can also reference a desk scene, desk snapshot or macro. These can affect the whole mix. Check the type and notes before firing. **Preview** shows the recall changes, excluding subsequent macro actions. Use the arrows to reorder, **Edit** to revise and the Show page to manage the list and existing trigger rules.
+- **GO** fires the next cue. **Go to** fires the chosen row. **Back** fires the preceding cue. **Reset to top** clears the position without firing. A failed recall stops progression before firing its macro.
+- **Follow next** defaults to zero for manual GO. Enter 1–3600 seconds to advance once after this cue fires. Time runs on the sound engine, even if the display closes. It does not wait for a fade or macro to finish. Avoid combining automatic follow with another next-cue trigger. **Hold** cancels the pending advance. It leaves the current audio, fade and macro running. Editing the cue list, resetting, or opening a show also cancels the timer. Reopening a saved show never re-arms a timer.
+- **TAP** uses two or more taps. A pause longer than two seconds starts a new measurement. **Set BPM** sends 30–220 BPM to built-in delays on the selected racks, or all racks with an empty selection. Insert safes are respected. Cue BPM is a separate action after recall and applies to the snapshot targets, or all racks for a desk or note cue. Zero means no tempo override. This does not control third-party plug-in clocks.
+
+**Rehearsal check.** Save a rack snapshot with a delay, create two cues, set a short follow on the first and preview it. Fire the first, press Hold and confirm that the second waits for GO. Reset and repeat without Hold. Verify the next cue fires once, protected racks keep their levels, and the X32 routes stay unchanged. Test plug-in state recall, timing and CPU headroom on the intended sound computer before a live show.
+
+[Snapshots](../screenshots/nex-audio-live-rack/snapshots.png) · [Cues](../screenshots/nex-audio-live-rack/cues.png) · [Cue editor](../screenshots/nex-audio-live-rack/cue-edit.png) · [Laptop snapshots](../screenshots/nex-audio-live-rack/snapshots-laptop.png) · [Laptop cues](../screenshots/nex-audio-live-rack/cues-laptop.png) · [Laptop editor](../screenshots/nex-audio-live-rack/cue-laptop.png)
+
+The captures use simulated show data. The pages use the established Live Rack colours and controls, with the shared desk cue editor and a persistent countdown and Hold control during automatic follow.
+
 ## Remaining work from the approved design
 
 1. Extend workspace recall.
 2. Validate X32 setup, backup recovery, lock behaviour, latency and sustained plug-in operation on physical hardware.
-3. Extend existing snapshots, recall filters, cues, tap tempo and show automation. Add controller maps, macros, MIDI learn, OSC and timecode.
+3. Extend Live Rack controller maps, macros, MIDI learn, OSC and timecode.
 4. Extend tablet controls, virtual soundcheck, offline preparation, dry and processed recording and hybrid workflows. Validate dual-machine switching with independent audio paths before offering redundancy.
 
 ## Verification
 
-Run `dotnet test tests/Nexora.Tests --filter 'FullyQualifiedName~LiveRackTests|FullyQualifiedName~RackWorkspaceTests|FullyQualifiedName~RackLibraryTests|FullyQualifiedName~RackGraphTests|FullyQualifiedName~X32RoutingTests'` on .NET 10. The simulated audio tests cover routing, summing, serial processing, bypass, conflicting outputs and project round trips. They do not measure the USB device, verify vendor plug-ins or establish real-time capacity.
+Run `dotnet test tests/Nexora.Tests --filter 'FullyQualifiedName~LiveRackTests|FullyQualifiedName~RackWorkspaceTests|FullyQualifiedName~RackLibraryTests|FullyQualifiedName~RackGraphTests|FullyQualifiedName~X32RoutingTests|FullyQualifiedName~RackShowTests'` on .NET 10. The simulated audio tests cover routing, summing, serial processing, bypass, conflicting outputs and project round trips. They do not measure the USB device, verify vendor plug-ins or establish real-time capacity.
 
 ## UI checks
 

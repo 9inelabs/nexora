@@ -70,14 +70,15 @@
           <Button Classes="tab" Classes.selected="{Binding MatrixOpen}" Command="{Binding OpenWireCommand}" CommandParameter="matrix" Content="Patchbay"/>
           <Button Classes="tab" Classes.selected="{Binding CablesOpen}" Command="{Binding OpenWireCommand}" CommandParameter="wire" Content="Wire View"/>
           <Button Classes="tab" Classes.selected="{Binding ConsoleSetup}" Command="{Binding SetupConsoleCommand}" Content="X32 Setup"/>
-          <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Scenes" Content="Snapshots"/>
-          <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Show" Content="Cues"/>
+          <Button Classes="tab" Classes.selected="{Binding RackSnapshotsOpen}" Command="{Binding RackShowCommand}" CommandParameter="snapshots" Content="Snapshots"/>
+          <Button Classes="tab" Classes.selected="{Binding RackCuesOpen}" Command="{Binding RackShowCommand}" CommandParameter="cues" Content="Cues"/>
           <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Resources" Content="Performance"/>
           <Button Classes="tab" Command="{Binding ShowTabCommand}" CommandParameter="Failsafe" Content="Failsafe"/>
           <Button Classes="ghost small" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoTip}" IsEnabled="{Binding CanUndo}" Content="Undo"/>
         </WrapPanel>
       </DockPanel>
     </Border>
+    <local:RackShow Grid.Row="1" IsVisible="{Binding RackShowOpen}"/>
     <local:RackConsole Grid.Row="1" IsVisible="{Binding ConsoleSetup}"/>
     <local:RackRouting Grid.Row="1" IsVisible="{Binding WireOpen}"/>
     <Grid Grid.Row="1" IsVisible="{Binding RackOverview}" RowDefinitions="Auto,*" RowSpacing="8">

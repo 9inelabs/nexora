@@ -54,7 +54,7 @@ public sealed partial class Desk
 
     public void SaveCue(Cue cue, int index = -1)
     {
-        ChangeShow(s =>
+        EditCues(s =>
         {
             var i = s.Cues.FindIndex(c => c.Id == cue.Id);
             if (i >= 0) s.Cues[i] = cue;
@@ -63,9 +63,9 @@ public sealed partial class Desk
         });
     }
 
-    public void DeleteCue(string id) => ChangeShow(s => s.Cues.RemoveAll(c => c.Id == id));
+    public void DeleteCue(string id) => EditCues(s => s.Cues.RemoveAll(c => c.Id == id));
 
-    public void MoveCue(string id, int direction) => ChangeShow(s =>
+    public void MoveCue(string id, int direction) => EditCues(s =>
     {
         var i = s.Cues.FindIndex(c => c.Id == id);
         var j = i + Math.Sign(direction);
@@ -76,33 +76,74 @@ public sealed partial class Desk
     /// <summary>Fires the next cue (or the one named). Returns false at the end of the list.</summary>
     public bool GoCue(string? id = null)
     {
-        Cue? cue;
-        lock (_showGate) cue = id is null ? _show.Next : _show.Cues.FirstOrDefault(c => c.Id == id);
-        if (cue is null) return false;
-        ChangeShow(s => s.CurrentCueId = cue.Id);
-        Fire(cue);
-        return true;
+        lock (_cueGate)
+        {
+            HoldCues();
+            Cue? cue;
+            lock (_showGate) cue = id is null ? _show.Next : _show.Cues.FirstOrDefault(c => c.Id == id);
+            if (cue == null) return false;
+            bool ok = true;
+            if (cue.SnapshotId is { Length: > 0 } snap) ok = Recall(snap,true,cue.Scope,cue.Fade,cue.Tempo);
+            else if (cue.SceneId is { Length: > 0 } scene) ok = Recall(scene,false,cue.Scope,cue.Fade,cue.Tempo);
+            else if (cue.Tempo > 0) Change(m => RackSnapshot.Tempo(m,cue.Tempo),"cue tempo");
+            if (!ok)
+            {
+                Notice?.Invoke($"Check the recall target and rack assignments for {cue.Name}. Follow stopped.",true);
+                return false;
+            }
+            ChangeShow(s =>
+            {
+                s.CurrentCueId = cue.Id;
+                if (cue.FollowSeconds > 0 && s.Next != null)
+                    _followAt = Environment.TickCount64 + (long)(cue.FollowSeconds * 1000);
+            });
+            if (cue.MacroId is { Length: > 0 } mid) _ = RunMacroAsync(mid);
+            _log($"Cue: {cue.Name}");
+            return true;
+        }
     }
 
-    /// <summary>Goes back one cue and fires it.</summary>
+    // A monotonic deadline lives on the engine only. Opening a show never arms a timer.
+    private readonly object _cueGate = new();
+    private long _followAt;
+    private double FollowRemaining => Math.Max(0,(Interlocked.Read(ref _followAt) - Environment.TickCount64)/1000d);
+    public void HoldCues()
+    {
+        lock (_cueGate)
+        {
+            if (_followAt == 0) return;
+            _followAt = 0;
+            Changed?.Invoke();
+        }
+    }
+
+    private void FollowStep()
+    {
+        if (Interlocked.Read(ref _followAt) == 0) return;
+        lock (_cueGate)
+            if (_followAt > 0 && Environment.TickCount64 >= _followAt) GoCue();
+    }
+
     public bool BackCue()
     {
-        Cue? cue;
-        lock (_showGate) cue = _show.CurrentIndex > 0 ? _show.Cues[_show.CurrentIndex - 1] : null;
-        return cue is not null && GoCue(cue.Id);
+        lock (_cueGate)
+        {
+            HoldCues();
+            Cue? cue;
+            lock (_showGate) cue = _show.CurrentIndex > 0 ? _show.Cues[_show.CurrentIndex - 1] : null;
+            return cue is not null && GoCue(cue.Id);
+        }
     }
 
-    /// <summary>Starts the cue list again from the top, without firing anything.</summary>
-    public void ResetCues() => ChangeShow(s => s.CurrentCueId = null);
+    public void ResetCues() => EditCues(s => s.CurrentCueId = null);
 
-    private void Fire(Cue cue)
+    private void EditCues(Action<ShowState> edit)
     {
-        var ok = true;
-        if (cue.SnapshotId is { Length: > 0 } snap) ok = Recall(snap, true, cue.Scope, cue.Fade);
-        else if (cue.SceneId is { Length: > 0 } scene) ok = Recall(scene, false, cue.Scope, cue.Fade);
-        if (!ok) Notice?.Invoke($"The cue \"{cue.Name}\" points to a snapshot or scene that has been deleted.", true);
-        if (cue.MacroId is { Length: > 0 } mid) _ = RunMacroAsync(mid);
-        _log($"Cue \"{cue.Name}\".");
+        lock (_cueGate)
+        {
+            HoldCues();
+            ChangeShow(edit);
+        }
     }
 
     // ---- Triggers from NEXORA ----------------------------------------------------------------------
@@ -285,14 +326,17 @@ public sealed partial class Desk
     // ---- Recall preview ----------------------------------------------------------------------------
 
     /// <summary>What recalling a scene or snapshot would change now, without changing anything.</summary>
-    public RecallPreview? Preview(string id, bool snapshot, RecallScope? scope = null, double? fade = null, string? cueId = null)
+    public RecallPreview? Preview(string id, bool snapshot, RecallScope? scope = null, double? fade = null, string? cueId = null, double tempo = 0)
     {
         var saved = _store.Load(id, snapshot);
         if (saved is null) return null;
-        var sc = scope ?? saved.Scope;
+        var sc = saved.Effective(scope);
         var now = Mix;
-        var after = SceneRecall.Apply(now, saved.Mix, sc);
-        var (changes, safe, strips) = RecallDiff.Compare(now, after, saved.Mix);
+        if (saved.RackIds != null && (sc == RecallScope.None ||
+            saved.RackIds.Any(k => !RackSnapshot.Matches(now.Find(k),saved.Mix.Find(k))))) return null;
+        var after = SceneRecall.Apply(now, saved.Mix, sc, saved.RackIds);
+        if (tempo > 0) RackSnapshot.Tempo(after,tempo,saved.RackIds);
+        var (changes, safe, strips) = RecallDiff.Compare(now, after, saved.Mix, saved.RackIds);
         return new RecallPreview(saved.Id, saved.Name, snapshot, sc, fade ?? saved.FadeSeconds, changes, safe, strips, cueId);
     }
 
@@ -302,8 +346,16 @@ public sealed partial class Desk
         Cue? cue;
         lock (_showGate) cue = id is null ? _show.Next : _show.Cues.FirstOrDefault(c => c.Id == id);
         if (cue is null) return null;
-        if (cue.SnapshotId is { Length: > 0 } snap) return Preview(snap, true, cue.Scope, cue.Fade, cue.Id);
-        if (cue.SceneId is { Length: > 0 } scene) return Preview(scene, false, cue.Scope, cue.Fade, cue.Id);
+        if (cue.SnapshotId is { Length: > 0 } snap) return Preview(snap, true, cue.Scope, cue.Fade, cue.Id, cue.Tempo);
+        if (cue.SceneId is { Length: > 0 } scene) return Preview(scene, false, cue.Scope, cue.Fade, cue.Id, cue.Tempo);
+        if (cue.Tempo > 0)
+        {
+            var now = Mix;
+            var after = now.Clone();
+            RackSnapshot.Tempo(after,cue.Tempo);
+            var diff = RecallDiff.Compare(now,after,after);
+            return new RecallPreview("",cue.Name,true,RecallScope.Inserts,0,diff.Changes,diff.Safe,diff.Strips,cue.Id);
+        }
         return new RecallPreview("", cue.Name, true, RecallScope.None, 0, [], [], 0, cue.Id);
     }
 
@@ -379,6 +431,7 @@ public sealed partial class Desk
         if (_tape.Recording && takeMix) throw new InvalidOperationException("Stop recording before opening a project with its mix.");
         file = Path.GetFullPath(file);
         var contents = ShowFiles.Inspect(file);
+        HoldCues();
         Flush();
         BackupNow("before opening", by);
         ShowFiles.Import(_dir, file, takeMix);
@@ -468,6 +521,7 @@ public sealed partial class Desk
     /// <summary>Starts a new, empty cue list and set of macros (the mix, scenes and snapshots stay).</summary>
     public void NewShow(string name)
     {
+        HoldCues();
         BackupNow("before new show");
         ChangeShow(s =>
         {
