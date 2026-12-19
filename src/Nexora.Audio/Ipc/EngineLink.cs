@@ -448,6 +448,13 @@ public sealed class EngineServer : IDisposable
         if (await ShowCommand(desk, m, reply)) return;
         switch (m.Cmd)
         {
+            case "live.remove":
+            {
+                var removal = m.Data?.Deserialize<RackRemoval>(MixState.Json)
+                    ?? throw new InvalidOperationException("Review the racks to remove first.");
+                desk.Change(s => removal.Apply(s, desk.Rev), "remove Live Rack strips");
+                break;
+            }
             case "live.graph":
             {
                 var graph = m.Data?.Deserialize<RackGraph>(MixState.Json)

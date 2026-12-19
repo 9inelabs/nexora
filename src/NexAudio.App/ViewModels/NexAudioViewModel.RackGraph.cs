@@ -68,6 +68,7 @@ public sealed partial class NexAudioViewModel
     partial void OnLiveEditingChanged(bool value) => OnPropertyChanged(nameof(RackOverview));
     partial void OnWirePageChanged(int value)
     {
+        CancelRemoval();
         foreach (var p in new[] {nameof(RackShowOpen),nameof(RackSnapshotsOpen),nameof(RackCuesOpen),nameof(ConsoleSetup),nameof(WireStatus),nameof(WireOpen),nameof(MatrixOpen),nameof(CablesOpen),nameof(RackOverview)}) OnPropertyChanged(p);
         if (WireOpen) SyncWire();
         ResetConsoleReview();

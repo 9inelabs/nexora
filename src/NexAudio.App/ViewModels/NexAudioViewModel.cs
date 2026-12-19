@@ -194,7 +194,11 @@ public sealed partial class NexAudioViewModel : ViewModelBase
         }
     }
 
-    partial void OnEngineLinkedChanged(bool value) => RaiseStatus();
+    partial void OnEngineLinkedChanged(bool value)
+    {
+        if (!value) CancelRemoval();
+        RaiseStatus();
+    }
 
     private void Apply(EngineStatus s)
     {

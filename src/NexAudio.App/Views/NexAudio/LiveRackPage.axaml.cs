@@ -45,6 +45,12 @@ public partial class LiveRackPage : UserControl
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (e.Key == Key.Escape && DataContext is NexAudioViewModel { RemovalOpen: true } vm)
+        {
+            vm.CancelRemovalCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape && TopLevel.GetTopLevel(this) is Window { WindowState: WindowState.FullScreen } w)
         {
             w.WindowState = _restore ?? WindowState.Normal;

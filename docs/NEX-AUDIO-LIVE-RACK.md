@@ -16,6 +16,22 @@ Racks and groups share a pool of 64 additional mix strips. They appear in the de
 4. Select a strip, edit its name and press **Rename**. Use **Plug-in browser** for built-in processors and scanned VST3s. Use **Rack** for inline processing. **Return** lets you move the output or add a second destination. A move turns the old rack returns off.
 5. On the X32 assign the chosen card returns to the desired console strips. For example, feed USB 23 to a rack returning on 24 and select Card 24 on X32 strip 24. Verify the level with headphones before opening the PA. Keep the dry source out of the same mix unless the parallel path is intentional.
 
+## Save and recall the desk and X32
+
+1. Apply the patch and check the returns. Use **Show → Project → Save as…** to save a named `.nexa` show and back it up. Use **Ctrl+S** for later edits. Pending patch drafts are excluded.
+2. Store a matching scene on the X32 in an unused slot. Keep a separate console-only fallback. The show stores NEX-Audio routing and rack processing. The console controls its own physical sources and card routing.
+3. With the PA and monitors muted, reconnect the same audio device and check the sample rate and channel count. Save any current work, then choose **Show → Open… → Open with its mix**. **Keep the live mix** leaves the current routing in place.
+4. Recall the matching X32 scene if necessary. Check routing safes, card sends and returns, and verify one channel in headphones before raising levels. Keep returns out of their own sends.
+
+## Remove racks in Overview
+
+- Choose **Remove Rack** on a strip or right-click it. For several, tick the racks and choose **Remove Selected**. **Remove All Racks** includes groups, processors and racks hidden by filters. Unlock patching and finish or discard any draft first.
+- Mute the PA and monitors. Review the list of racks, inserts, disconnected sends, detector changes and affected USB returns. **Cancel** leaves everything intact. A desk revision change requires a fresh review.
+- By default, removed returns go silent. **Restore matching USB pass-through** connects raw USB input 24 to return 24 even if that return previously carried processed input 23 or a group. Check the input before enabling it.
+- Choose **Remove** to commit. The X32 stays patched as before. Use **Undo** immediately to reverse the whole removal, or reopen the saved show with its mix. Check downstream effects and snapshots before saving over a show.
+
+[Overview](../screenshots/nex-audio-live-rack/remove-overview.png) · [Review](../screenshots/nex-audio-live-rack/remove-review.png) · [Compact](../screenshots/nex-audio-live-rack/remove-compact.png) · [Remove all](../screenshots/nex-audio-live-rack/remove-all.png)
+
 ## Phase 2 workspace
 
 - Use **Navigator** to find racks by name, USB number, folder or insert. Star favourites and choose the star filter to see them together. **All racks** clears the filters. **Compact** switches to rows.
@@ -63,7 +79,7 @@ In **Group mixer**, set each member’s send level and tap point. Stereo groups 
 3. In Patchbay, choose **Nodes** or a bank of eight USB returns. Click a cell to connect or disconnect. Right-click to inspect without patching. A ring indicates a connection, grey indicates a disabled send and × indicates an occupied output. Adjust the tap, send level and stereo pan in the inspector, then press **Update send**. Updating enables that send. Check headroom before combining paths. A second feed defaults to −6 dB, which does not guarantee a clip-free sum.
 4. To route USB 23 through parallel effects, connect the input to two processors and feed both into a sum. Connect that sum to USB 24. For three backing voices, send three inputs to one group and route the group to USB 4. Disconnect any unwanted direct returns. Stereo occupies two consecutive USB outputs. Disconnecting either side releases both to Off. Patch the X32 card returns separately.
 5. **Comp** and **Gate** select detector routing. Connect a different USB input rack to the destination. Its signal after trim drives the detector independently of the source fader, mute and inserts. It does not enter the destination audio. Selecting another key replaces the previous key. Disconnect to restore self detection. Enable the destination compressor or gate in its rack. This controls built-in dynamics only.
-6. Use **Undo last** or **Discard** to change the draft. **Review patch → Apply patch** commits the batch as one desk undo step. If the desk revision changes, discard the stale draft and review again. Internal feedback cycles and conflicting returns are rejected. Always check external routing separately. To remove a node, first disconnect its sends, keys and returns.
+6. Use **Undo last** or **Discard** to change the draft. **Review patch → Apply patch** commits the batch as one desk undo step. If the desk revision changes, discard the stale draft and review again. Internal feedback cycles and conflicting returns are rejected. Always check external routing separately. To remove a node in the routing editor, first disconnect its sends, keys and returns.
 7. After applying, double-click a node or use **Open rack** to name it and load effects. For parallel delay, put the delay on one branch at 100% wet and set the blend with its send level. Save the project after applying. Pending drafts are local and unsaved.
 
 The routing views keep the existing desk navigation and add a persistent inspector on the right so exact sends and USB returns can be edited without dragging. The captures use example names and simulated levels.

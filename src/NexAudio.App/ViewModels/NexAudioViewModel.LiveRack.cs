@@ -20,7 +20,7 @@ public sealed partial class NexAudioViewModel
     partial void OnLiveOutputChanged(int value) => ClearLiveReview();
     partial void OnLiveGroupModeChanged(int value) => ClearLiveReview();
     partial void OnLiveStereoChanged(bool value) => ClearLiveReview();
-    partial void OnLiveLockedChanged(bool value) { ClearLiveReview(); WireState(); ResetConsoleReview(); }
+    partial void OnLiveLockedChanged(bool value) { ClearLiveReview(); WireState(); ResetConsoleReview(); CancelRemoval(); }
     partial void OnSelectedIdChanged(string? value)
     {
         if (ActiveLive?.Strip.Id == value) return;
@@ -100,7 +100,7 @@ public sealed partial class NexAudioViewModel
             var protection = new ToggleParam($"{b.Id}.recallSafe","Recall safe",m => m.Find(b.Id)?.RecallSafe ?? false, Queue);
             protection.Refresh(_mix);
             rows.Add(new(strip, level, b, RackDestination(b), string.Join(" · ", members))
-            { RecallProtection = protection, Marked = old?.Marked == true, Clipped = old?.Clipped == true });
+            { RemoveCommand = new RelayCommand(() => ReviewRemoval(b.Id)), RecallProtection = protection, Marked = old?.Marked == true, Clipped = old?.Clipped == true });
         }
         LiveStrips = rows;
         ActiveLive = rows.FirstOrDefault(r => r.Strip.Id == SelectedId);

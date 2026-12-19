@@ -55,7 +55,8 @@
       <Setter Property="Background" Value="#886127"/>
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+  <Grid>
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8" IsEnabled="{Binding !RemovalOpen}">
     <Border Classes="module" Padding="8,6">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="5">
@@ -90,6 +91,10 @@
           <Button Classes="small" Content="All racks" Command="{Binding RackFolderViewCommand}" CommandParameter=""/>
           <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding FilterName}" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
+        <WrapPanel Grid.Column="1" HorizontalAlignment="Center" IsVisible="{Binding HasRacks}" IsEnabled="{Binding !LiveLocked}">
+          <Button Classes="ghost small" Content="Remove Selected" IsEnabled="{Binding HasSelectionForLayout}" Command="{Binding ReviewRemovalCommand}" CommandParameter="selected"/>
+          <Button Classes="ghost small" Content="Remove All Racks" Foreground="#FFA498" Command="{Binding ReviewRemovalCommand}" CommandParameter="all"/>
+        </WrapPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
           <TextBlock Classes="tag" Text="WIDTH" VerticalAlignment="Center"/>
           <Slider Width="100" Minimum="150" Maximum="250" Value="{Binding RackWidth}" VerticalAlignment="Center"/>
@@ -159,7 +164,10 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:LiveStrip">
                   <Border Classes="module" Classes.marked="{Binding Marked}" Padding="8,0,8,8" Width="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).RackWidth}">
-                    <Grid RowDefinitions="4,Auto,Auto,43,Auto,*,Auto,Auto,Auto" RowSpacing="6" MinHeight="430">
+                    <Border.ContextMenu>
+                      <ContextMenu><MenuItem Header="Remove Rack" Command="{Binding RemoveCommand}"/></ContextMenu>
+                    </Border.ContextMenu>
+                    <Grid RowDefinitions="4,Auto,Auto,43,Auto,*,Auto,Auto,Auto,Auto" RowSpacing="6" MinHeight="430">
                       <Border Background="{Binding Strip.Colour}" CornerRadius="0,0,3,3"/>
                       <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto">
                         <Border Background="Transparent" Cursor="SizeAll" PointerPressed="StartMove" PointerReleased="FinishMove" ToolTip.Tip="Drag to reorder or drop on a group name to add">
@@ -206,6 +214,7 @@
                         <Button Classes="small" Classes.listen="{Binding Strip.Solo}" Content="Solo" HorizontalAlignment="Stretch" Command="{Binding Strip.ToggleSoloCommand}"/>
                       </UniformGrid>
                       <TextBlock Grid.Row="8" Classes="mono small" Text="{Binding Destination, StringFormat='→  {0}'}" Foreground="{Binding Strip.Colour}" ToolTip.Tip="{Binding Destination}" TextTrimming="CharacterEllipsis"/>
+                      <Button Grid.Row="9" Classes="ghost small" HorizontalAlignment="Stretch" Content="Remove Rack" Foreground="#FFA498" Command="{Binding RemoveCommand}"/>
                     </Grid>
                   </Border>
                 </DataTemplate>
@@ -216,22 +225,29 @@
             <ItemsControl ItemsSource="{Binding ShownRacks}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:LiveStrip">
-                  <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0" Margin="0,0,0,7"
-                          Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).FocusLiveCommand}" CommandParameter="{Binding Strip.Id}">
-                    <Grid ColumnDefinitions="4,98,*,100,150" RowDefinitions="Auto,Auto" RowSpacing="4" ColumnSpacing="10" Margin="0,8,10,8">
-                      <Border Grid.RowSpan="2" Background="{Binding Strip.Colour}" CornerRadius="2" />
-                      <TextBlock Grid.Column="1" Classes="mono" Foreground="{Binding Strip.Colour}" Text="{Binding Input}" />
-                      <TextBlock Grid.Column="1" Grid.Row="1" Classes="small" Text="{Binding Level.Text}" />
-                      <TextBlock Grid.Column="2" FontWeight="Bold" Text="{Binding Strip.Name}" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="2" Grid.Row="1" Classes="muted small" Text="{Binding Chain}" TextTrimming="CharacterEllipsis" />
-                      <a:EqCurve Grid.Column="3" Grid.RowSpan="2" Height="36" Compact="True" Settings="{Binding Strip.Filters}" IsHitTestVisible="False" />
-                      <TextBlock Grid.Column="4" Text="{Binding Destination}" TextWrapping="Wrap" />
-                      <StackPanel Grid.Column="4" Grid.Row="1" Orientation="Horizontal" Spacing="6">
-                        <TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="BYPASSED" IsVisible="{Binding Bypassed}" />
-                        <TextBlock Classes="small" Foreground="#F58181" Text="MUTED" IsVisible="{Binding Strip.Mute}" />
-                      </StackPanel>
-                    </Grid>
-                  </Button>
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,7">
+                    <Grid.ContextMenu>
+                      <ContextMenu><MenuItem Header="Remove Rack" Command="{Binding RemoveCommand}"/></ContextMenu>
+                    </Grid.ContextMenu>
+                    <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0"
+                            Command="{Binding $parent[UserControl].((vm:NexAudioViewModel)DataContext).FocusLiveCommand}" CommandParameter="{Binding Strip.Id}">
+                      <Grid ColumnDefinitions="4,82,*,76,112" RowDefinitions="Auto,Auto" RowSpacing="4" ColumnSpacing="10" Margin="0,8,10,8">
+                        <Border Grid.RowSpan="2" Background="{Binding Strip.Colour}" CornerRadius="2" />
+                        <TextBlock Grid.Column="1" Classes="mono" Foreground="{Binding Strip.Colour}" Text="{Binding Input}" />
+                        <TextBlock Grid.Column="1" Grid.Row="1" Classes="small" Text="{Binding Level.Text}" />
+                        <TextBlock Grid.Column="2" FontWeight="Bold" Text="{Binding Strip.Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Grid.Row="1" Classes="muted small" Text="{Binding Chain}" TextTrimming="CharacterEllipsis" />
+                        <a:EqCurve Grid.Column="3" Grid.RowSpan="2" Height="36" Compact="True" Settings="{Binding Strip.Filters}" IsHitTestVisible="False" />
+                        <TextBlock Grid.Column="4" Text="{Binding Destination}" TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="4" Grid.Row="1" Orientation="Horizontal" Spacing="6">
+                          <TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="BYPASSED" IsVisible="{Binding Bypassed}" />
+                          <TextBlock Classes="small" Foreground="#F58181" Text="MUTED" IsVisible="{Binding Strip.Mute}" />
+                        </StackPanel>
+                      </Grid>
+                    </Button>
+                    <ToggleButton Grid.Column="1" Classes="pill" Content="✓" IsChecked="{Binding Marked}" ToolTip.Tip="Select rack"/>
+                    <Button Grid.Column="2" Classes="ghost small" Foreground="#FFA498" Content="Remove Rack" Command="{Binding RemoveCommand}"/>
+                  </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -409,6 +425,27 @@
         </ItemsControl>
       </ScrollViewer>
     </DockPanel>
+    </Border>
+  </Grid>
+    <Border Background="#B005080C" IsVisible="{Binding RemovalOpen}">
+      <Border Classes="module" MaxWidth="540" MaxHeight="580" Margin="14" Padding="22" VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" RowSpacing="12">
+          <TextBlock Text="Review rack removal" FontSize="20" FontWeight="Bold"/>
+          <TextBlock Grid.Row="1" Text="{Binding RemovalSummary}" Foreground="{StaticResource Accent}"/>
+          <ScrollViewer Grid.Row="2" Background="#10151D" Padding="10">
+            <TextBlock Text="{Binding RemovalDetails}" TextWrapping="Wrap" LineHeight="21"/>
+          </ScrollViewer>
+          <StackPanel Grid.Row="3" IsVisible="{Binding RemovalHasReturns}">
+            <CheckBox Content="Restore matching USB pass-through" IsChecked="{Binding RemovalPassThrough}"/>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Leave unchecked for silence. Pass-through sends each raw input to the same-numbered return. For groups or remapped racks this could open a different mic."/>
+          </StackPanel>
+          <TextBlock Grid.Row="4" Foreground="#FFC28E" TextWrapping="Wrap" Text="Mute the PA and monitors first. X32 routing stays unchanged. Snapshots that need removed racks may fail to recall."/>
+          <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+            <Button Content="Cancel" Command="{Binding CancelRemovalCommand}"/>
+            <Button Content="Remove" Background="#933748" Foreground="White" Command="{Binding ConfirmRemovalCommand}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
     </Border>
   </Grid>
 </UserControl>

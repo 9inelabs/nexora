@@ -109,6 +109,7 @@ public sealed partial class NexAudioViewModel
     {
         _mix = mix;
         _mixRev = rev;
+        InvalidateRemoval();
         _mixReceived = true;
         if (RackVisible) ClearLiveReview();
         // Anything still waiting to go out is re-applied, so it does not flick back.
@@ -175,6 +176,7 @@ public sealed partial class NexAudioViewModel
     private void ApplyChange(MixChangedMsg m)
     {
         _mixRev = m.Rev;
+        InvalidateRemoval();
         if (WireDirty) WireState();
         // An echo of something this screen is still moving: leave it, the screen is ahead.
         if (_pending.ContainsKey(m.Path) || _recent.TryGetValue(m.Path, out var t) && DateTime.UtcNow - t < TimeSpan.FromMilliseconds(400)) return;
