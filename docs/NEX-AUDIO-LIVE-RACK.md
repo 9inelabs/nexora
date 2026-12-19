@@ -52,7 +52,7 @@ In **Group mixer**, set each member’s send level and tap point. Stereo groups 
 - Select a group and choose **Edit members** to add or remove USB sources. Existing send gains survive. Newly added members start at 1/N amplitude for N selected inputs. Check headroom when changing membership. The original inputs and other groups remain intact.
 - To test, group 1–3 into 4. Create another group using 2, 3 and 6 into 7. Rename both groups and input 2. Change membership of the first group. Save and reopen, then confirm the second group's members, processing and destination are unchanged.
 
-**Safety.** Lock patch protects the local patch form. Bypass all inserts skips rack inserts while keeping the engine, channel EQ, dynamics, output processing and routing active. Use a console-only scene or equivalent independent action for USB or laptop failure. Check that fallback on real hardware. The current build does not write X32 routing or switch redundancy automatically.
+**Safety.** Lock patch protects the local patch form. Bypass all inserts skips rack inserts while keeping the engine, channel EQ, dynamics, output processing and routing active. Use a console-only scene or equivalent independent action for USB or laptop failure. Check that fallback on real hardware. X32 Setup writes input routes only after a separate review and confirmation. Automatic redundancy switching remains outside this workflow.
 
 ## Phase 4 advanced routing
 
@@ -70,16 +70,31 @@ The routing views keep the existing desk navigation and add a persistent inspect
 
 [Wire View](../screenshots/nex-audio-live-rack/wire.png) · [Patchbay](../screenshots/nex-audio-live-rack/patchbay.png) · [USB returns](../screenshots/nex-audio-live-rack/returns.png) · [Review](../screenshots/nex-audio-live-rack/review.png) · [Laptop](../screenshots/nex-audio-live-rack/laptop-wire.png)
 
+## Phase 5 guided X32 return routing
+
+**Live Rack → X32 Setup** uses USB for audio and a separate Ethernet connection for OSC on UDP port 10023. The wizard targets X32 firmware 4.x with REC routing. Start on the local sound computer with mix permission. Keep the PA and monitor sends muted during setup and recovery. Save and test a console-only scene first. The routing backup cannot replace that scene if the computer or network fails.
+
+1. **Device.** Connect a 32-in / 32-out USB driver, check sample rate and buffer, then link the console by IPv4 address. Read routing to confirm its name, model and firmware. Each contributing USB input must already have a physical Local or AES50 feed under X32 Routing → Card. The wizard leaves those sends alone. It cannot determine which physical console the USB cable reaches. Check the meters with a known signal.
+2. **Inputs.** Apply your Live Rack patch first. Auto Patch selects assigned rack returns and matches each card number to its X32 strip. Clear and select individual returns for a subset. Change the destination beside any return for a custom assignment. The matrix shows USB rows and X32 columns. For example, USB 23 can feed a rack returning on Card 24 and that return can go to CH 23. To keep it on CH 24, leave the default. Select both sides of a stereo pair.
+3. **Routing.** Review the source, rack, card, strip and original input. Expand the OSC changes to check every proposed write. The console's input source selects a slot in a bank of eight. The wizard uses User In to preserve the effective sources of unselected slots. Activating a new bank can replace previously stored, unused User In values in that bank. It checks for shared sources, duplicate return assignments and other banks using the same slots. Resolve conflicts on the console or change the selection, then read again.
+4. **Apply.** Confirm mute and fallback readiness. Apply rechecks the desk revision and console state, writes a timestamped local backup under the application's backups/X32 directory and verifies each write and the final snapshot. Only User In and REC input bank selectors are written. Names, head amps, faders, buses, PLAY and Card Out stay unchanged. Avoid other routing edits or scene changes during the operation. Lock patch blocks apply and restore from this screen.
+5. **Verify.** Read the selected routes back, check the USB output meters, then listen to each return in headphones. Check latency, levels, double monitoring and feedback before unmuting. OSC readback confirms routing values only. The desk Undo button does not undo external hardware writes.
+6. **Recover.** Select a UTC backup and preview restore. Check the original destinations and exact changes. Confirm mute and apply. Restore can run with the USB engine down if the network is working. A console identity mismatch or unrelated routing changes block recovery. On a failed write the app attempts to roll back the affected settings and rechecks the console. If recovery is unconfirmed, keep outputs muted and use the independent scene. OSC sends are sequential and cannot guarantee uninterrupted audio.
+
+The screenshots use simulated audio and an OSC responder on localhost. The driver controls remain on the existing Driver page. The mapping view uses a full 32-channel matrix and individual destination selectors. The implementation follows the firmware 4 tables in the [Unofficial X32 OSC Protocol](https://sites.google.com/site/patrickmaillot/x32). Test with the intended physical console and driver before production use.
+
+[Device](../screenshots/nex-audio-live-rack/x32-device.png) · [Input map](../screenshots/nex-audio-live-rack/x32-map.png) · [Review](../screenshots/nex-audio-live-rack/x32-review.png) · [Verify and recover](../screenshots/nex-audio-live-rack/x32-verify.png) · [Laptop](../screenshots/nex-audio-live-rack/x32-laptop.png)
+
 ## Remaining work from the approved design
 
 1. Extend workspace recall.
-2. Add guided console setup with network verification, route backup and recovery. Test conflict handling, failure recovery, Live Lock, latency and sustained operation under realistic plug-in loads.
+2. Validate X32 setup, backup recovery, lock behaviour, latency and sustained plug-in operation on physical hardware.
 3. Extend existing snapshots, recall filters, cues, tap tempo and show automation. Add controller maps, macros, MIDI learn, OSC and timecode.
 4. Extend tablet controls, virtual soundcheck, offline preparation, dry and processed recording and hybrid workflows. Validate dual-machine switching with independent audio paths before offering redundancy.
 
 ## Verification
 
-Run `dotnet test tests/Nexora.Tests --filter 'FullyQualifiedName~LiveRackTests|FullyQualifiedName~RackWorkspaceTests|FullyQualifiedName~RackLibraryTests|FullyQualifiedName~RackGraphTests'` on .NET 10. The simulated audio tests cover routing, summing, serial processing, bypass, conflicting outputs and project round trips. They do not measure the USB device, verify vendor plug-ins or establish real-time capacity.
+Run `dotnet test tests/Nexora.Tests --filter 'FullyQualifiedName~LiveRackTests|FullyQualifiedName~RackWorkspaceTests|FullyQualifiedName~RackLibraryTests|FullyQualifiedName~RackGraphTests|FullyQualifiedName~X32RoutingTests'` on .NET 10. The simulated audio tests cover routing, summing, serial processing, bypass, conflicting outputs and project round trips. They do not measure the USB device, verify vendor plug-ins or establish real-time capacity.
 
 ## UI checks
 

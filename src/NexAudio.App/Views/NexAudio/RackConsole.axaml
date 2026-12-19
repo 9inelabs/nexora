@@ -1,0 +1,164 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NexAudio.App.ViewModels"
+             xmlns:a="using:NexAudio.App.Controls"
+             xmlns:x32="using:Nexora.Audio.X32"
+             xmlns:local="using:NexAudio.App.Views.NexAudio"
+             x:Class="NexAudio.App.Views.NexAudio.RackConsole"
+             x:DataType="vm:NexAudioViewModel">
+  <Grid ColumnDefinitions="194,*" ColumnSpacing="9" IsEnabled="{Binding !ConsoleWorking}">
+    <Border Classes="module" Padding="12">
+      <StackPanel Spacing="12">
+        <TextBlock Classes="tag" Text="SETUP STEPS" Margin="0,3,0,9"/>
+        <Button Classes="tab" Classes.selected="{Binding DeviceStep}" Command="{Binding ConsolePageCommand}" CommandParameter="0" Content="①    Device" HorizontalAlignment="Stretch"/>
+        <Button Classes="tab" Classes.selected="{Binding InputStep}" Command="{Binding ConsolePageCommand}" CommandParameter="1" Content="②    Inputs" HorizontalAlignment="Stretch"/>
+        <Button Classes="tab" Classes.selected="{Binding RouteStep}" Command="{Binding ConsoleOperationCommand}" CommandParameter="review" Content="③    Routing" HorizontalAlignment="Stretch"/>
+        <Button Classes="tab" Classes.selected="{Binding VerifyStep}" Command="{Binding ConsolePageCommand}" CommandParameter="3" Content="④    Verify" HorizontalAlignment="Stretch"/>
+        <Separator/>
+        <TextBlock Classes="tag" Text="CONSOLE LINK"/>
+        <TextBlock Text="{Binding X32Title}" Foreground="#53E4BC" TextWrapping="Wrap"/>
+        <TextBlock Classes="muted" Text="{Binding X32Detail}" TextWrapping="Wrap"/>
+        <Button Classes="ghost small" Content="Network settings ↗" Command="{Binding ShowTabCommand}" CommandParameter="Console"/>
+      </StackPanel>
+    </Border>
+    <Border Grid.Column="1" Classes="module" Padding="13">
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding ConsoleIdentity}" Classes="muted" VerticalAlignment="Center"/>
+          <TextBlock FontSize="17" FontWeight="SemiBold" Text="{Binding ConsoleHeading}"/>
+        </DockPanel>
+        <ScrollViewer Grid.Row="1">
+          <StackPanel Spacing="10">
+            <StackPanel IsVisible="{Binding DeviceStep}" Spacing="10">
+              <Border Classes="module" Padding="12">
+                <Grid ColumnDefinitions="2*,*,*,*,Auto">
+                  <StackPanel Spacing="6"><TextBlock Classes="tag" Text="USB DEVICE"/><TextBlock Foreground="#65D4FF" Text="{Binding ConsoleDriver}" TextTrimming="CharacterEllipsis"/></StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="6"><TextBlock Classes="tag" Text="I/O"/><TextBlock Text="{Binding ConsoleIO}"/></StackPanel>
+                  <StackPanel Grid.Column="2" Spacing="6"><TextBlock Classes="tag" Text="RATE"/><TextBlock Text="{Binding RateText}"/></StackPanel>
+                  <StackPanel Grid.Column="3" Spacing="6"><TextBlock Classes="tag" Text="BUFFER"/><TextBlock Text="{Binding BufferText}"/></StackPanel>
+                  <Button Grid.Column="4" Classes="small" Content="Driver settings ↗" Command="{Binding ShowTabCommand}" CommandParameter="Driver"/>
+                </Grid>
+              </Border>
+              <Grid ColumnDefinitions="*,310" ColumnSpacing="9">
+                <Border Classes="module">
+                  <Grid RowDefinitions="Auto,*" RowSpacing="7">
+                    <TextBlock Classes="tag" Text="SIGNAL   /   USB INPUTS"/>
+                    <a:MeterBank Grid.Row="1" Meters="{Binding InputMeters}" Height="150"/>
+                  </Grid>
+                </Border>
+                <Border Grid.Column="1" Classes="module">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="tag" Text="X32 NETWORK   /   OSC"/>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                      <TextBox Text="{Binding X32Address}" Watermark="Console IP address"/>
+                      <Button Grid.Column="1" Classes="small" Command="{Binding ConnectConsoleCommand}" Content="Link" IsEnabled="{Binding !X32Busy}"/>
+                    </Grid>
+                    <TextBlock Text="{Binding X32Message}" Classes="muted" TextWrapping="Wrap" MaxHeight="53"/>
+                    <Button Classes="small" Content="Read routing" Command="{Binding ConsoleOperationCommand}" CommandParameter="scan"/>
+                  </StackPanel>
+                </Border>
+              </Grid>
+            </StackPanel>
+            <Border Classes="module" IsVisible="{Binding DeviceStep}">
+              <StackPanel Spacing="7">
+                <DockPanel>
+                  <TextBlock Text="{Binding ConsoleCount}" DockPanel.Dock="Right" Foreground="#65D4FF"/>
+                  <TextBlock Classes="tag" Text="SELECT CARD RETURNS"/>
+                </DockPanel>
+                <ItemsControl ItemsSource="{Binding ConsoleChoices}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RackReturnChoice">
+                      <CheckBox Content="{Binding Label}" IsChecked="{Binding Included}" ToolTip.Tip="{Binding Rack}"/>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+            <StackPanel IsVisible="{Binding InputStep}" Spacing="10">
+              <TextBlock Text="Auto Patch selects assigned rack returns and matches their numbers. Choose another X32 strip below for a custom patch." TextWrapping="Wrap"/>
+              <TextBlock Classes="muted" Text="On the X32, use REC routing and send Local or AES50 sources to the card. Assign missing USB returns in Live Rack → Patchbay." TextWrapping="Wrap"/>
+              <Grid ColumnDefinitions="*,354" ColumnSpacing="14">
+                <Border Grid.Column="1" Classes="module" VerticalAlignment="Top">
+                  <StackPanel Spacing="9">
+                    <TextBlock Classes="tag" Text="MATRIX    /    USB  ↓     X32  →"/>
+                    <a:ConsoleMatrix Height="330" Routes="{Binding ConsoleMatrix}"/>
+                    <TextBlock Classes="muted" Text="Mint marks a return. Amber marks shared destinations." TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+                <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="140,*,140"><TextBlock Classes="tag" Text="CARD RETURN"/><TextBlock Grid.Column="1" Classes="tag" Text="LIVE RACK"/><TextBlock Grid.Column="2" Classes="tag" Text="X32 STRIP"/></Grid>
+              <ItemsControl ItemsSource="{Binding ConsoleSelected}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RackReturnChoice">
+                    <Border Classes="module" Padding="7" Margin="0,0,0,3">
+                      <Grid ColumnDefinitions="140,*,140">
+                        <TextBlock Text="{Binding Label,StringFormat='USB {0}'}" Foreground="#57E3BE" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Rack}" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding Channels}" SelectedItem="{Binding Channel}"/>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="{Binding ConsoleCount}" Classes="muted"/>
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding RouteStep}" Spacing="10">
+              <TextBlock Text="Compare the physical sources and USB returns. Only the listed input routing values will change." TextWrapping="Wrap"/>
+              <Grid ColumnDefinitions="2*,2*,*,*,*" Margin="10,6">
+                <TextBlock Classes="tag" Text="SOURCE"/><TextBlock Grid.Column="1" Classes="tag" Text="RACK"/><TextBlock Grid.Column="2" Classes="tag" Text="RETURN"/><TextBlock Grid.Column="3" Classes="tag" Text="STRIP"/><TextBlock Grid.Column="4" Classes="tag" Text="ORIGINAL"/>
+              </Grid>
+              <ItemsControl ItemsSource="{Binding ConsoleRows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x32:ConsoleRouteRow">
+                    <Border Classes="module" Margin="0,0,0,4">
+                      <Grid ColumnDefinitions="2*,2*,*,*,*">
+                        <TextBlock Text="{Binding Source}" Foreground="#60DFBC" TextWrapping="Wrap"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Rack}" TextWrapping="Wrap"/>
+                        <TextBlock Grid.Column="2" Text="{Binding Card}" Foreground="#5CCBFF"/>
+                        <TextBlock Grid.Column="3" Text="{Binding Destination}"/>
+                        <TextBlock Grid.Column="4" Text="{Binding Previous}" Foreground="#FFCA60"/>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Expander Header="Exact OSC changes" HorizontalAlignment="Stretch"><TextBlock Text="{Binding ConsoleDetails}" LineHeight="21"/></Expander>
+              <StackPanel IsVisible="{Binding ConsoleReviewed}" Spacing="9">
+                <TextBlock Classes="muted" Text="NEX-Audio saves a routing backup before writing. Keep a console-only scene for emergencies."/>
+                <CheckBox IsChecked="{Binding ConsoleMuted}" Content="PA and monitors are muted. I verified the console, USB path and fallback scene."/>
+                <StackPanel Orientation="Horizontal" Spacing="9">
+                  <Button Content="Save backup" Command="{Binding ConsoleOperationCommand}" CommandParameter="save"/>
+                  <Button Classes="primary" Content="{Binding ConsoleAction}" IsEnabled="{Binding ConsoleMuted}" Command="{Binding ConsoleOperationCommand}" CommandParameter="apply"/>
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding VerifyStep}" Spacing="12">
+              <TextBlock Classes="tag" Text="USB OUTPUTS   /   BEFORE CONSOLE INPUT"/>
+              <a:MeterBank Meters="{Binding OutputMeters}" Height="150"/>
+              <TextBlock Text="Check each selected strip in headphones. Confirm gain and latency, and listen for doubled dry signals before opening the mix." TextWrapping="Wrap"/>
+              <Button Content="Verify selected routes" Command="{Binding ConsoleOperationCommand}" CommandParameter="verify"/>
+              <Separator/>
+              <TextBlock Classes="tag" Text="ROUTING BACKUPS   /   UTC"/>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <ComboBox Width="370" ItemsSource="{Binding RouteBackups}" SelectedItem="{Binding SelectedBackup}"/>
+                <Button Content="Preview restore" Command="{Binding ConsoleOperationCommand}" CommandParameter="restore"/>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Spacing="8">
+          <TextBlock Text="{Binding ConsoleNote}" Foreground="#F6C672" TextWrapping="Wrap"/>
+          <WrapPanel IsVisible="{Binding DeviceStep}">
+            <Button Content="Auto Patch" Command="{Binding MapConsoleCommand}" CommandParameter="auto" Margin="0,0,7,0"/>
+            <Button Content="Clear" Command="{Binding MapConsoleCommand}" CommandParameter="clear" Margin="0,0,7,0"/>
+            <Button Classes="primary" Content="Map inputs  ›" Command="{Binding ConsolePageCommand}" CommandParameter="1"/>
+          </WrapPanel>
+          <Button IsVisible="{Binding InputStep}" Classes="primary" Content="Review patch  ›" Command="{Binding ConsoleOperationCommand}" CommandParameter="review"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

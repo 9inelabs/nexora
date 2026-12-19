@@ -42,10 +42,10 @@ public sealed partial class NexAudioViewModel
     public string[] WireModes { get; } = ["Audio","Comp","Gate"];
     public string[] WireBanks { get; } = ["Nodes","USB 01–08","USB 09–16","USB 17–24","USB 25–32"];
     public string[] WireTaps { get; } = MixState.Taps.Select(t => t.Name).ToArray();
-    public bool WireOpen => WirePage > 0;
+    public bool WireOpen => WirePage is 1 or 2;
     public bool MatrixOpen => WirePage == 1;
     public bool CablesOpen => WirePage == 2;
-    public bool RackOverview => !LiveEditing && !WireOpen;
+    public bool RackOverview => !LiveEditing && WirePage == 0;
     public bool WireInput => WireRole == "Input";
     public bool WireAudio => WireMode == "Audio";
     public bool WireSend => WireAudio && WireTarget?.Strip != null;
@@ -68,8 +68,9 @@ public sealed partial class NexAudioViewModel
     partial void OnLiveEditingChanged(bool value) => OnPropertyChanged(nameof(RackOverview));
     partial void OnWirePageChanged(int value)
     {
-        foreach (var p in new[] {nameof(WireStatus),nameof(WireOpen),nameof(MatrixOpen),nameof(CablesOpen),nameof(RackOverview)}) OnPropertyChanged(p);
+        foreach (var p in new[] {nameof(ConsoleSetup),nameof(WireStatus),nameof(WireOpen),nameof(MatrixOpen),nameof(CablesOpen),nameof(RackOverview)}) OnPropertyChanged(p);
         if (WireOpen) SyncWire();
+        ResetConsoleReview();
     }
     partial void OnWireRoleChanged(string value) => OnPropertyChanged(nameof(WireInput));
     partial void OnWireModeChanged(string value)

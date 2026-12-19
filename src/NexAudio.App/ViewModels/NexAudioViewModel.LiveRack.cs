@@ -20,7 +20,7 @@ public sealed partial class NexAudioViewModel
     partial void OnLiveOutputChanged(int value) => ClearLiveReview();
     partial void OnLiveGroupModeChanged(int value) => ClearLiveReview();
     partial void OnLiveStereoChanged(bool value) => ClearLiveReview();
-    partial void OnLiveLockedChanged(bool value) { ClearLiveReview(); WireState(); }
+    partial void OnLiveLockedChanged(bool value) { ClearLiveReview(); WireState(); ResetConsoleReview(); }
     partial void OnSelectedIdChanged(string? value)
     {
         if (ActiveLive?.Strip.Id == value) return;

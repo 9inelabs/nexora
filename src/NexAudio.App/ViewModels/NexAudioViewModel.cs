@@ -228,7 +228,7 @@ public sealed partial class NexAudioViewModel : ViewModelBase
     {
         foreach (var p in new[]
                  {
-                     nameof(IsRunning), nameof(IsStopped), nameof(HasProblem), nameof(IsStarting), nameof(SoundOn), nameof(StateText), nameof(MessageText),
+                     nameof(ConsoleDriver), nameof(ConsoleIO), nameof(IsRunning), nameof(IsStopped), nameof(HasProblem), nameof(IsStarting), nameof(SoundOn), nameof(StateText), nameof(MessageText),
                      nameof(RateText), nameof(BufferText), nameof(ChannelsText), nameof(RoundTripText), nameof(RoundTripNote), nameof(LoadText),
                      nameof(LoadNote), nameof(ClicksText), nameof(ClicksNote), nameof(ClicksBad), nameof(LoadHigh), nameof(UptimeText),
                      nameof(LatencyRunning), nameof(NoLatencyYet), nameof(LatencyResultText), nameof(LatencyDetailText), nameof(HasLatencyResult), nameof(LatencyFailed),
