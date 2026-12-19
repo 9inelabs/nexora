@@ -6,9 +6,10 @@
              xmlns:p="using:Nexora.Audio.Plugins"
              x:Class="NexAudio.App.Views.NexAudio.ScenesPage"
              x:DataType="vm:NexAudioViewModel">
+  <Panel>
   <Grid ColumnDefinitions="*,12,*">
     <Border Classes="card" Padding="16">
-      <Grid RowDefinitions="Auto,10,Auto,12,*">
+      <Grid RowDefinitions="Auto,10,Auto,10,Auto,12,*">
         <StackPanel Spacing="3">
           <TextBlock Classes="h3" Text="Scenes" />
           <TextBlock Classes="faint small" TextWrapping="Wrap" Text="A scene is the whole desk for one kind of service: Sunday morning, midweek, youth, a concert. Plugin settings are saved with it." />
@@ -18,7 +19,17 @@
           <TextBox Text="{Binding NewSceneName}" Watermark="Name, for example Sunday 9am" />
           <Button Grid.Column="2" Classes="primary" Command="{Binding SaveSceneCommand}" Content="Save the desk as a new scene" />
         </Grid>
-        <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto">
+        <Border Grid.Row="4" Classes="well" Padding="10">
+          <Grid ColumnDefinitions="*,8,Auto,8,Auto">
+            <StackPanel Spacing="1" VerticalAlignment="Center">
+              <TextBlock Text="X32 scene files" FontWeight="SemiBold" />
+              <TextBlock Classes="faint small" TextWrapping="Wrap" Text="Bring in a .scn saved from the X32 (Scenes > Utility > Export to USB), or save the desk as one for the X32." />
+            </StackPanel>
+            <Button Grid.Column="2" x:Name="X32ImportButton" Classes="small" Content="Bring in .scn" ToolTip.Tip="Shows what comes across and what would change before anything does" />
+            <Button Grid.Column="4" x:Name="X32ExportButton" Classes="ghost small" Content="Save as .scn" />
+          </Grid>
+        </Border>
+        <ScrollViewer Grid.Row="6" VerticalScrollBarVisibility="Auto">
           <ItemsControl ItemsSource="{Binding SceneRows}" />
         </ScrollViewer>
       </Grid>
@@ -62,7 +73,66 @@
       </Grid>
     </Border>
   </Grid>
+
+  <!-- Before an X32 scene comes in: the report and the changes, then Bring it in or Cancel. -->
+  <Border Background="#B3000000" IsVisible="{Binding X32Import, Converter={x:Static ObjectConverters.IsNotNull}}" ZIndex="10">
+    <Border Classes="card" Width="880" MaxHeight="760" Padding="22,18" HorizontalAlignment="Center" VerticalAlignment="Center"
+            DataContext="{Binding X32Import}" x:DataType="vm:X32ImportView">
+      <Grid RowDefinitions="Auto,10,Auto,12,*,14,Auto">
+        <StackPanel Spacing="3">
+          <TextBlock Classes="sectitle" Text="{Binding Title}" />
+          <TextBlock Classes="faint small" Text="{Binding FileText}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <TextBlock Grid.Row="2" FontWeight="SemiBold" Text="{Binding Summary}" TextWrapping="Wrap" />
+        <Grid Grid.Row="4" ColumnDefinitions="*,16,*">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="10">
+              <StackPanel Spacing="4" IsVisible="{Binding HasDifferent}">
+                <TextBlock Classes="eyebrow" Foreground="{StaticResource Accent}" Text="A LITTLE DIFFERENT IN NEX-AUDIO" />
+                <ItemsControl ItemsSource="{Binding Different}" />
+              </StackPanel>
+              <StackPanel Spacing="4" IsVisible="{Binding HasSkipped}">
+                <TextBlock Classes="eyebrow" Text="LEFT OUT" />
+                <ItemsControl ItemsSource="{Binding Skipped}" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Classes="eyebrow" Text="CAME ACROSS AS ON THE X32" />
+                <ItemsControl ItemsSource="{Binding Mapped}" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Column="2" Classes="well" Padding="10">
+            <Grid RowDefinitions="Auto,6,*">
+              <TextBlock Classes="small" FontWeight="SemiBold" Text="{Binding ChangesText}" TextWrapping="Wrap" />
+              <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Changes}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Classes="small mono" Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,3" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Grid>
+          </Border>
+        </Grid>
+        <Grid Grid.Row="6" ColumnDefinitions="*,10,Auto,10,Auto">
+          <TextBlock Classes="faint small" TextWrapping="Wrap" VerticalAlignment="Center"
+                     Text="The desk as it is now is backed up first (Show > Backups), and the scene file is kept exactly as the X32 wrote it." />
+          <Button Grid.Column="2" Classes="ghost" Command="{Binding CancelCommand}" Content="Cancel" />
+          <Button Grid.Column="4" Classes="primary" Command="{Binding ApplyCommand}" Content="Bring it in" />
+        </Grid>
+      </Grid>
+    </Border>
+  </Border>
+  </Panel>
   <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:X32ReportRow">
+      <StackPanel Spacing="0" Margin="0,0,0,4">
+        <TextBlock Classes="small" FontWeight="SemiBold" Text="{Binding Title}" TextWrapping="Wrap" />
+        <TextBlock Classes="faint small" Text="{Binding Note}" TextWrapping="Wrap" IsVisible="{Binding HasNote}" />
+      </StackPanel>
+    </DataTemplate>
     <DataTemplate DataType="vm:SceneRow">
       <Border Background="{StaticResource Surface2}" CornerRadius="8" Padding="12,8" Margin="0,0,0,6" BorderThickness="1"
               BorderBrush="{Binding IsCurrent, Converter={x:Static c:Conv.CurrentBorder}}">
